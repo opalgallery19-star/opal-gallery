@@ -4,21 +4,18 @@ import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from 'sonner'
 import './globals.css'
 import { AuthSync } from '@/components/auth-sync'
-
 const tajawal = Tajawal({ 
   subsets: ['arabic', 'latin'],
   weight: ['300', '400', '500', '700', '800'],
   variable: '--font-tajawal',
   display: 'swap',
 })
-
 const amiri = Amiri({
   subsets: ['arabic', 'latin'],
   weight: ['400', '700'],
   variable: '--font-amiri',
   display: 'swap',
 })
-
 export const metadata: Metadata = {
   title: 'opal gallery | لوحات فنية راقية',
   description: 'اكتشف مجموعتنا الفريدة من اللوحات الفنية الراقية. لوحات مرسومة بحب، تروي قصصاً على الجدران.',
@@ -33,8 +30,11 @@ export const metadata: Metadata = {
     ],
     apple: '/apple-icon.png',
   },
+  // ✅ منع جوجل ترانسليت من ترجمة الصفحة تلقائياً (بيعمل تعارض مع الـ DOM بتاع React)
+  other: {
+    google: 'notranslate',
+  },
 }
-
 export const viewport: Viewport = {
   themeColor: '#C9A227',
   width: 'device-width',
@@ -42,14 +42,23 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
 }
-
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
   return (
-    <html lang="ar" dir="rtl" className={`${tajawal.variable} ${amiri.variable} bg-background`}>
+    // ✅ class="notranslate" + translate="no" بيمنعوا كروم/جوجل ترانسليت من تعديل الـ DOM
+    // وده اللي كان بيسبب مشكلة ظهور الصفحة متقسمة (نص قديم + فورم التعديل) على الموبايل
+    <html
+      lang="ar"
+      dir="rtl"
+      translate="no"
+      className={`${tajawal.variable} ${amiri.variable} bg-background notranslate`}
+    >
+      <head>
+        <meta name="google" content="notranslate" />
+      </head>
       <body className="font-sans antialiased min-h-screen">
         {/* ✅ مزامنة تسجيل الدخول مع Supabase (Google + Email) */}
         <AuthSync />
