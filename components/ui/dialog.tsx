@@ -60,10 +60,13 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          // ✅ على الموبايل (أصغر من sm): يغطي الشاشة كلها بالعرض والارتفاع، بدون تمركز
-          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 grid w-full h-full max-w-none translate-x-0 translate-y-0 gap-4 overflow-y-auto rounded-none border-0 p-6 shadow-lg duration-200',
-          // ✅ من sm وفوق: يرجع كارت مركزي في النص زي الأصل
-          'sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95 sm:top-[50%] sm:left-[50%] sm:inset-auto sm:h-auto sm:max-h-[85vh] sm:w-full sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-lg sm:border',
+          // ✅ Base شامل لكل الشاشات: position fixed وanimations مشتركة، بدون inset
+          // عشان نمنع تعارض right/bottom مع تمركز الـ desktop
+          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed z-50 grid gap-4 shadow-lg duration-200 overflow-y-auto',
+          // ✅ الموبايل (الافتراضي، أصغر من sm): يغطي الشاشة كلها بالظبط
+          'top-0 left-0 right-0 bottom-0 w-full h-full max-w-none translate-x-0 translate-y-0 rounded-none border-0 p-6',
+          // ✅ من sm وفوق: كارت مركزي - بنلغي خصائص الموبايل كلها ونحدد مكان جديد بالكامل
+          'sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95 sm:top-1/2 sm:left-1/2 sm:right-auto sm:bottom-auto sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-lg sm:max-h-[85vh] sm:h-auto sm:rounded-lg sm:border',
           className,
         )}
         {...props}
