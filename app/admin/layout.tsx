@@ -70,30 +70,34 @@ export default function AdminLayout({
 }) {
   const router = useRouter()
   const pathname = usePathname()
-  const { user, isAuthenticated, isAdmin, signOut, isLoading } = useAuthStore()
+  // ✅ التعديل الأساسي: نجيب isHydrated بدل isLoading للتحقق من الدخول والصلاحية
+  const { user, isAuthenticated, isAdmin, signOut, isHydrated } = useAuthStore()
 
+  // ✅ التعديل الأساسي: نستنى isHydrated=true قبل اتخاذ أي قرار تحويل
+  // ده اللي بيمنع تحويلك لـ /signin أو / بشكل خاطئ بعد كل refresh لصفحات الأدمن
   useEffect(() => {
-    if (!isLoading) {
-      if (!isAuthenticated) {
-        toast.error('يجب تسجيل الدخول للوصول لهذه الصفحة')
-        router.push('/signin')
-        return
-      }
-      
-      if (!isAdmin()) {
-        toast.error('عذراً، هذه الصفحة مخصصة للإدارة فقط')
-        router.push('/')
-        return
-      }
+    if (!isHydrated) return // لسه بنتحقق من Supabase، متاخدش قرار لسه
+
+    if (!isAuthenticated) {
+      toast.error('يجب تسجيل الدخول للوصول لهذه الصفحة')
+      router.push('/signin')
+      return
     }
-  }, [isAuthenticated, isAdmin, isLoading, router])
+
+    if (!isAdmin()) {
+      toast.error('عذراً، هذه الصفحة مخصصة للإدارة فقط')
+      router.push('/')
+      return
+    }
+  }, [isHydrated, isAuthenticated, isAdmin, router])
 
   const handleSignOut = () => {
     signOut()
     router.push('/')
   }
 
-  if (isLoading) {
+  // ✅ التعديل الأساسي: شاشة التحميل تظهر طول ما isHydrated لسه false
+  if (!isHydrated) {
     return (
       <div className="min-h-screen flex">
         <div className="w-64 bg-sidebar p-4 space-y-4">
@@ -110,6 +114,8 @@ export default function AdminLayout({
     )
   }
 
+  // ✅ بعد ما isHydrated بقت true، لو طلع المستخدم مش مسجل دخول أو مش أدمن
+  // (لحظة الـ redirect اللي حصل في الـ useEffect فوق)، منعرضش حاجة
   if (!isAuthenticated || !isAdmin()) {
     return null
   }
