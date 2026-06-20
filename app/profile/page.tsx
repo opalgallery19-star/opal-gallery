@@ -52,7 +52,8 @@ type SupabaseOrder = {
 
 export default function ProfilePage() {
   const router = useRouter()
-  const { user, isAuthenticated, isLoading: authLoading } = useAuthStore()
+  // ✅ التعديل الأساسي: نجيب isHydrated بدل isLoading للتحقق من الدخول
+  const { user, isAuthenticated, isHydrated } = useAuthStore()
 
   // ================================================================
   // ✅ أوردرات المستخدم بتيجي من Supabase مباشرة بدل local store
@@ -67,12 +68,16 @@ export default function ProfilePage() {
   const [copiedId, setCopiedId] = useState(false)
   const [loadingTracking, setLoadingTracking] = useState(true)
 
+  // ✅ التعديل الأساسي: نستنى isHydrated=true قبل اتخاذ قرار التحويل لصفحة الدخول
+  // ده اللي بيمنع الـ redirect الخاطئ بعد كل refresh
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
+    if (!isHydrated) return // لسه بنتحقق من Supabase، متاخدش قرار لسه
+
+    if (!isAuthenticated) {
       toast.error('يجب تسجيل الدخول للوصول لهذه الصفحة')
       router.push('/signin')
     }
-  }, [isAuthenticated, authLoading, router])
+  }, [isHydrated, isAuthenticated, router])
 
   // ================================================================
   // ✅ جيب أوردرات المستخدم من Supabase
@@ -162,7 +167,9 @@ export default function ProfilePage() {
     fetchTracking()
   }, [user])
 
-  if (authLoading || !isAuthenticated || !user) {
+  // ✅ التعديل الأساسي: شاشة التحميل بتظهر طول ما isHydrated لسه false
+  // أو لو خلصت hydration وطلع المستخدم مش مسجل دخول (لحظة الـ redirect)
+  if (!isHydrated || !isAuthenticated || !user) {
     return (
       <div className="min-h-screen flex flex-col">
         <Header />
