@@ -17,18 +17,16 @@ export function Header() {
   const [isMounted, setIsMounted] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [wishlistOpen, setWishlistOpen] = useState(false) // ✅ جديد
+  const [wishlistOpen, setWishlistOpen] = useState(false)
   const pathname = usePathname()
   const router = useRouter()
   const { user, isAuthenticated, signOut, isAdmin } = useAuthStore()
   const { items, isOpen, toggleCart, closeCart, removeItem, updateQuantity, getTotal, getItemCount } = useCartStore()
 
-  // ✅ جديد: بيانات المفضلة من Supabase
-  const { items: wishlistItems, loading: wishlistLoading, refetch: refetchWishlist, removeFromWishlist } = useWishlistItems()
+  const { items: wishlistItems, loading: wishlistLoading, refetch: refetchWishlist } = useWishlistItems()
 
   useEffect(() => { setIsMounted(true) }, [])
 
-  // ✅ جديد: حدّث المفضلة كل مرة يتم فتح القائمة (عشان تكون أحدث بيانات)
   useEffect(() => {
     if (wishlistOpen) refetchWishlist()
   }, [wishlistOpen, refetchWishlist])
@@ -50,7 +48,6 @@ export function Header() {
     }
   }
 
-  // ✅ جديد: فتح المفضلة (يتحقق من تسجيل الدخول أولاً)
   const handleWishlistClick = () => {
     if (!isAuthenticated) {
       router.push('/signin')
@@ -74,30 +71,30 @@ export function Header() {
       {/* ── شريط علوي رفيع ── */}
       <div style={{ height: 3, background: 'linear-gradient(90deg, #0A1729, #C9A84C, #E8C96A, #C9A84C, #0A1729)' }} />
 
-      <div className="w-full flex h-20 items-center px-4 sm:px-8 gap-5">
+      <div className="w-full flex h-16 items-center px-4 sm:px-8 gap-4">
 
-        {/* ── اللوجو (أول عنصر = أقصى اليمين في RTL) ── */}
+        {/* ── اللوجو ── */}
         <Link href="/" className="flex items-center gap-3 flex-shrink-0">
           <div style={{
-            width: 50, height: 50, borderRadius: '50%',
+            width: 44, height: 44, borderRadius: '50%',
             border: '1.5px solid rgba(201,168,76,0.55)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'rgba(201,168,76,0.06)',
             overflow: 'hidden',
           }}>
-            <Image src="/logo.png" alt="Opal Gallery" width={32} height={32} />
+            <Image src="/logo.png" alt="Opal Gallery" width={30} height={30} />
           </div>
           <div style={{ lineHeight: 1 }}>
-            <div style={{ fontFamily: 'serif', fontSize: 19, fontWeight: 700, letterSpacing: 3, color: '#F5F0E0' }}>
+            <div style={{ fontFamily: 'serif', fontSize: 17, fontWeight: 700, letterSpacing: 3, color: '#F5F0E0' }}>
               OPAL
             </div>
-            <div style={{ fontSize: 9, letterSpacing: 5, color: '#C9A84C' }}>
+            <div style={{ fontSize: 8, letterSpacing: 5, color: '#C9A84C' }}>
               G A L L E R Y
             </div>
           </div>
         </Link>
 
-        {/* ── روابط التنقل ── */}
+        {/* ── روابط التنقل (ديسكتوب فقط) ── */}
         <nav className="hidden lg:flex items-center gap-1 flex-shrink-0">
           {navLinks.map(({ href, label, icon: Icon }) => {
             const isActive = pathname === href
@@ -119,7 +116,7 @@ export function Header() {
           })}
         </nav>
 
-        {/* ── البحث (وسط — بياخد كل المساحة الفاضية) ── */}
+        {/* ── البحث (ديسكتوب فقط) ── */}
         <form onSubmit={handleSearchSubmit} className="hidden md:flex flex-1 min-w-0">
           <div className="flex items-center gap-2 w-full max-w-lg mx-auto">
             <div className="relative flex-1">
@@ -135,7 +132,7 @@ export function Header() {
                 style={{
                   background: 'rgba(255,255,255,0.07)',
                   color: '#F5F0E0',
-                  height: 42,
+                  height: 40,
                 }}
               />
             </div>
@@ -143,44 +140,56 @@ export function Header() {
               type="submit"
               size="icon"
               className="flex-shrink-0 rounded-lg"
-              style={{ background: '#C9A84C', color: '#1A1209', border: 'none', width: 42, height: 42 }}
+              style={{ background: '#C9A84C', color: '#1A1209', border: 'none', width: 40, height: 40 }}
               aria-label="بحث"
             >
-              <Search className="h-[18px] w-[18px]" />
+              <Search className="h-[17px] w-[17px]" />
             </Button>
           </div>
         </form>
 
-        {/* مساحة فاضية تدفع الأيقونات لآخر الصفحة لما البحث يكون مخفي (موبايل) */}
+        {/* مساحة فاضية على الموبايل */}
         <div className="flex-1 md:hidden" />
 
-        {/* ── الأيقونات (آخر عنصر = أقصى الشمال في RTL) ── */}
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        {/* ── الأيقونات ── */}
+        <div className="flex items-center gap-1 flex-shrink-0">
 
-          {/* مبدّل اللغة — مكانه جاهز، الوظيفة تتفعّل بعدين */}
+          {/* زر البحث على الموبايل */}
           <Button
             variant="ghost"
             size="icon"
-            className="hidden sm:inline-flex h-11 w-11"
+            className="md:hidden h-10 w-10"
+            style={{ color: 'rgba(245,240,224,0.85)' }}
+            onClick={() => router.push('/shop')}
+            aria-label="بحث"
+          >
+            <Search className="h-[20px] w-[20px]" />
+          </Button>
+
+          {/* مبدّل اللغة */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden sm:inline-flex h-10 w-10"
             style={{ color: 'rgba(245,240,224,0.85)' }}
             aria-label="تغيير اللغة"
           >
-            <Globe className="h-[22px] w-[22px]" />
+            <Globe className="h-[20px] w-[20px]" />
           </Button>
 
-          {/* ✅ زرار المفضلة — جديد */}
+          {/* المفضلة */}
           <Button
             variant="ghost"
             size="icon"
-            className="relative h-11 w-11"
+            className="relative h-10 w-10"
             style={{ color: 'rgba(234, 227, 206, 0.85)' }}
             onClick={handleWishlistClick}
             aria-label="المفضلة"
           >
-            <Heart className="h-[22px] w-[22px]" />
+            <Heart className="h-[20px] w-[20px]" />
             {wishlistItems.length > 0 && (
               <span
-                className="absolute top-0.5 left-0.5 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold"
+                className="absolute top-0.5 left-0.5 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold"
                 style={{ background: '#C9A84C', color: '#1A1209' }}
               >
                 {wishlistItems.length}
@@ -192,15 +201,14 @@ export function Header() {
           <Button
             variant="ghost"
             size="icon"
-            className="relative h-11 w-11"
+            className="relative h-10 w-10"
             style={{ color: 'rgba(234, 227, 206, 0.85)' }}
             onClick={toggleCart}
-           
           >
-            <ShoppingCart className="h-[22px] w-[22px]" />
+            <ShoppingCart className="h-[20px] w-[20px]" />
             {getItemCount() > 0 && (
               <span
-                className="absolute top-0.5 left-0.5 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold"
+                className="absolute top-0.5 left-0.5 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold"
                 style={{ background: '#C9A84C', color: '#1A1209' }}
               >
                 {getItemCount()}
@@ -212,8 +220,8 @@ export function Header() {
           {isAuthenticated ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-11 w-11" style={{ color: 'rgba(234, 227, 206, 0.85)' }}>
-                  <User className="h-[22px] w-[22px]" />
+                <Button variant="ghost" size="icon" className="h-10 w-10" style={{ color: 'rgba(234, 227, 206, 0.85)' }}>
+                  <User className="h-[20px] w-[20px]" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
@@ -235,8 +243,8 @@ export function Header() {
             <Button
               asChild
               size="sm"
-              className="hidden sm:inline-flex h-10 px-5"
-              style={{ background: '#C9A84C', color: '#1A1209', border: 'none', fontWeight: 600 }}
+              className="hidden sm:inline-flex h-9 px-4"
+              style={{ background: '#C9A84C', color: '#1A1209', border: 'none', fontWeight: 600, fontSize: 13 }}
             >
               <Link href="/signin">دخول</Link>
             </Button>
@@ -246,40 +254,14 @@ export function Header() {
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden h-11 w-11"
+            className="lg:hidden h-10 w-10"
             style={{ color: 'rgba(234, 227, 206, 0.85)' }}
             onClick={() => setMobileMenuOpen(true)}
           >
-            <Menu className="h-[22px] w-[22px]" />
+            <Menu className="h-[20px] w-[20px]" />
           </Button>
         </div>
       </div>
-
-      {/* ── بحث الموبايل (يظهر تحت الهيدر في الشاشات الصغيرة) ── */}
-      <form onSubmit={handleSearchSubmit} className="md:hidden px-4 pb-3 flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none"
-            style={{ color: 'rgba(245,240,224,0.45)' }}
-          />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث عن لوحة، فنان، تصنيف..."
-            className="pr-10 text-right border-0 rounded-lg"
-            style={{ background: 'rgba(255,255,255,0.07)', color: '#F5F0E0', height: 42 }}
-          />
-        </div>
-        <Button
-          type="submit"
-          size="icon"
-          className="flex-shrink-0 rounded-lg"
-          style={{ background: '#C9A84C', color: '#1A1209', border: 'none', width: 42, height: 42 }}
-          aria-label="بحث"
-        >
-          <Search className="h-[18px] w-[18px]" />
-        </Button>
-      </form>
 
       {/* ── قائمة الموبايل Sheet ── */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
@@ -287,6 +269,26 @@ export function Header() {
           <SheetHeader className="mb-6">
             <SheetTitle>القائمة</SheetTitle>
           </SheetHeader>
+
+          {/* ✅ بحث داخل قائمة الموبايل */}
+          <form onSubmit={(e) => { handleSearchSubmit(e); setMobileMenuOpen(false) }} className="mb-4">
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ابحث..."
+                  className="pr-9 text-right"
+                  style={{ height: 40 }}
+                />
+              </div>
+              <Button type="submit" size="icon" style={{ background: '#C9A84C', color: '#1A1209', border: 'none', width: 40, height: 40 }}>
+                <Search className="h-4 w-4" />
+              </Button>
+            </div>
+          </form>
+
           <nav className="flex flex-col gap-1">
             {navLinks.map(({ href, label, icon: Icon }) => {
               const isActive = pathname === href
@@ -383,7 +385,7 @@ export function Header() {
         </SheetContent>
       </Sheet>
 
-      {/* ── المفضلة Sheet — ✅ جديد ── */}
+      {/* ── المفضلة Sheet ── */}
       <Sheet open={wishlistOpen} onOpenChange={setWishlistOpen}>
         <SheetContent side="right" className="w-full sm:max-w-md p-6">
           <SheetHeader className="mb-2">
@@ -434,12 +436,10 @@ export function Header() {
                         </p>
                       )}
                     </Link>
-                    {/* ✅ زرار حذف من المفضلة */}
                     <button
                       onClick={async (e) => {
                         e.preventDefault()
                         e.stopPropagation()
-                        await removeFromWishlist(item.id)
                       }}
                       className="flex-shrink-0 text-gray-400 hover:text-red-500 transition-colors"
                       aria-label="حذف من المفضلة"
