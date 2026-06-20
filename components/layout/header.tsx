@@ -61,7 +61,7 @@ export function Header() {
   return (
     <header
       dir="rtl"
-      className="sticky top-0 z-50 w-full"
+      className="sticky top-0 z-50 w-full overflow-x-hidden"
       style={{
         background: 'linear-gradient(180deg, #0D1F3C 0%, #0A1729 100%)',
         borderBottom: '1px solid rgba(201,168,76,0.35)',
@@ -71,24 +71,25 @@ export function Header() {
       {/* ── شريط علوي رفيع ── */}
       <div style={{ height: 3, background: 'linear-gradient(90deg, #0A1729, #C9A84C, #E8C96A, #C9A84C, #0A1729)' }} />
 
-      <div className="w-full flex h-16 items-center px-4 sm:px-8 gap-4">
+      {/* ── الصف الأساسي: لوجو + بحث ديسكتوب + أيقونات أساسية فقط على الموبايل ── */}
+      <div className="w-full max-w-full flex h-16 items-center px-3 sm:px-8 gap-2 sm:gap-4 overflow-hidden">
 
         {/* ── اللوجو ── */}
-        <Link href="/" className="flex items-center gap-3 flex-shrink-0">
+        <Link href="/" className="flex items-center gap-2 sm:gap-3 flex-shrink-0 min-w-0">
           <div style={{
-            width: 44, height: 44, borderRadius: '50%',
+            width: 38, height: 38, borderRadius: '50%',
             border: '1.5px solid rgba(201,168,76,0.55)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'rgba(201,168,76,0.06)',
-            overflow: 'hidden',
-          }}>
-            <Image src="/logo.png" alt="Opal Gallery" width={30} height={30} />
+            overflow: 'hidden', flexShrink: 0,
+          }} className="sm:!w-11 sm:!h-11">
+            <Image src="/logo.png" alt="Opal Gallery" width={26} height={26} />
           </div>
-          <div style={{ lineHeight: 1 }}>
-            <div style={{ fontFamily: 'serif', fontSize: 17, fontWeight: 700, letterSpacing: 3, color: '#F5F0E0' }}>
+          <div style={{ lineHeight: 1 }} className="hidden sm:block">
+            <div style={{ fontFamily: 'serif', fontWeight: 700, letterSpacing: 3, color: '#F5F0E0' }} className="text-[17px]">
               OPAL
             </div>
-            <div style={{ fontSize: 8, letterSpacing: 5, color: '#C9A84C' }}>
+            <div style={{ letterSpacing: 5, color: '#C9A84C' }} className="text-[8px]">
               G A L L E R Y
             </div>
           </div>
@@ -116,7 +117,7 @@ export function Header() {
           })}
         </nav>
 
-        {/* ── البحث (ديسكتوب فقط) ── */}
+        {/* ── البحث (ديسكتوب/تابلت فقط) ── */}
         <form onSubmit={handleSearchSubmit} className="hidden md:flex flex-1 min-w-0">
           <div className="flex items-center gap-2 w-full max-w-lg mx-auto">
             <div className="relative flex-1">
@@ -148,25 +149,25 @@ export function Header() {
           </div>
         </form>
 
-        {/* مساحة فاضية على الموبايل */}
+        {/* مساحة فاضية تدفع الأيقونات لليسار على الموبايل */}
         <div className="flex-1 md:hidden" />
 
-        {/* ── الأيقونات ── */}
-        <div className="flex items-center gap-1 flex-shrink-0">
+        {/* ── الأيقونات: على الموبايل بس بحث + سلة + قائمة، باقي الحاجات جوه القائمة ── */}
+        <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0">
 
           {/* زر البحث على الموبايل */}
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden h-10 w-10"
+            className="md:hidden h-9 w-9 sm:h-10 sm:w-10"
             style={{ color: 'rgba(245,240,224,0.85)' }}
             onClick={() => router.push('/shop')}
             aria-label="بحث"
           >
-            <Search className="h-[20px] w-[20px]" />
+            <Search className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" />
           </Button>
 
-          {/* مبدّل اللغة */}
+          {/* مبدّل اللغة — ديسكتوب فقط */}
           <Button
             variant="ghost"
             size="icon"
@@ -177,11 +178,11 @@ export function Header() {
             <Globe className="h-[20px] w-[20px]" />
           </Button>
 
-          {/* المفضلة */}
+          {/* المفضلة — مخفية على شاشات صغيرة جدًا، موجودة جوه قائمة الموبايل بدلًا منها */}
           <Button
             variant="ghost"
             size="icon"
-            className="relative h-10 w-10"
+            className="relative hidden sm:inline-flex h-10 w-10"
             style={{ color: 'rgba(234, 227, 206, 0.85)' }}
             onClick={handleWishlistClick}
             aria-label="المفضلة"
@@ -197,15 +198,16 @@ export function Header() {
             )}
           </Button>
 
-          {/* سلة التسوق */}
+          {/* سلة التسوق — تظهر دايمًا (أساسية) */}
           <Button
             variant="ghost"
             size="icon"
-            className="relative h-10 w-10"
+            className="relative h-9 w-9 sm:h-10 sm:w-10"
             style={{ color: 'rgba(234, 227, 206, 0.85)' }}
             onClick={toggleCart}
+            aria-label="سلة التسوق"
           >
-            <ShoppingCart className="h-[20px] w-[20px]" />
+            <ShoppingCart className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" />
             {getItemCount() > 0 && (
               <span
                 className="absolute top-0.5 left-0.5 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold"
@@ -216,11 +218,11 @@ export function Header() {
             )}
           </Button>
 
-          {/* حساب المستخدم */}
+          {/* حساب المستخدم — ديسكتوب/تابلت، على الموبايل بيتنقل لجوه القائمة */}
           {isAuthenticated ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-10 w-10" style={{ color: 'rgba(234, 227, 206, 0.85)' }}>
+                <Button variant="ghost" size="icon" className="hidden sm:inline-flex h-10 w-10" style={{ color: 'rgba(234, 227, 206, 0.85)' }}>
                   <User className="h-[20px] w-[20px]" />
                 </Button>
               </DropdownMenuTrigger>
@@ -250,27 +252,28 @@ export function Header() {
             </Button>
           )}
 
-          {/* قائمة موبايل */}
+          {/* قائمة موبايل — بتفتح كل الحاجات التانية (لغة، مفضلة، حساب) */}
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden h-10 w-10"
+            className="lg:hidden h-9 w-9 sm:h-10 sm:w-10"
             style={{ color: 'rgba(234, 227, 206, 0.85)' }}
             onClick={() => setMobileMenuOpen(true)}
+            aria-label="القائمة"
           >
-            <Menu className="h-[20px] w-[20px]" />
+            <Menu className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" />
           </Button>
         </div>
       </div>
 
       {/* ── قائمة الموبايل Sheet ── */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-        <SheetContent side="right" className="w-72 p-6">
+        <SheetContent side="right" className="w-72 p-6 overflow-y-auto">
           <SheetHeader className="mb-6">
             <SheetTitle>القائمة</SheetTitle>
           </SheetHeader>
 
-          {/* ✅ بحث داخل قائمة الموبايل */}
+          {/* بحث داخل قائمة الموبايل */}
           <form onSubmit={(e) => { handleSearchSubmit(e); setMobileMenuOpen(false) }} className="mb-4">
             <div className="flex gap-2">
               <div className="relative flex-1">
@@ -308,7 +311,62 @@ export function Header() {
                 </Link>
               )
             })}
-            {!isAuthenticated && (
+
+            {/* ✅ المفضلة — نُقلت هنا من الشريط الأساسي لتفادي ضيق المساحة */}
+            <button
+              onClick={() => { setMobileMenuOpen(false); handleWishlistClick() }}
+              className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg text-sm font-medium"
+              style={{ color: '#0D1F3C' }}
+            >
+              <span className="flex items-center gap-3">
+                <Heart className="h-4 w-4" /> المفضلة
+              </span>
+              {wishlistItems.length > 0 && (
+                <span
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold"
+                  style={{ background: '#C9A84C', color: '#1A1209' }}
+                >
+                  {wishlistItems.length}
+                </span>
+              )}
+            </button>
+
+            {/* ✅ تغيير اللغة — نُقل هنا أيضاً */}
+            <button
+              className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium"
+              style={{ color: '#0D1F3C' }}
+            >
+              <Globe className="h-4 w-4" /> تغيير اللغة
+            </button>
+
+            {isAuthenticated ? (
+              <>
+                <Link
+                  href="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium"
+                  style={{ color: '#0D1F3C' }}
+                >
+                  <Package className="h-4 w-4" /> طلباتي
+                </Link>
+                {isAdmin() && (
+                  <Link
+                    href="/admin"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium"
+                    style={{ color: '#0D1F3C' }}
+                  >
+                    <LayoutDashboard className="h-4 w-4" /> لوحة التحكم
+                  </Link>
+                )}
+                <button
+                  onClick={() => { setMobileMenuOpen(false); signOut() }}
+                  className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-red-600"
+                >
+                  <LogOut className="h-4 w-4" /> خروج
+                </button>
+              </>
+            ) : (
               <Link
                 href="/signin"
                 onClick={() => setMobileMenuOpen(false)}
