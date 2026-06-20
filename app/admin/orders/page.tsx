@@ -1,0 +1,638 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import Image from 'next/image'
+import { useOrdersStore } from '@/lib/store'
+import { supabase } from '@/lib/supabase'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui/table'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
+import {
+  Search, ShoppingCart, Eye, Package, MapPin, Phone, User,
+  Truck, Plus, Trash2, CheckCircle2, Circle,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { ORDER_STATUS_AR, ORDER_STATUS_COLORS, type OrderStatus, type Order } from '@/lib/types'
+import type { ShippingTracking, ShippingEvent } from '@/lib/types'
+
+const DEFAULT_EVENTS: Omit<ShippingEvent, 'id' | 'date'>[] = [
+  { status: 'إنشاء الأوردر', description: 'تم استلام طلبك بنجاح', completed: false },
+  { status: 'إستلام الأوردر', description: 'تم استلام الطلب من المتجر', completed: false },
+  { status: 'جاري العمل', description: 'جاري تجهيز شحنتك', completed: false },
+  { status: 'في الطريق إليك', description: 'الشحنة في الطريق إليك', completed: false },
+  { status: 'تم التوصيل', description: 'تم توصيل الشحنة بنجاح', completed: false },
+]
+
+const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 6)}`
+
+export default function AdminOrdersPage() {
+  const { orders, updateOrderStatus } = useOrdersStore()
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>('all')
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+  const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false)
+  const [isTrackingDialogOpen, setIsTrackingDialogOpen] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+
+  // ================================================================
+  // Load tracking data from Supabase on mount
+  // ================================================================
+  const [trackingData, setTrackingData] = useState<Record<string, ShippingTracking>>({})
+
+  useEffect(() => {
+    const fetchTracking = async () => {
+      const { data: trackingRows, error: trackingError } = await supabase
+        .from('order_tracking')
+        .select('*')
+
+      if (trackingError) {
+        console.error('Failed to fetch tracking:', trackingError)
+        return
+      }
+
+      const { data: events, error: eventsError } = await supabase
+        .from('tracking_events')
+        .select('*')
+        .order('event_date', { ascending: true })
+
+      if (eventsError) {
+        console.error('Failed to fetch tracking events:', eventsError)
+        return
+      }
+
+      const mapped: Record<string, ShippingTracking> = {}
+      for (const row of trackingRows || []) {
+        mapped[row.order_id] = {
+          courierName: row.courier_name,
+          trackingNumber: row.tracking_number,
+          courierPhone: row.courier_phone,
+          estimatedDelivery: row.estimated_delivery,
+          events: (events || [])
+            .filter(e => e.order_id === row.order_id)
+            .map(e => ({
+              id: String(e.id),
+              status: e.status,
+              description: e.description,
+              completed: e.completed,
+              date: e.event_date,
+            })),
+        }
+      }
+      setTrackingData(mapped)
+    }
+
+    fetchTracking()
+  }, [])
+
+  const [editingTracking, setEditingTracking] = useState<ShippingTracking>({
+    courierName: '',
+    trackingNumber: '',
+    courierPhone: '',
+    estimatedDelivery: '',
+    events: DEFAULT_EVENTS.map(e => ({ ...e, id: generateId(), date: new Date().toISOString() })),
+  })
+
+  const filteredOrders = orders.filter((order) => {
+    const matchesSearch =
+      order.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      order.userEmail.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      order.id.toLowerCase().includes(searchQuery.toLowerCase())
+    const matchesStatus = statusFilter === 'all' || order.status === statusFilter
+    return matchesSearch && matchesStatus
+  })
+
+  const formatPrice = (price: number) =>
+    new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 }).format(price)
+
+  const formatDate = (dateString: string) =>
+    new Intl.DateTimeFormat('ar-EG', {
+      year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    }).format(new Date(dateString))
+
+  const handleStatusChange = (orderId: string, newStatus: OrderStatus) => {
+    updateOrderStatus(orderId, newStatus)
+    toast.success(`تم تحديث حالة الطلب إلى "${ORDER_STATUS_AR[newStatus]}"`)
+  }
+
+  const openOrderDetails = (order: Order) => {
+    setSelectedOrder(order)
+    setIsDetailDialogOpen(true)
+  }
+
+  const openTrackingDialog = (order: Order) => {
+    setSelectedOrder(order)
+    const existing = trackingData[order.id]
+    if (existing) {
+      setEditingTracking({ ...existing })
+    } else {
+      setEditingTracking({
+        courierName: '',
+        trackingNumber: '',
+        courierPhone: '',
+        estimatedDelivery: '',
+        events: DEFAULT_EVENTS.map(e => ({ ...e, id: generateId(), date: new Date().toISOString() })),
+      })
+    }
+    setIsTrackingDialogOpen(true)
+  }
+
+  // ================================================================
+  // Save tracking to Supabase
+  // 1. Upsert into order_tracking
+  // 2. Delete old events then insert new ones
+  // ================================================================
+  const saveTracking = async () => {
+    if (!selectedOrder) return
+    setIsSaving(true)
+
+    try {
+      // 1. Upsert the main tracking row
+      const { error: upsertError } = await supabase
+        .from('order_tracking')
+        .upsert({
+          order_id: selectedOrder.id,
+          courier_name: editingTracking.courierName,
+          tracking_number: editingTracking.trackingNumber,
+          courier_phone: editingTracking.courierPhone,
+          estimated_delivery: editingTracking.estimatedDelivery,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'order_id' })
+
+      if (upsertError) throw upsertError
+
+      // 2. Delete old events for this order
+      const { error: deleteError } = await supabase
+        .from('tracking_events')
+        .delete()
+        .eq('order_id', selectedOrder.id)
+
+      if (deleteError) throw deleteError
+
+      // 3. Insert new events
+      const eventsToInsert = editingTracking.events.map(e => ({
+        order_id: selectedOrder.id,
+        status: e.status,
+        description: e.description || '',
+        completed: e.completed,
+        event_date: e.date,
+      }))
+
+      const { error: insertError } = await supabase
+        .from('tracking_events')
+        .insert(eventsToInsert)
+
+      if (insertError) throw insertError
+
+      // 4. Update local state
+      setTrackingData(prev => ({ ...prev, [selectedOrder.id]: editingTracking }))
+      toast.success('تم حفظ تفاصيل الشحن بنجاح ✅')
+      setIsTrackingDialogOpen(false)
+
+    } catch (error: any) {
+      console.error('Failed to save tracking:', error)
+      toast.error(`فشل الحفظ: ${error.message}`)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const updateEvent = (eventId: string, updates: Partial<ShippingEvent>) => {
+    setEditingTracking(prev => ({
+      ...prev,
+      events: prev.events.map(e => e.id === eventId ? { ...e, ...updates } : e),
+    }))
+  }
+
+  const toggleEventCompleted = (eventId: string) => {
+    setEditingTracking(prev => ({
+      ...prev,
+      events: prev.events.map(e =>
+        e.id === eventId ? { ...e, completed: !e.completed, date: new Date().toISOString() } : e
+      ),
+    }))
+  }
+
+  const addCustomEvent = () => {
+    setEditingTracking(prev => ({
+      ...prev,
+      events: [...prev.events, {
+        id: generateId(),
+        status: 'حدث جديد',
+        description: '',
+        date: new Date().toISOString(),
+        completed: false,
+      }],
+    }))
+  }
+
+  const removeEvent = (eventId: string) => {
+    setEditingTracking(prev => ({
+      ...prev,
+      events: prev.events.filter(e => e.id !== eventId),
+    }))
+  }
+
+  const statusOptions: { value: OrderStatus; label: string }[] = [
+    { value: 'pending', label: ORDER_STATUS_AR.pending },
+    { value: 'processing', label: ORDER_STATUS_AR.processing },
+    { value: 'shipped', label: ORDER_STATUS_AR.shipped },
+    { value: 'delivered', label: ORDER_STATUS_AR.delivered },
+    { value: 'cancelled', label: ORDER_STATUS_AR.cancelled },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold font-serif">إدارة الطلبات</h1>
+        <p className="text-muted-foreground">{orders.length} طلب إجمالي</p>
+      </div>
+
+      {/* Filters */}
+      <Card className="border-primary/10">
+        <CardContent className="pt-6">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="ابحث بالاسم أو البريد أو رقم الطلب..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pr-10"
+              />
+            </div>
+            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as OrderStatus | 'all')}>
+              <SelectTrigger className="w-48">
+                <SelectValue placeholder="فلترة حسب الحالة" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">جميع الحالات</SelectItem>
+                {statusOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Orders Table */}
+      <Card className="border-primary/10">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShoppingCart className="h-5 w-5 text-primary" />
+            قائمة الطلبات
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {orders.length === 0 ? (
+            <div className="text-center py-12">
+              <ShoppingCart className="h-16 w-16 text-muted-foreground/50 mx-auto mb-4" />
+              <p className="text-lg font-medium mb-2">لا توجد طلبات بعد</p>
+            </div>
+          ) : (
+            <div className="rounded-md border overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>رقم الطلب</TableHead>
+                    <TableHead>العميل</TableHead>
+                    <TableHead>المنتجات</TableHead>
+                    <TableHead>المبلغ</TableHead>
+                    <TableHead>التاريخ</TableHead>
+                    <TableHead>الحالة</TableHead>
+                    <TableHead className="w-32">الإجراءات</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredOrders.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                        لا توجد طلبات تطابق البحث
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredOrders.map((order) => (
+                      <TableRow key={order.id}>
+                        <TableCell className="font-mono text-sm">
+                          <div className="flex items-center gap-2">
+                            #{order.id.slice(-8)}
+                            {trackingData[order.id] && (
+                              <Badge variant="outline" className="text-xs text-green-600 border-green-600">
+                                📦 شحن
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <p className="font-medium">{order.userName}</p>
+                            <p className="text-sm text-muted-foreground" dir="ltr">{order.userEmail}</p>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <div className="flex -space-x-2 rtl:space-x-reverse">
+                              {order.items.slice(0, 3).map((item, index) => (
+                                <div key={index} className="relative w-8 h-8 rounded-full overflow-hidden border-2 border-background">
+                                  <Image src={item.productImage} alt={item.productTitle} fill className="object-cover" />
+                                </div>
+                              ))}
+                            </div>
+                            <span className="text-sm text-muted-foreground">{order.items.length} منتج</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-bold">{formatPrice(order.totalAmount)}</TableCell>
+                        <TableCell className="text-sm">{formatDate(order.createdAt)}</TableCell>
+                        <TableCell>
+                          <Select value={order.status} onValueChange={(value) => handleStatusChange(order.id, value as OrderStatus)}>
+                            <SelectTrigger className="w-40">
+                              <SelectValue>
+                                <Badge className={ORDER_STATUS_COLORS[order.status]}>{ORDER_STATUS_AR[order.status]}</Badge>
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {statusOptions.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  <Badge className={ORDER_STATUS_COLORS[option.value]}>{option.label}</Badge>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1">
+                            <Button variant="ghost" size="icon" onClick={() => openOrderDetails(order)}>
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => openTrackingDialog(order)}
+                              className="text-primary hover:text-primary"
+                              title="تفاصيل الشحن"
+                            >
+                              <Truck className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Order Details Dialog */}
+      <Dialog open={isDetailDialogOpen} onOpenChange={setIsDetailDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Package className="h-5 w-5 text-primary" />
+              تفاصيل الطلب
+            </DialogTitle>
+            <DialogDescription>رقم الطلب: #{selectedOrder?.id.slice(-8)}</DialogDescription>
+          </DialogHeader>
+
+          {selectedOrder && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">حالة الطلب</span>
+                <Badge className={ORDER_STATUS_COLORS[selectedOrder.status]}>
+                  {ORDER_STATUS_AR[selectedOrder.status]}
+                </Badge>
+              </div>
+
+              <Separator />
+
+              <div>
+                <h3 className="font-medium mb-3 flex items-center gap-2">
+                  <User className="h-4 w-4" />معلومات العميل
+                </h3>
+                <div className="bg-muted/50 rounded-lg p-4 space-y-2">
+                  <p className="font-medium">{selectedOrder.userName}</p>
+                  <p className="text-sm text-muted-foreground" dir="ltr">{selectedOrder.userEmail}</p>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="font-medium mb-3 flex items-center gap-2">
+                  <MapPin className="h-4 w-4" />عنوان الشحن
+                </h3>
+                <div className="bg-muted/50 rounded-lg p-4 space-y-1 text-sm">
+                  <p className="font-medium">{selectedOrder.shippingAddress.fullName}</p>
+                  <p>{selectedOrder.shippingAddress.address}</p>
+                  <p>{selectedOrder.shippingAddress.city}، {selectedOrder.shippingAddress.country}</p>
+                  <p className="flex items-center gap-2">
+                    <Phone className="h-3 w-3" />
+                    <span dir="ltr">{selectedOrder.shippingAddress.phone}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="font-medium mb-3 flex items-center gap-2">
+                  <Package className="h-4 w-4" />المنتجات ({selectedOrder.items.length})
+                </h3>
+                <div className="space-y-3">
+                  {selectedOrder.items.map((item, index) => (
+                    <div key={index} className="flex items-center gap-4 bg-muted/50 rounded-lg p-3">
+                      <div className="relative w-16 h-16 rounded-md overflow-hidden flex-shrink-0">
+                        <Image src={item.productImage} alt={item.productTitle} fill className="object-cover" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium truncate">{item.productTitle}</p>
+                        <p className="text-sm text-muted-foreground">{item.quantity} × {formatPrice(item.price)}</p>
+                      </div>
+                      <p className="font-bold">{formatPrice(item.price * item.quantity)}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="flex justify-between text-lg font-bold">
+                <span>الإجمالي</span>
+                <span className="text-primary">{formatPrice(selectedOrder.totalAmount)}</span>
+              </div>
+
+              {trackingData[selectedOrder.id] && (
+                <>
+                  <Separator />
+                  <div>
+                    <h3 className="font-medium mb-3 flex items-center gap-2">
+                      <Truck className="h-4 w-4 text-primary" />تفاصيل الشحن
+                    </h3>
+                    <div className="bg-muted/50 rounded-lg p-4 space-y-2 text-sm">
+                      {trackingData[selectedOrder.id].courierName && (
+                        <p><span className="text-muted-foreground">شركة الشحن: </span>{trackingData[selectedOrder.id].courierName}</p>
+                      )}
+                      {trackingData[selectedOrder.id].trackingNumber && (
+                        <p><span className="text-muted-foreground">رقم التتبع: </span><span dir="ltr" className="font-mono">{trackingData[selectedOrder.id].trackingNumber}</span></p>
+                      )}
+                      {trackingData[selectedOrder.id].courierPhone && (
+                        <p><span className="text-muted-foreground">رقم المندوب: </span><span dir="ltr">{trackingData[selectedOrder.id].courierPhone}</span></p>
+                      )}
+                      {trackingData[selectedOrder.id].estimatedDelivery && (
+                        <p><span className="text-muted-foreground">موعد التسليم: </span>{trackingData[selectedOrder.id].estimatedDelivery}</p>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <Button
+                className="w-full gap-2"
+                variant="outline"
+                onClick={() => { setIsDetailDialogOpen(false); openTrackingDialog(selectedOrder) }}
+              >
+                <Truck className="h-4 w-4" />
+                {trackingData[selectedOrder.id] ? 'تعديل تفاصيل الشحن' : 'إضافة تفاصيل الشحن'}
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Tracking Dialog */}
+      <Dialog open={isTrackingDialogOpen} onOpenChange={setIsTrackingDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Truck className="h-5 w-5 text-primary" />
+              تفاصيل الشحن — #{selectedOrder?.id.slice(-8)}
+            </DialogTitle>
+            <DialogDescription>
+              أضف تفاصيل الشحن وحدّث خطوات التتبع — العميل سيشوفها في حسابه
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>شركة الشحن</Label>
+                <Input
+                  value={editingTracking.courierName}
+                  onChange={(e) => setEditingTracking(prev => ({ ...prev, courierName: e.target.value }))}
+                  placeholder="بوسطة، أرامكس، DHL..."
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>رقم التتبع</Label>
+                <Input
+                  value={editingTracking.trackingNumber}
+                  onChange={(e) => setEditingTracking(prev => ({ ...prev, trackingNumber: e.target.value }))}
+                  placeholder="4114344978"
+                  dir="ltr"
+                  className="text-left font-mono"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>رقم المندوب</Label>
+                <Input
+                  value={editingTracking.courierPhone}
+                  onChange={(e) => setEditingTracking(prev => ({ ...prev, courierPhone: e.target.value }))}
+                  placeholder="01xxxxxxxxx"
+                  dir="ltr"
+                  className="text-left"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>موعد التسليم المتوقع</Label>
+                <Input
+                  value={editingTracking.estimatedDelivery}
+                  onChange={(e) => setEditingTracking(prev => ({ ...prev, estimatedDelivery: e.target.value }))}
+                  placeholder="الإثنين، 15 يونيو"
+                />
+              </div>
+            </div>
+
+            <Separator />
+
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <Label className="text-base font-semibold">خطوات التتبع</Label>
+                <Button variant="outline" size="sm" onClick={addCustomEvent} className="gap-2">
+                  <Plus className="h-4 w-4" />
+                  إضافة خطوة
+                </Button>
+              </div>
+
+              <div className="space-y-3">
+                {editingTracking.events.map((event, index) => (
+                  <div
+                    key={event.id}
+                    className={`flex items-start gap-3 p-3 rounded-lg border transition-colors ${
+                      event.completed ? 'border-green-200 bg-green-50 dark:bg-green-950/20' : 'border-border bg-muted/30'
+                    }`}
+                  >
+                    <div className="flex flex-col items-center gap-1 mt-1">
+                      <button onClick={() => toggleEventCompleted(event.id)}>
+                        {event.completed
+                          ? <CheckCircle2 className="h-5 w-5 text-green-600" />
+                          : <Circle className="h-5 w-5 text-muted-foreground" />
+                        }
+                      </button>
+                      {index < editingTracking.events.length - 1 && (
+                        <div className={`w-0.5 h-4 ${event.completed ? 'bg-green-400' : 'bg-border'}`} />
+                      )}
+                    </div>
+
+                    <div className="flex-1 space-y-2">
+                      <Input
+                        value={event.status}
+                        onChange={(e) => updateEvent(event.id, { status: e.target.value })}
+                        className="h-8 text-sm font-medium"
+                        placeholder="اسم الخطوة"
+                      />
+                      <Input
+                        value={event.description || ''}
+                        onChange={(e) => updateEvent(event.id, { description: e.target.value })}
+                        className="h-7 text-xs"
+                        placeholder="وصف اختياري..."
+                      />
+                      {event.completed && (
+                        <p className="text-xs text-green-600">
+                          ✓ {new Date(event.date).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}
+                        </p>
+                      )}
+                    </div>
+
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                      onClick={() => removeEvent(event.id)}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <Button onClick={saveTracking} disabled={isSaving} className="w-full gap-2">
+              <Truck className="h-4 w-4" />
+              {isSaving ? 'جاري الحفظ...' : 'حفظ تفاصيل الشحن'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

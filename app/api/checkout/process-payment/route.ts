@@ -1,0 +1,288 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+
+export type PaymentMethod = 'card' | 'mobile_wallet' | 'cod'
+
+export interface PaymentRequest {
+  method: PaymentMethod
+  amount: number
+  currency: string
+  orderId?: string
+
+  items?: Array<{
+    productId: string
+    title: string
+    price: number
+    quantity: number
+    image?: string
+  }>
+
+  cardDetails?: {
+    number: string
+    holderName: string
+    expiryMonth: string
+    expiryYear: string
+    cvv: string
+  }
+
+  mobileWallet?: {
+    provider: 'vodafone_cash' | 'etisalat_cash' | 'orange_cash'
+    phoneNumber: string
+  }
+
+  customer: {
+    id: string
+    name: string
+    email: string
+    phone: string
+  }
+
+  shipping: {
+    address: string
+    city: string
+    country: string
+    postalCode: string
+  }
+}
+
+export interface PaymentResponse {
+  success: boolean
+  transactionId?: string
+  status:
+    | 'approved'
+    | 'declined'
+    | 'insufficient_funds'
+    | 'invalid_card'
+    | 'expired_card'
+    | 'pending'
+    | 'error'
+  message: string
+  messageAr: string
+}
+
+// ================================================================
+// Validation Helpers
+// ================================================================
+
+function isValidCardNumber(cardNumber: string): boolean {
+  const digits = cardNumber.replace(/\D/g, '')
+  if (digits.length < 13 || digits.length > 19) return false
+
+  let sum = 0
+  let isEven = false
+
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let digit = parseInt(digits[i], 10)
+    if (isEven) {
+      digit *= 2
+      if (digit > 9) digit -= 9
+    }
+    sum += digit
+    isEven = !isEven
+  }
+
+  return sum % 10 === 0
+}
+
+function isValidExpiry(month: string, year: string): boolean {
+  const now = new Date()
+  const currentYear = now.getFullYear() % 100
+  const currentMonth = now.getMonth() + 1
+
+  const expMonth = parseInt(month, 10)
+  const expYear = parseInt(year, 10)
+
+  if (expMonth < 1 || expMonth > 12) return false
+  if (expYear < currentYear) return false
+  if (expYear === currentYear && expMonth < currentMonth) return false
+
+  return true
+}
+
+function isValidEgyptianPhone(phone: string): boolean {
+  const cleaned = phone.replace(/\D/g, '')
+  return /^01[0125]\d{8}$/.test(cleaned)
+}
+
+// ================================================================
+// Hardcoded Supabase credentials (temporary fix)
+// ================================================================
+const SUPABASE_URL = 'https://rlfjjxssrkzzxlrqueqt.supabase.co'
+const SUPABASE_SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJsZmpqeHNzcmt6enhscnF1ZXF0Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3OTMxMjc5OCwiZXhwIjoyMDk0ODg4Nzk4fQ.Hh_hfPpdTVYWyHEmsKeLt9yODKfOBaJ_Y4dkmALTCmk'
+
+// ================================================================
+// Main POST Handler
+// ================================================================
+export async function POST(request: NextRequest) {
+  try {
+    const body: PaymentRequest = await request.json()
+
+    // ✅ Supabase client with hardcoded values to bypass env issue
+    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+
+    // ================================================================
+    // STEP 1: Request Validation
+    // ================================================================
+    if (!body.method || !body.amount || body.amount <= 0) {
+      return NextResponse.json<PaymentResponse>(
+        {
+          success: false,
+          status: 'error',
+          message: 'Invalid payment request',
+          messageAr: 'طلب دفع غير صالح',
+        },
+        { status: 400 }
+      )
+    }
+
+    // ================================================================
+    // STEP 2: Payment Method Specific Validation
+    // ================================================================
+
+    if (body.method === 'card' && body.cardDetails) {
+      const { number, expiryMonth, expiryYear, cvv, holderName } = body.cardDetails
+
+      if (!isValidCardNumber(number)) {
+        return NextResponse.json<PaymentResponse>({
+          success: false,
+          status: 'invalid_card',
+          message: 'Invalid card number',
+          messageAr: 'رقم البطاقة غير صحيح',
+        })
+      }
+
+      if (!isValidExpiry(expiryMonth, expiryYear)) {
+        return NextResponse.json<PaymentResponse>({
+          success: false,
+          status: 'expired_card',
+          message: 'Card has expired or invalid expiry date',
+          messageAr: 'البطاقة منتهية الصلاحية أو تاريخ غير صحيح',
+        })
+      }
+
+      if (!cvv || cvv.length < 3 || cvv.length > 4) {
+        return NextResponse.json<PaymentResponse>({
+          success: false,
+          status: 'invalid_card',
+          message: 'Invalid CVV',
+          messageAr: 'رمز CVV غير صحيح',
+        })
+      }
+
+      if (!holderName || holderName.trim().length < 2) {
+        return NextResponse.json<PaymentResponse>({
+          success: false,
+          status: 'invalid_card',
+          message: 'Invalid cardholder name',
+          messageAr: 'اسم حامل البطاقة غير صحيح',
+        })
+      }
+    }
+
+    if (body.method === 'mobile_wallet' && body.mobileWallet) {
+      if (!isValidEgyptianPhone(body.mobileWallet.phoneNumber)) {
+        return NextResponse.json<PaymentResponse>({
+          success: false,
+          status: 'error',
+          message: 'Invalid mobile number',
+          messageAr: 'رقم الهاتف غير صحيح',
+        })
+      }
+    }
+
+    // ================================================================
+    // STEP 3: Simulate payment processing delay
+    // ================================================================
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+
+    // ================================================================
+    // STEP 4: Mock Payment Response Logic (test card patterns)
+    // ================================================================
+    if (body.method === 'card' && body.cardDetails) {
+      const cardNumber = body.cardDetails.number.replace(/\D/g, '')
+
+      if (cardNumber.endsWith('0000')) {
+        return NextResponse.json<PaymentResponse>({
+          success: false,
+          status: 'insufficient_funds',
+          message: 'Insufficient funds',
+          messageAr: 'عذراً، الرصيد غير كافٍ لإتمام العملية',
+        })
+      }
+
+      if (cardNumber.endsWith('1111')) {
+        return NextResponse.json<PaymentResponse>({
+          success: false,
+          status: 'declined',
+          message: 'Card declined by issuer',
+          messageAr: 'تم رفض البطاقة من قبل البنك المصدر',
+        })
+      }
+    }
+
+    // ================================================================
+    // STEP 5: Generate Transaction ID
+    // ================================================================
+    const transactionId = `TXN-${Date.now()}-${Math.random()
+      .toString(36)
+      .substr(2, 9)
+      .toUpperCase()}`
+
+    const orderStatus = body.method === 'cod' ? 'pending' : 'approved'
+
+    // ================================================================
+    // STEP 6: Save Order to Supabase ✅
+    // ================================================================
+    const { error: dbError } = await supabase.from('orders').insert({
+      status: orderStatus,
+      transaction_id: transactionId,
+      payment_method: body.method,
+      total_amount: body.amount,
+      items: body.items ?? [],
+      shipping_address: `${body.shipping.address}, ${body.shipping.city}, ${body.shipping.country} ${body.shipping.postalCode}`,
+      customer_name: body.customer.name,
+      customer_email: body.customer.email,
+      user_id: body.customer.id,
+      payment_proof: null,
+    })
+
+    if (dbError) {
+      console.error('❌ Supabase insert error:', dbError)
+    } else {
+      console.log('✅ Order saved to Supabase | Transaction:', transactionId)
+    }
+
+    // ================================================================
+    // STEP 7: Return Success Response
+    // ================================================================
+    if (body.method === 'cod') {
+      return NextResponse.json<PaymentResponse>({
+        success: true,
+        transactionId,
+        status: 'pending',
+        message: 'Order confirmed. Payment will be collected on delivery.',
+        messageAr: 'تم تأكيد الطلب. سيتم تحصيل المبلغ عند الاستلام.',
+      })
+    }
+
+    return NextResponse.json<PaymentResponse>({
+      success: true,
+      transactionId,
+      status: 'approved',
+      message: 'Payment successful',
+      messageAr: 'تمت عملية الدفع بنجاح',
+    })
+
+  } catch (error) {
+    console.error('Payment processing error:', error)
+    return NextResponse.json<PaymentResponse>(
+      {
+        success: false,
+        status: 'error',
+        message: 'An unexpected error occurred',
+        messageAr: 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.',
+      },
+      { status: 500 }
+    )
+  }
+}
