@@ -46,7 +46,8 @@ type PromoCodeResult = {
 
 export default function CheckoutPage() {
   const router = useRouter()
-  const { user, isAuthenticated, isLoading: authLoading } = useAuthStore()
+  // ✅ ضفنا hasHydrated عشان منعملش redirect لصفحة الدخول قبل ما الـ store يخلص استرجاع البيانات من localStorage
+  const { user, isAuthenticated, isLoading: authLoading, hasHydrated } = useAuthStore()
   const { items, getTotal, clearCart } = useCartStore()
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>('shipping')
@@ -87,16 +88,17 @@ export default function CheckoutPage() {
 
   const grandTotal = Math.max(0, subtotal - discountAmount + walletFee)
 
+  // ✅ مستنيين hasHydrated الأول قبل ما نحكم إن المستخدم مش مسجل دخول
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
+    if (hasHydrated && !authLoading && !isAuthenticated) {
       toast.error('يجب تسجيل الدخول لإتمام الشراء')
       router.push('/signin')
     }
-  }, [isAuthenticated, authLoading, router])
+  }, [hasHydrated, isAuthenticated, authLoading, router])
 
   useEffect(() => {
-    if (items.length === 0 && !orderComplete) router.push('/shop')
-  }, [items, orderComplete, router])
+    if (hasHydrated && items.length === 0 && !orderComplete) router.push('/shop')
+  }, [hasHydrated, items, orderComplete, router])
 
   useEffect(() => {
     if (user) setShippingData(prev => ({ ...prev, fullName: prev.fullName || user.name }))
@@ -341,7 +343,8 @@ export default function CheckoutPage() {
   const getStepIndex = (step: CheckoutStep) => steps.findIndex(s => s.id === step)
   const progress = ((getStepIndex(currentStep) + 1) / steps.length) * 100
 
-  if (authLoading || (!isAuthenticated && !orderComplete)) {
+  // ✅ بنستنى hasHydrated كمان هنا قبل ما نعتبر المستخدم مش مسجل دخول
+  if (!hasHydrated || authLoading || (!isAuthenticated && !orderComplete)) {
     return (
       <div className="min-h-screen flex flex-col">
         <Header />
