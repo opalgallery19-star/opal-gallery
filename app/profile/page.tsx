@@ -1,6 +1,6 @@
 'use client'
 
-import { useAuthStore, useOrdersStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/store'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Header } from '@/components/layout/header'
@@ -19,15 +19,46 @@ import {
   Package, User, Mail, ArrowLeft, Truck, CheckCircle2, Circle,
   Phone, MapPin, Copy, Check, ExternalLink
 } from 'lucide-react'
-import { ORDER_STATUS_AR, ORDER_STATUS_COLORS } from '@/lib/types'
+import { ORDER_STATUS_AR, ORDER_STATUS_COLORS, type OrderStatus } from '@/lib/types'
 import { toast } from 'sonner'
 import type { ShippingTracking } from '@/lib/types'
 import { supabase } from '@/lib/supabase'
 
+// ================================================================
+// ✅ نوع الطلب مطابق فعلياً لأعمدة جدول orders في Supabase
+// ================================================================
+type SupabaseOrderItem = {
+  productId: string
+  productTitle: string
+  productImage: string
+  quantity: number
+  price: number
+}
+
+type SupabaseOrder = {
+  id: number
+  user_id: string
+  customer_name: string
+  customer_email: string
+  items: SupabaseOrderItem[]
+  total_amount: number
+  status: OrderStatus
+  shipping_address: string
+  payment_method: string
+  transaction_id: string | null
+  payment_proof: string | null
+  created_at: string
+}
+
 export default function ProfilePage() {
   const router = useRouter()
   const { user, isAuthenticated, isLoading: authLoading } = useAuthStore()
-  const { getUserOrders } = useOrdersStore()
+
+  // ================================================================
+  // ✅ أوردرات المستخدم بتيجي من Supabase مباشرة بدل local store
+  // ================================================================
+  const [orders, setOrders] = useState<SupabaseOrder[]>([])
+  const [loadingOrders, setLoadingOrders] = useState(true)
 
   const [trackingData, setTrackingData] = useState<Record<string, ShippingTracking>>({})
   const [selectedTracking, setSelectedTracking] = useState<ShippingTracking | null>(null)
@@ -44,7 +75,36 @@ export default function ProfilePage() {
   }, [isAuthenticated, authLoading, router])
 
   // ================================================================
-  // جيب بيانات التتبع من Supabase بدل localStorage
+  // ✅ جيب أوردرات المستخدم من Supabase
+  // ================================================================
+  useEffect(() => {
+    if (!user) return
+
+    const fetchOrders = async () => {
+      setLoadingOrders(true)
+
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+
+      if (error) {
+        console.error('Failed to fetch orders:', error)
+        toast.error('فشل تحميل الطلبات: ' + error.message)
+        setLoadingOrders(false)
+        return
+      }
+
+      setOrders(data || [])
+      setLoadingOrders(false)
+    }
+
+    fetchOrders()
+  }, [user])
+
+  // ================================================================
+  // جيب بيانات التتبع من Supabase
   // ================================================================
   useEffect(() => {
     if (!user) return
@@ -52,7 +112,6 @@ export default function ProfilePage() {
     const fetchTracking = async () => {
       setLoadingTracking(true)
 
-      // جيب الـ order_tracking لكل الأوردرات
       const { data: trackingRows, error: trackingError } = await supabase
         .from('order_tracking')
         .select('*')
@@ -63,7 +122,6 @@ export default function ProfilePage() {
         return
       }
 
-      // جيب الـ tracking_events
       const { data: events, error: eventsError } = await supabase
         .from('tracking_events')
         .select('*')
@@ -79,13 +137,14 @@ export default function ProfilePage() {
       const mapped: Record<string, ShippingTracking> = {}
 
       for (const row of trackingRows || []) {
-        mapped[row.order_id] = {
+        const orderIdKey = String(row.order_id)
+        mapped[orderIdKey] = {
           courierName: row.courier_name,
           trackingNumber: row.tracking_number,
           courierPhone: row.courier_phone,
           estimatedDelivery: row.estimated_delivery,
           events: (events || [])
-            .filter(e => e.order_id === row.order_id)
+            .filter(e => String(e.order_id) === orderIdKey)
             .map(e => ({
               id: String(e.id),
               status: e.status,
@@ -119,8 +178,6 @@ export default function ProfilePage() {
     )
   }
 
-  const orders = getUserOrders(user.id)
-
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP' }).format(price)
 
@@ -129,14 +186,15 @@ export default function ProfilePage() {
       year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
     }).format(new Date(dateString))
 
-  const openTracking = (orderId: string) => {
-    const tracking = trackingData[orderId]
+  const openTracking = (orderId: number) => {
+    const key = String(orderId)
+    const tracking = trackingData[key]
     if (!tracking) {
       toast.info('لا توجد تفاصيل شحن متاحة لهذا الطلب بعد')
       return
     }
     setSelectedTracking(tracking)
-    setSelectedOrderId(orderId)
+    setSelectedOrderId(key)
     setIsTrackingOpen(true)
   }
 
@@ -196,7 +254,12 @@ export default function ProfilePage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {orders.length === 0 ? (
+              {loadingOrders ? (
+                <div className="space-y-4">
+                  <Skeleton className="h-32 w-full" />
+                  <Skeleton className="h-32 w-full" />
+                </div>
+              ) : orders.length === 0 ? (
                 <div className="text-center py-12">
                   <Package className="h-16 w-16 text-muted-foreground/50 mx-auto mb-4" />
                   <p className="text-lg font-medium mb-2">لا توجد طلبات بعد</p>
@@ -211,8 +274,9 @@ export default function ProfilePage() {
               ) : (
                 <div className="space-y-6">
                   {orders.map((order) => {
-                    const hasTracking = !!trackingData[order.id]
-                    const tracking = trackingData[order.id]
+                    const orderKey = String(order.id)
+                    const hasTracking = !!trackingData[orderKey]
+                    const tracking = trackingData[orderKey]
                     const completedSteps = tracking?.events.filter(e => e.completed).length || 0
                     const totalSteps = tracking?.events.length || 0
 
@@ -223,12 +287,12 @@ export default function ProfilePage() {
                           <div className="flex flex-wrap items-center gap-4">
                             <div>
                               <p className="text-xs text-muted-foreground">رقم الطلب</p>
-                              <p className="font-mono text-sm">#{order.id.slice(-8)}</p>
+                              <p className="font-mono text-sm">#{orderKey.slice(-8)}</p>
                             </div>
                             <Separator orientation="vertical" className="h-8 hidden sm:block" />
                             <div>
                               <p className="text-xs text-muted-foreground">تاريخ الطلب</p>
-                              <p className="text-sm">{formatDate(order.createdAt)}</p>
+                              <p className="text-sm">{formatDate(order.created_at)}</p>
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
@@ -303,7 +367,7 @@ export default function ProfilePage() {
                             </div>
                             <div className="text-left">
                               <p className="text-sm text-muted-foreground">المجموع</p>
-                              <p className="text-xl font-bold text-primary">{formatPrice(order.totalAmount)}</p>
+                              <p className="text-xl font-bold text-primary">{formatPrice(order.total_amount)}</p>
                             </div>
                           </div>
                         </div>
