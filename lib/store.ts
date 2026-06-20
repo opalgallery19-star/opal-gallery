@@ -30,7 +30,6 @@ const calculateLoyaltyTier = (points: number): LoyaltyTier => {
 // ============================================
 // Cart Store
 // ============================================
-// ✅ تم تعريفه هنا (قبل AuthStore) عشان نقدر نستخدمه جوه AuthStore بأمان
 interface CartStore {
   items: CartItem[]
   isOpen: boolean
@@ -57,8 +56,6 @@ export const useCartStore = create<CartStore>()(
       isOpen: false,
       ownerId: null,
 
-      // ✅ جديد: تتنفذ عند تسجيل الدخول/الخروج
-      // لو المالك الجديد مختلف عن المالك الحالي (أو لو خرج المستخدم)، تفضي السلة القديمة
       setOwner: (userId) => {
         const currentOwner = get().ownerId
         if (currentOwner !== userId) {
@@ -202,7 +199,6 @@ export const useCartStore = create<CartStore>()(
     }),
     {
       name: 'fann-home-cart',
-      // ✅ ضفنا ownerId هنا عشان يتحفظ مع الـ items
       partialize: (state) => ({ items: state.items, ownerId: state.ownerId }),
     }
   )
@@ -216,14 +212,18 @@ interface AuthStore {
   users: User[]
   isAuthenticated: boolean
   isLoading: boolean
+  // ✅ جديد: بيبقى true بس بعد ما الـ store يخلص يقرأ من localStorage + يتأكد من Supabase
+  // أي صفحة بتعمل redirect بناءً على تسجيل الدخول، لازم تستنى isHydrated=true الأول
+  isHydrated: boolean
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>
   signUp: (email: string, password: string, name: string) => Promise<{ success: boolean; error?: string }>
   signOut: () => void
   isAdmin: () => boolean
   addLoyaltyPoints: (userId: string, amount: number) => void
   getUserById: (userId: string) => User | undefined
-  // ✅ دالة جديدة: تزامن مع Supabase
   syncWithSupabase: () => Promise<boolean>
+  // ✅ دالة جديدة: تتنفذ مرة واحدة عند تحميل التطبيق، تتأكد من الـ session الحقيقية في Supabase
+  hydrateFromSupabase: () => Promise<void>
 }
 
 export const useAuthStore = create<AuthStore>()(
@@ -233,12 +233,11 @@ export const useAuthStore = create<AuthStore>()(
       users: initialUsers,
       isAuthenticated: false,
       isLoading: false,
+      isHydrated: false,
 
-      // ✅ تسجيل الدخول — بيجرب Supabase أولاً، لو فشل يرجع للـ mock
       signIn: async (email, password) => {
         set({ isLoading: true })
 
-        // جرب Supabase Auth
         const { data, error } = await supabase.auth.signInWithPassword({ email, password })
 
         if (data?.user) {
@@ -253,17 +252,16 @@ export const useAuthStore = create<AuthStore>()(
             totalSpent: 0,
           }
           set({ user: supaUser, isAuthenticated: true, isLoading: false })
-          useCartStore.getState().setOwner(supaUser.id) // ✅ يربط السلة بهذا المستخدم
+          useCartStore.getState().setOwner(supaUser.id)
           return { success: true }
         }
 
-        // Fallback للـ mock data القديمة
         const { users } = get()
         const existingUser = users.find(u => u.email.toLowerCase() === email.toLowerCase())
 
         if (existingUser) {
           set({ user: existingUser, isAuthenticated: true, isLoading: false })
-          useCartStore.getState().setOwner(existingUser.id) // ✅
+          useCartStore.getState().setOwner(existingUser.id)
           return { success: true }
         }
 
@@ -284,7 +282,7 @@ export const useAuthStore = create<AuthStore>()(
           isAuthenticated: true,
           isLoading: false,
         }))
-        useCartStore.getState().setOwner(newUser.id) // ✅
+        useCartStore.getState().setOwner(newUser.id)
 
         return { success: true }
       },
@@ -318,16 +316,15 @@ export const useAuthStore = create<AuthStore>()(
           isAuthenticated: true,
           isLoading: false,
         }))
-        useCartStore.getState().setOwner(newUser.id) // ✅
+        useCartStore.getState().setOwner(newUser.id)
 
         return { success: true }
       },
 
       signOut: async () => {
-        // سجّل خروج من Supabase كمان
         await supabase.auth.signOut()
         set({ user: null, isAuthenticated: false })
-        useCartStore.getState().setOwner(null) // ✅ يفضي سلة المستخدم اللي خرج
+        useCartStore.getState().setOwner(null)
       },
 
       isAdmin: () => {
@@ -362,7 +359,6 @@ export const useAuthStore = create<AuthStore>()(
         return get().users.find(u => u.id === userId)
       },
 
-      // ✅ تزامن الـ session مع Supabase (Google + أي provider)
       syncWithSupabase: async () => {
         const { data: { user } } = await supabase.auth.getUser()
 
@@ -378,19 +374,68 @@ export const useAuthStore = create<AuthStore>()(
             totalSpent: 0,
           }
           set({ user: syncedUser, isAuthenticated: true })
-          useCartStore.getState().setOwner(syncedUser.id) // ✅
+          useCartStore.getState().setOwner(syncedUser.id)
           return true
         }
 
         return false
       },
+
+      // ✅ جديد: بتتنفذ مرة واحدة عند تحميل التطبيق (تلقائيًا بعد rehydrate من localStorage)
+      // بتستخدم getSession (بتقرأ من التخزين المحلي بدون طلب شبكة، فهي سريعة)
+      // وفي النهاية بتظبط isHydrated=true بغض النظر عن النتيجة، عشان الصفحات تعرف إنها تقدر تتحقق دلوقتي بأمان
+      hydrateFromSupabase: async () => {
+        try {
+          const { data: { session } } = await supabase.auth.getSession()
+
+          if (session?.user) {
+            const sessionUser: User = {
+              id: session.user.id,
+              email: session.user.email!,
+              name: session.user.user_metadata?.full_name || session.user.user_metadata?.name || session.user.email!.split('@')[0],
+              role: session.user.email?.toLowerCase() === ADMIN_EMAIL ? 'admin' : 'customer',
+              createdAt: session.user.created_at,
+              loyaltyPoints: get().user?.loyaltyPoints ?? 0,
+              loyaltyTier: get().user?.loyaltyTier ?? 'bronze',
+              totalSpent: get().user?.totalSpent ?? 0,
+            }
+            set({ user: sessionUser, isAuthenticated: true, isHydrated: true })
+            useCartStore.getState().setOwner(sessionUser.id)
+            return
+          }
+
+          // مفيش session حقيقية في Supabase — سيب حالة الـ mock user (لو موجودة) كما هي
+          // وعلّم إن الـ hydration خلص في كل الحالات
+          set({ isHydrated: true })
+        } catch {
+          set({ isHydrated: true })
+        }
+      },
     }),
     {
       name: 'fann-home-auth',
       partialize: (state) => ({ user: state.user, users: state.users, isAuthenticated: state.isAuthenticated }),
+      // ✅ بعد ما Zustand يخلص يقرأ القيم القديمة من localStorage، نبدأ التحقق الحقيقي من Supabase
+      onRehydrateStorage: () => () => {
+        useAuthStore.getState().hydrateFromSupabase()
+      },
     }
   )
 )
+
+// ✅ Listener عالمي: لو الـ session اتغيّرت (تسجيل دخول جوجل، تجديد توكن، خروج من تاب تاني...)
+// بيحصل تحديث فوري للـ store من غير الحاجة لـ refresh يدوي
+if (typeof window !== 'undefined') {
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN' && session?.user) {
+      useAuthStore.getState().hydrateFromSupabase()
+    }
+    if (event === 'SIGNED_OUT') {
+      useAuthStore.setState({ user: null, isAuthenticated: false })
+      useCartStore.getState().setOwner(null)
+    }
+  })
+}
 
 // ============================================
 // Products Store
@@ -940,7 +985,7 @@ export const useCustomOrdersStore = create<CustomOrdersStore>()(
       },
     }),
     {
-      name: 'fann-home-custom-orders',
+      name: 'opal-gallery-custom-orders',
     }
   )
 )
