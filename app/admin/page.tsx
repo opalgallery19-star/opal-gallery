@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { useOrdersStore } from '@/lib/store'          // الطلبات لسه من الـ store
-import { supabase } from '@/lib/supabase'             // المنتجات بنجيبها من Supabase مباشرة
+import { supabase } from '@/lib/supabase'             // ✅ المنتجات والطلبات بقت كلهم من Supabase مباشرة
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,24 +15,49 @@ import {
 } from 'lucide-react'
 import { ORDER_STATUS_AR } from '@/lib/types'
 
+// ================================================================
+// ✅ نوع الطلب مطابق لبنية جدول orders الحقيقية في Supabase
+// ================================================================
+type SupabaseOrderItem = {
+  productId: string
+  productTitle: string
+  productImage?: string
+  quantity: number
+  price: number
+}
+
+type SupabaseOrder = {
+  id: number
+  created_at: string
+  status: 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'approved'
+  transaction_id: string | null
+  payment_method: string
+  total_amount: number
+  items: SupabaseOrderItem[]
+  shipping_address: string | null
+  customer_name: string
+  customer_email: string
+  user_id: string
+}
+
 export default function AdminDashboard() {
   // ── المنتجات من Supabase ───────────────────────────────────────
-  const [products, setProducts] = useState<any[]>([])  // المنتجات من Supabase
-  const [loadingProducts, setLoadingProducts] = useState(true) // loading state للمنتجات
+  const [products, setProducts] = useState<any[]>([])
+  const [loadingProducts, setLoadingProducts] = useState(true)
 
-  // الطلبات لسه بتيجي من الـ Zustand store
-  const { orders } = useOrdersStore()
+  // ── ✅ الطلبات بقت من Supabase مباشرة بدل الـ Zustand store ────
+  const [orders, setOrders] = useState<SupabaseOrder[]>([])
+  const [loadingOrders, setLoadingOrders] = useState(true)
 
   // ── State لفلتر التاريخ ────────────────────────────────────────
   const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split('T')[0] // اليوم الحالي افتراضياً
+    new Date().toISOString().split('T')[0]
   )
   const [compareDate, setCompareDate] = useState<string>('')
-  const [showCompare, setShowCompare] = useState(false) // هل بنعرض المقارنة
+  const [showCompare, setShowCompare] = useState(false)
 
   // ================================================================
   // Fetch Products from Supabase
-  // بنجيب المنتجات لما الصفحة تتحمل عشان نحسب المخزون والإحصائيات
   // ================================================================
   useEffect(() => {
     const fetchProducts = async () => {
@@ -47,10 +71,9 @@ export default function AdminDashboard() {
         return
       }
 
-      // Map الأعمدة من snake_case لـ camelCase
       const mapped = (data || []).map(p => ({
         ...p,
-        categoryAr: p.category_ar || '', // التصنيف عربي (محتاجه في الـ chart)
+        categoryAr: p.category_ar || '',
         createdAt: p.created_at,
       }))
 
@@ -59,7 +82,30 @@ export default function AdminDashboard() {
     }
 
     fetchProducts()
-  }, []) // بيتشغل مرة واحدة
+  }, [])
+
+  // ================================================================
+  // ✅ Fetch Orders from Supabase
+  // ================================================================
+  useEffect(() => {
+    const fetchOrders = async () => {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false })
+
+      if (error) {
+        console.error('Failed to fetch orders:', error)
+        setLoadingOrders(false)
+        return
+      }
+
+      setOrders(data || [])
+      setLoadingOrders(false)
+    }
+
+    fetchOrders()
+  }, [])
 
   // ── تنسيق السعر بالجنيه المصري ────────────────────────────────
   const formatPrice = (price: number) =>
@@ -74,11 +120,11 @@ export default function AdminDashboard() {
   // ================================================================
   const getOrdersForDate = (dateStr: string) => {
     const start = new Date(dateStr)
-    start.setHours(0, 0, 0, 0)       // بداية اليوم 12 الليل
+    start.setHours(0, 0, 0, 0)
     const end = new Date(dateStr)
-    end.setHours(23, 59, 59, 999)    // نهاية اليوم 11:59 بالليل
+    end.setHours(23, 59, 59, 999)
     return orders.filter(o => {
-      const d = new Date(o.createdAt)
+      const d = new Date(o.created_at)
       return d >= start && d <= end
     })
   }
@@ -88,26 +134,25 @@ export default function AdminDashboard() {
   // ================================================================
   const todayStr = new Date().toISOString().split('T')[0]
   const todayOrders = getOrdersForDate(todayStr)
-  const todaySales = todayOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.totalAmount, 0)
+  const todaySales = todayOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.total_amount, 0)
   const todayCancelled = todayOrders.filter(o => o.status === 'cancelled').length
 
   // ================================================================
   // إحصائيات التاريخ المختار
   // ================================================================
   const selectedOrders = useMemo(() => getOrdersForDate(selectedDate), [selectedDate, orders])
-  const selectedSales = selectedOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.totalAmount, 0)
+  const selectedSales = selectedOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.total_amount, 0)
   const selectedCancelled = selectedOrders.filter(o => o.status === 'cancelled').length
   const selectedAvgOrder = selectedOrders.length > 0
-    ? selectedSales / selectedOrders.filter(o => o.status !== 'cancelled').length
+    ? selectedSales / Math.max(1, selectedOrders.filter(o => o.status !== 'cancelled').length)
     : 0
 
   // ================================================================
   // إحصائيات تاريخ المقارنة
   // ================================================================
   const compareOrders = useMemo(() => compareDate ? getOrdersForDate(compareDate) : [], [compareDate, orders])
-  const compareSales = compareOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.totalAmount, 0)
+  const compareSales = compareOrders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.total_amount, 0)
 
-  // نسبة الفرق بين التاريخين
   const salesDiff = compareDate && compareSales > 0
     ? Math.round(((selectedSales - compareSales) / compareSales) * 100)
     : null
@@ -115,15 +160,14 @@ export default function AdminDashboard() {
   // ================================================================
   // الإحصائيات الكلية (كل الوقت)
   // ================================================================
-  const totalSales = orders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.totalAmount, 0)
+  const totalSales = orders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.total_amount, 0)
 
-  // إحصائيات المخزون — بتيجي من Supabase دلوقتي
-  const totalStock = products.reduce((sum, p) => sum + p.stock, 0)           // إجمالي الكميات
-  const lowStockProducts = products.filter(p => p.stock > 0 && p.stock <= 2).length  // قارب النفاد
-  const outOfStockProducts = products.filter(p => p.stock === 0).length      // نفذ تماماً
+  const totalStock = products.reduce((sum, p) => sum + (p.stock || 0), 0)
+  const lowStockProducts = products.filter(p => p.stock > 0 && p.stock <= 2).length
+  const outOfStockProducts = products.filter(p => p.stock === 0).length
 
   const avgOrderValue = orders.length > 0
-    ? totalSales / orders.filter(o => o.status !== 'cancelled').length
+    ? totalSales / Math.max(1, orders.filter(o => o.status !== 'cancelled').length)
     : 0
   const cancellationRate = orders.length > 0
     ? Math.round((orders.filter(o => o.status === 'cancelled').length / orders.length) * 100)
@@ -134,7 +178,7 @@ export default function AdminDashboard() {
   // ================================================================
   const productSales: Record<string, { title: string; count: number; revenue: number }> = {}
   orders.filter(o => o.status !== 'cancelled').forEach(order => {
-    order.items.forEach(item => {
+    (order.items || []).forEach(item => {
       if (!productSales[item.productId]) {
         productSales[item.productId] = { title: item.productTitle, count: 0, revenue: 0 }
       }
@@ -142,7 +186,6 @@ export default function AdminDashboard() {
       productSales[item.productId].revenue += item.price * item.quantity
     })
   })
-  // بنرتب حسب الإيراد الأعلى
   const bestProduct = Object.values(productSales).sort((a, b) => b.revenue - a.revenue)[0]
 
   // ================================================================
@@ -150,9 +193,9 @@ export default function AdminDashboard() {
   // ================================================================
   const customerSpend: Record<string, { name: string; total: number; orders: number }> = {}
   orders.filter(o => o.status !== 'cancelled').forEach(o => {
-    if (!customerSpend[o.userId]) customerSpend[o.userId] = { name: o.userName, total: 0, orders: 0 }
-    customerSpend[o.userId].total += o.totalAmount
-    customerSpend[o.userId].orders++
+    if (!customerSpend[o.user_id]) customerSpend[o.user_id] = { name: o.customer_name, total: 0, orders: 0 }
+    customerSpend[o.user_id].total += o.total_amount
+    customerSpend[o.user_id].orders++
   })
   const bestCustomer = Object.values(customerSpend).sort((a, b) => b.total - a.total)[0]
 
@@ -165,12 +208,11 @@ export default function AdminDashboard() {
   const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0)
 
   const thisMonthSales = orders
-    .filter(o => new Date(o.createdAt) >= thisMonthStart && o.status !== 'cancelled')
-    .reduce((s, o) => s + o.totalAmount, 0)
+    .filter(o => new Date(o.created_at) >= thisMonthStart && o.status !== 'cancelled')
+    .reduce((s, o) => s + o.total_amount, 0)
   const lastMonthSales = orders
-    .filter(o => { const d = new Date(o.createdAt); return d >= lastMonthStart && d <= lastMonthEnd && o.status !== 'cancelled' })
-    .reduce((s, o) => s + o.totalAmount, 0)
-  // نسبة النمو مقارنة بالشهر اللي فات
+    .filter(o => { const d = new Date(o.created_at); return d >= lastMonthStart && d <= lastMonthEnd && o.status !== 'cancelled' })
+    .reduce((s, o) => s + o.total_amount, 0)
   const salesGrowth = lastMonthSales > 0
     ? Math.round(((thisMonthSales - lastMonthSales) / lastMonthSales) * 100)
     : thisMonthSales > 0 ? 100 : 0
@@ -180,19 +222,18 @@ export default function AdminDashboard() {
   // ================================================================
   const last30Days = Array.from({ length: 30 }, (_, i) => {
     const date = new Date()
-    date.setDate(date.getDate() - (29 - i)) // من 29 يوم فاتوا لحد النهارده
+    date.setDate(date.getDate() - (29 - i))
     const dateStr = date.toISOString().split('T')[0]
     const dayOrders = getOrdersForDate(dateStr).filter(o => o.status !== 'cancelled')
     return {
       day: date.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }),
-      sales: dayOrders.reduce((s, o) => s + o.totalAmount, 0),
+      sales: dayOrders.reduce((s, o) => s + o.total_amount, 0),
       orders: dayOrders.length,
     }
   })
 
   // ================================================================
-  // توزيع المنتجات على التصنيفات — بيانات الـ chart
-  // بتيجي من Supabase دلوقتي
+  // توزيع المنتجات على التصنيفات
   // ================================================================
   const categoryData = products.reduce<{ category: string; count: number }[]>((acc, product) => {
     const existing = acc.find(c => c.category === product.categoryAr)
@@ -205,7 +246,7 @@ export default function AdminDashboard() {
   // توزيع طرق الدفع
   // ================================================================
   const paymentData = orders.reduce((acc, o) => {
-    const method = o.paymentMethod || 'غير محدد'
+    const method = o.payment_method || 'غير محدد'
     const existing = acc.find(p => p.method === method)
     if (existing) existing.count++
     else acc.push({ method, count: 1 })
@@ -231,28 +272,31 @@ export default function AdminDashboard() {
       {/* ── إحصائيات اليوم الحالي (live) ── */}
       <div className="border border-primary/20 rounded-xl p-4 bg-primary/5">
         <div className="flex items-center gap-2 mb-4">
-          {/* نقطة خضرا بتومض تدل على البيانات الحية */}
           <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
           <h2 className="font-semibold text-sm">إحصائيات اليوم — {formatDate(todayStr)}</h2>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="text-center">
-            <p className="text-2xl font-bold text-primary">{formatPrice(todaySales)}</p>
-            <p className="text-xs text-muted-foreground">مبيعات اليوم</p>
+        {loadingOrders ? (
+          <p className="text-sm text-muted-foreground">جاري تحميل الطلبات...</p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="text-center">
+              <p className="text-2xl font-bold text-primary">{formatPrice(todaySales)}</p>
+              <p className="text-xs text-muted-foreground">مبيعات اليوم</p>
+            </div>
+            <div className="text-center">
+              <p className="text-2xl font-bold">{todayOrders.length}</p>
+              <p className="text-xs text-muted-foreground">طلبات اليوم</p>
+            </div>
+            <div className="text-center">
+              <p className="text-2xl font-bold text-orange-500">{todayCancelled}</p>
+              <p className="text-xs text-muted-foreground">ملغية اليوم</p>
+            </div>
+            <div className="text-center">
+              <p className="text-2xl font-bold text-green-600">{todayOrders.length - todayCancelled}</p>
+              <p className="text-xs text-muted-foreground">ناجحة اليوم</p>
+            </div>
           </div>
-          <div className="text-center">
-            <p className="text-2xl font-bold">{todayOrders.length}</p>
-            <p className="text-xs text-muted-foreground">طلبات اليوم</p>
-          </div>
-          <div className="text-center">
-            <p className="text-2xl font-bold text-orange-500">{todayCancelled}</p>
-            <p className="text-xs text-muted-foreground">ملغية اليوم</p>
-          </div>
-          <div className="text-center">
-            <p className="text-2xl font-bold text-green-600">{todayOrders.length - todayCancelled}</p>
-            <p className="text-xs text-muted-foreground">ناجحة اليوم</p>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* ── الإحصائيات الكلية (4 كروت) ── */}
@@ -265,7 +309,6 @@ export default function AdminDashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatPrice(totalSales)}</div>
-            {/* نسبة النمو مقارنة بالشهر اللي فات */}
             <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
               {salesGrowth >= 0
                 ? <ArrowUpRight className="h-3 w-3 text-green-500" />
@@ -290,7 +333,7 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
 
-        {/* نسبة الإلغاء — بتتلون حسب النسبة */}
+        {/* نسبة الإلغاء */}
         <Card className="border-primary/10">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">نسبة الإلغاء</CardTitle>
@@ -306,7 +349,7 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
 
-        {/* المخزون — البيانات دي بتيجي من Supabase */}
+        {/* المخزون */}
         <Card className="border-primary/10">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">المخزون</CardTitle>
@@ -386,7 +429,6 @@ export default function AdminDashboard() {
               <Label>اختر التاريخ</Label>
               <Input type="date" value={selectedDate} max={todayStr} onChange={(e) => setSelectedDate(e.target.value)} className="w-48" />
             </div>
-            {/* زر المقارنة — بيظهر أو يخفي فيلد تاريخ المقارنة */}
             <Button variant="outline" size="sm" onClick={() => setShowCompare(!showCompare)}>
               {showCompare ? 'إلغاء المقارنة' : 'قارن مع يوم آخر'}
             </Button>
@@ -398,12 +440,10 @@ export default function AdminDashboard() {
             )}
           </div>
 
-          {/* إحصائيات التاريخ المختار */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-muted/30 rounded-lg">
             <div className="text-center">
               <p className="text-xl font-bold text-primary">{formatPrice(selectedSales)}</p>
               <p className="text-xs text-muted-foreground">المبيعات</p>
-              {/* نسبة الفرق لو في مقارنة */}
               {salesDiff !== null && (
                 <Badge variant={salesDiff >= 0 ? 'default' : 'destructive'} className="text-xs mt-1">
                   {salesDiff >= 0 ? '+' : ''}{salesDiff}%
@@ -427,7 +467,6 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* إحصائيات تاريخ المقارنة — بتظهر بس لو اختار تاريخ مقارنة */}
           {showCompare && compareDate && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-blue-50 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
               <div className="text-center">
@@ -451,20 +490,19 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          {/* قائمة طلبات التاريخ المختار */}
           {selectedOrders.length > 0 && (
             <div className="space-y-2">
               <p className="text-sm font-medium">طلبات {formatDate(selectedDate)}</p>
               {selectedOrders.map(order => (
                 <div key={order.id} className="flex items-center justify-between p-3 bg-muted/40 rounded-lg text-sm">
                   <div>
-                    <p className="font-medium">{order.userName}</p>
-                    <p className="text-xs text-muted-foreground">{order.items.length} منتج — {order.paymentMethod}</p>
+                    <p className="font-medium">{order.customer_name}</p>
+                    <p className="text-xs text-muted-foreground">{(order.items || []).length} منتج — {order.payment_method}</p>
                   </div>
                   <div className="text-left">
-                    <p className="font-bold text-primary">{formatPrice(order.totalAmount)}</p>
+                    <p className="font-bold text-primary">{formatPrice(order.total_amount)}</p>
                     <Badge variant={order.status === 'cancelled' ? 'destructive' : 'outline'} className="text-xs">
-                      {ORDER_STATUS_AR[order.status]}
+                      {ORDER_STATUS_AR[order.status as keyof typeof ORDER_STATUS_AR] || order.status}
                     </Badge>
                   </div>
                 </div>
@@ -472,7 +510,7 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          {selectedOrders.length === 0 && (
+          {selectedOrders.length === 0 && !loadingOrders && (
             <p className="text-center text-muted-foreground text-sm py-4">
               لا توجد طلبات في {formatDate(selectedDate)}
             </p>
@@ -482,7 +520,6 @@ export default function AdminDashboard() {
 
       {/* ── الـ Charts ── */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* chart المبيعات آخر 30 يوم */}
         <Card className="border-primary/10">
           <CardHeader>
             <CardTitle>المبيعات (آخر 30 يوم)</CardTitle>
@@ -496,7 +533,6 @@ export default function AdminDashboard() {
               <ChartContainer config={chartConfig} className="h-[300px] w-full">
                 <AreaChart data={last30Days} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <defs>
-                    {/* gradient للـ area تحت الخط */}
                     <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.3} />
                       <stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0} />
@@ -513,7 +549,6 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
 
-        {/* chart توزيع التصنيفات — البيانات من Supabase */}
         <Card className="border-primary/10">
           <CardHeader>
             <CardTitle>توزيع التصنيفات</CardTitle>
@@ -565,11 +600,12 @@ export default function AdminDashboard() {
           <CardTitle>آخر الطلبات</CardTitle>
         </CardHeader>
         <CardContent>
-          {orders.length === 0 ? (
+          {loadingOrders ? (
+            <p className="text-center text-muted-foreground py-8">جاري تحميل الطلبات...</p>
+          ) : orders.length === 0 ? (
             <p className="text-center text-muted-foreground py-8">لا توجد طلبات بعد</p>
           ) : (
             <div className="space-y-3">
-              {/* بيعرض أحدث 5 طلبات بس */}
               {orders.slice(0, 5).map((order) => (
                 <div key={order.id} className="flex items-center justify-between p-4 bg-muted/50 rounded-lg">
                   <div className="flex items-center gap-3">
@@ -577,16 +613,16 @@ export default function AdminDashboard() {
                       <ShoppingCart className="h-5 w-5 text-primary" />
                     </div>
                     <div>
-                      <p className="font-medium">{order.userName}</p>
+                      <p className="font-medium">{order.customer_name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(order.createdAt).toLocaleDateString('ar-EG')} — {order.items.length} منتج
+                        {new Date(order.created_at).toLocaleDateString('ar-EG')} — {(order.items || []).length} منتج
                       </p>
                     </div>
                   </div>
                   <div className="text-left">
-                    <p className="font-bold text-primary">{formatPrice(order.totalAmount)}</p>
+                    <p className="font-bold text-primary">{formatPrice(order.total_amount)}</p>
                     <Badge variant={order.status === 'cancelled' ? 'destructive' : 'outline'} className="text-xs">
-                      {ORDER_STATUS_AR[order.status]}
+                      {ORDER_STATUS_AR[order.status as keyof typeof ORDER_STATUS_AR] || order.status}
                     </Badge>
                   </div>
                 </div>
