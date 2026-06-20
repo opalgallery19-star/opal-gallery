@@ -69,13 +69,13 @@ export function Footer() {
           <div>
             <h3 className="font-bold mb-4 text-primary">تواصل معنا</h3>
             <ul className="space-y-2 text-cream/70 text-sm">
-              <li>zeyadekramy4@gmail.com</li>
-              <li>01027482706</li>
+              <li>opalgallery19@gmail.com</li>
+              <li>01501409242</li>
               <li>مصر</li>
             </ul>
  <div className="flex gap-4">
   {/* رابط فيسبوك */}
-  <a href="https://www.facebook.com/zeyad.ekramy.14?locale=ar_AR" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
+  <a href="https://www.facebook.com/share/1DrYf7XseL/" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
     <Facebook className="h-5 w-5" />
   </a>
 
