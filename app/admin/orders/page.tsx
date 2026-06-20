@@ -27,7 +27,10 @@ import { ORDER_STATUS_AR, ORDER_STATUS_COLORS, type OrderStatus } from '@/lib/ty
 import type { ShippingTracking, ShippingEvent } from '@/lib/types'
 
 // ================================================================
-// ✅ نوع الطلب كما هو مخزّن فعلياً في جدول orders بـ Supabase
+// ✅ نوع الطلب مطابق فعلياً لأعمدة جدول orders في Supabase
+//    (id, created_at, status, transaction_id, payment_method,
+//     total_amount, items, shipping_address, customer_name,
+//     customer_email, user_id, payment_proof)
 // ================================================================
 type SupabaseOrderItem = {
   productId: string
@@ -49,21 +52,19 @@ type SupabaseShippingAddress = {
 }
 
 type SupabaseOrder = {
-  id: string
+  id: number
   user_id: string
-  user_name: string
-  user_email: string
+  customer_name: string
+  customer_email: string
   items: SupabaseOrderItem[]
-  subtotal: number
-  shipping_fee: number
-  discount: number
-  promo_code: string | null
   total_amount: number
   status: OrderStatus
-  shipping_address: SupabaseShippingAddress
+  // ✅ shipping_address متخزن كـ text (JSON.stringify) مش object
+  shipping_address: string
   payment_method: string
+  transaction_id: string | null
+  payment_proof: string | null
   created_at: string
-  updated_at: string
 }
 
 const DEFAULT_EVENTS: Omit<ShippingEvent, 'id' | 'date'>[] = [
@@ -76,9 +77,19 @@ const DEFAULT_EVENTS: Omit<ShippingEvent, 'id' | 'date'>[] = [
 
 const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 6)}`
 
+// ✅ helper آمن لفك تشفير عنوان الشحن (متخزن كـ string في الداتابيز)
+const parseShippingAddress = (raw: string | null | undefined): SupabaseShippingAddress | null => {
+  if (!raw) return null
+  try {
+    return typeof raw === 'string' ? JSON.parse(raw) : raw
+  } catch {
+    return null
+  }
+}
+
 export default function AdminOrdersPage() {
   // ================================================================
-  // ✅ الطلبات بقت بتيجي من Supabase مباشرة بدل الـ local store
+  // ✅ الطلبات بتيجي من Supabase مباشرة
   // ================================================================
   const [orders, setOrders] = useState<SupabaseOrder[]>([])
   const [loading, setLoading] = useState(true)
@@ -142,13 +153,14 @@ export default function AdminOrdersPage() {
 
       const mapped: Record<string, ShippingTracking> = {}
       for (const row of trackingRows || []) {
-        mapped[row.order_id] = {
+        const orderIdKey = String(row.order_id)
+        mapped[orderIdKey] = {
           courierName: row.courier_name,
           trackingNumber: row.tracking_number,
           courierPhone: row.courier_phone,
           estimatedDelivery: row.estimated_delivery,
           events: (events || [])
-            .filter(e => e.order_id === row.order_id)
+            .filter(e => String(e.order_id) === orderIdKey)
             .map(e => ({
               id: String(e.id),
               status: e.status,
@@ -174,9 +186,9 @@ export default function AdminOrdersPage() {
 
   const filteredOrders = orders.filter((order) => {
     const matchesSearch =
-      order.user_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.user_email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.id.toLowerCase().includes(searchQuery.toLowerCase())
+      order.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      order.customer_email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      String(order.id).toLowerCase().includes(searchQuery.toLowerCase())
     const matchesStatus = statusFilter === 'all' || order.status === statusFilter
     return matchesSearch && matchesStatus
   })
@@ -190,12 +202,12 @@ export default function AdminOrdersPage() {
     }).format(new Date(dateString))
 
   // ================================================================
-  // ✅ تحديث حالة الطلب — بقى بيكتب في Supabase
+  // ✅ تحديث حالة الطلب — بدون updated_at لأن العمود مش موجود في الجدول
   // ================================================================
-  const handleStatusChange = async (orderId: string, newStatus: OrderStatus) => {
+  const handleStatusChange = async (orderId: number, newStatus: OrderStatus) => {
     const { error } = await supabase
       .from('orders')
-      .update({ status: newStatus, updated_at: new Date().toISOString() })
+      .update({ status: newStatus })
       .eq('id', orderId)
 
     if (error) {
@@ -214,7 +226,7 @@ export default function AdminOrdersPage() {
 
   const openTrackingDialog = (order: SupabaseOrder) => {
     setSelectedOrder(order)
-    const existing = trackingData[order.id]
+    const existing = trackingData[String(order.id)]
     if (existing) {
       setEditingTracking({ ...existing })
     } else {
@@ -277,7 +289,7 @@ export default function AdminOrdersPage() {
       if (insertError) throw insertError
 
       // 4. Update local state
-      setTrackingData(prev => ({ ...prev, [selectedOrder.id]: editingTracking }))
+      setTrackingData(prev => ({ ...prev, [String(selectedOrder.id)]: editingTracking }))
       toast.success('تم حفظ تفاصيل الشحن بنجاح ✅')
       setIsTrackingDialogOpen(false)
 
@@ -332,6 +344,9 @@ export default function AdminOrdersPage() {
     { value: 'delivered', label: ORDER_STATUS_AR.delivered },
     { value: 'cancelled', label: ORDER_STATUS_AR.cancelled },
   ]
+
+  // عنوان الشحن المفكوك بتاع الأوردر المختار حالياً
+  const selectedShippingAddress = selectedOrder ? parseShippingAddress(selectedOrder.shipping_address) : null
 
   return (
     <div className="space-y-6">
@@ -410,8 +425,8 @@ export default function AdminOrdersPage() {
                       <TableRow key={order.id}>
                         <TableCell className="font-mono text-sm">
                           <div className="flex items-center gap-2">
-                            #{order.id.slice(-8)}
-                            {trackingData[order.id] && (
+                            #{String(order.id).slice(-8)}
+                            {trackingData[String(order.id)] && (
                               <Badge variant="outline" className="text-xs text-green-600 border-green-600">
                                 📦 شحن
                               </Badge>
@@ -420,8 +435,8 @@ export default function AdminOrdersPage() {
                         </TableCell>
                         <TableCell>
                           <div>
-                            <p className="font-medium">{order.user_name}</p>
-                            <p className="text-sm text-muted-foreground" dir="ltr">{order.user_email}</p>
+                            <p className="font-medium">{order.customer_name}</p>
+                            <p className="text-sm text-muted-foreground" dir="ltr">{order.customer_email}</p>
                           </div>
                         </TableCell>
                         <TableCell>
@@ -488,7 +503,7 @@ export default function AdminOrdersPage() {
               <Package className="h-5 w-5 text-primary" />
               تفاصيل الطلب
             </DialogTitle>
-            <DialogDescription>رقم الطلب: #{selectedOrder?.id.slice(-8)}</DialogDescription>
+            <DialogDescription>رقم الطلب: #{selectedOrder ? String(selectedOrder.id).slice(-8) : ''}</DialogDescription>
           </DialogHeader>
 
           {selectedOrder && (
@@ -507,8 +522,8 @@ export default function AdminOrdersPage() {
                   <User className="h-4 w-4" />معلومات العميل
                 </h3>
                 <div className="bg-muted/50 rounded-lg p-4 space-y-2">
-                  <p className="font-medium">{selectedOrder.user_name}</p>
-                  <p className="text-sm text-muted-foreground" dir="ltr">{selectedOrder.user_email}</p>
+                  <p className="font-medium">{selectedOrder.customer_name}</p>
+                  <p className="text-sm text-muted-foreground" dir="ltr">{selectedOrder.customer_email}</p>
                 </div>
               </div>
 
@@ -517,13 +532,19 @@ export default function AdminOrdersPage() {
                   <MapPin className="h-4 w-4" />عنوان الشحن
                 </h3>
                 <div className="bg-muted/50 rounded-lg p-4 space-y-1 text-sm">
-                  <p className="font-medium">{selectedOrder.shipping_address.fullName}</p>
-                  <p>{selectedOrder.shipping_address.address}</p>
-                  <p>{selectedOrder.shipping_address.city}، {selectedOrder.shipping_address.country}</p>
-                  <p className="flex items-center gap-2">
-                    <Phone className="h-3 w-3" />
-                    <span dir="ltr">{selectedOrder.shipping_address.phone}</span>
-                  </p>
+                  {selectedShippingAddress ? (
+                    <>
+                      <p className="font-medium">{selectedShippingAddress.fullName}</p>
+                      <p>{selectedShippingAddress.address}</p>
+                      <p>{selectedShippingAddress.city}، {selectedShippingAddress.country}</p>
+                      <p className="flex items-center gap-2">
+                        <Phone className="h-3 w-3" />
+                        <span dir="ltr">{selectedShippingAddress.phone}</span>
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-muted-foreground">تعذّر قراءة بيانات عنوان الشحن</p>
+                  )}
                 </div>
               </div>
 
@@ -554,7 +575,7 @@ export default function AdminOrdersPage() {
                 <span className="text-primary">{formatPrice(selectedOrder.total_amount)}</span>
               </div>
 
-              {trackingData[selectedOrder.id] && (
+              {trackingData[String(selectedOrder.id)] && (
                 <>
                   <Separator />
                   <div>
@@ -562,17 +583,17 @@ export default function AdminOrdersPage() {
                       <Truck className="h-4 w-4 text-primary" />تفاصيل الشحن
                     </h3>
                     <div className="bg-muted/50 rounded-lg p-4 space-y-2 text-sm">
-                      {trackingData[selectedOrder.id].courierName && (
-                        <p><span className="text-muted-foreground">شركة الشحن: </span>{trackingData[selectedOrder.id].courierName}</p>
+                      {trackingData[String(selectedOrder.id)].courierName && (
+                        <p><span className="text-muted-foreground">شركة الشحن: </span>{trackingData[String(selectedOrder.id)].courierName}</p>
                       )}
-                      {trackingData[selectedOrder.id].trackingNumber && (
-                        <p><span className="text-muted-foreground">رقم التتبع: </span><span dir="ltr" className="font-mono">{trackingData[selectedOrder.id].trackingNumber}</span></p>
+                      {trackingData[String(selectedOrder.id)].trackingNumber && (
+                        <p><span className="text-muted-foreground">رقم التتبع: </span><span dir="ltr" className="font-mono">{trackingData[String(selectedOrder.id)].trackingNumber}</span></p>
                       )}
-                      {trackingData[selectedOrder.id].courierPhone && (
-                        <p><span className="text-muted-foreground">رقم المندوب: </span><span dir="ltr">{trackingData[selectedOrder.id].courierPhone}</span></p>
+                      {trackingData[String(selectedOrder.id)].courierPhone && (
+                        <p><span className="text-muted-foreground">رقم المندوب: </span><span dir="ltr">{trackingData[String(selectedOrder.id)].courierPhone}</span></p>
                       )}
-                      {trackingData[selectedOrder.id].estimatedDelivery && (
-                        <p><span className="text-muted-foreground">موعد التسليم: </span>{trackingData[selectedOrder.id].estimatedDelivery}</p>
+                      {trackingData[String(selectedOrder.id)].estimatedDelivery && (
+                        <p><span className="text-muted-foreground">موعد التسليم: </span>{trackingData[String(selectedOrder.id)].estimatedDelivery}</p>
                       )}
                     </div>
                   </div>
@@ -585,7 +606,7 @@ export default function AdminOrdersPage() {
                 onClick={() => { setIsDetailDialogOpen(false); openTrackingDialog(selectedOrder) }}
               >
                 <Truck className="h-4 w-4" />
-                {trackingData[selectedOrder.id] ? 'تعديل تفاصيل الشحن' : 'إضافة تفاصيل الشحن'}
+                {trackingData[String(selectedOrder.id)] ? 'تعديل تفاصيل الشحن' : 'إضافة تفاصيل الشحن'}
               </Button>
             </div>
           )}
@@ -598,7 +619,7 @@ export default function AdminOrdersPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Truck className="h-5 w-5 text-primary" />
-              تفاصيل الشحن — #{selectedOrder?.id.slice(-8)}
+              تفاصيل الشحن — #{selectedOrder ? String(selectedOrder.id).slice(-8) : ''}
             </DialogTitle>
             <DialogDescription>
               أضف تفاصيل الشحن وحدّث خطوات التتبع — العميل سيشوفها في حسابه
