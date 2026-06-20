@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react'
 import Image from 'next/image'
-import { useOrdersStore } from '@/lib/store'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,8 +23,48 @@ import {
   Truck, Plus, Trash2, CheckCircle2, Circle,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ORDER_STATUS_AR, ORDER_STATUS_COLORS, type OrderStatus, type Order } from '@/lib/types'
+import { ORDER_STATUS_AR, ORDER_STATUS_COLORS, type OrderStatus } from '@/lib/types'
 import type { ShippingTracking, ShippingEvent } from '@/lib/types'
+
+// ================================================================
+// ✅ نوع الطلب كما هو مخزّن فعلياً في جدول orders بـ Supabase
+// ================================================================
+type SupabaseOrderItem = {
+  productId: string
+  productTitle: string
+  productImage: string
+  quantity: number
+  price: number
+  selectedSize?: string
+  selectedFrame?: string
+}
+
+type SupabaseShippingAddress = {
+  fullName: string
+  phone: string
+  address: string
+  city: string
+  country: string
+  postalCode: string
+}
+
+type SupabaseOrder = {
+  id: string
+  user_id: string
+  user_name: string
+  user_email: string
+  items: SupabaseOrderItem[]
+  subtotal: number
+  shipping_fee: number
+  discount: number
+  promo_code: string | null
+  total_amount: number
+  status: OrderStatus
+  shipping_address: SupabaseShippingAddress
+  payment_method: string
+  created_at: string
+  updated_at: string
+}
 
 const DEFAULT_EVENTS: Omit<ShippingEvent, 'id' | 'date'>[] = [
   { status: 'إنشاء الأوردر', description: 'تم استلام طلبك بنجاح', completed: false },
@@ -38,13 +77,42 @@ const DEFAULT_EVENTS: Omit<ShippingEvent, 'id' | 'date'>[] = [
 const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 6)}`
 
 export default function AdminOrdersPage() {
-  const { orders, updateOrderStatus } = useOrdersStore()
+  // ================================================================
+  // ✅ الطلبات بقت بتيجي من Supabase مباشرة بدل الـ local store
+  // ================================================================
+  const [orders, setOrders] = useState<SupabaseOrder[]>([])
+  const [loading, setLoading] = useState(true)
+
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>('all')
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+  const [selectedOrder, setSelectedOrder] = useState<SupabaseOrder | null>(null)
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false)
   const [isTrackingDialogOpen, setIsTrackingDialogOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+
+  // ================================================================
+  // ✅ جلب الطلبات من Supabase
+  // ================================================================
+  const fetchOrders = async () => {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      console.error('Failed to fetch orders:', error)
+      toast.error('فشل تحميل الطلبات: ' + error.message)
+      setLoading(false)
+      return
+    }
+
+    setOrders(data || [])
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    fetchOrders()
+  }, [])
 
   // ================================================================
   // Load tracking data from Supabase on mount
@@ -106,8 +174,8 @@ export default function AdminOrdersPage() {
 
   const filteredOrders = orders.filter((order) => {
     const matchesSearch =
-      order.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.userEmail.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      order.user_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      order.user_email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       order.id.toLowerCase().includes(searchQuery.toLowerCase())
     const matchesStatus = statusFilter === 'all' || order.status === statusFilter
     return matchesSearch && matchesStatus
@@ -121,17 +189,30 @@ export default function AdminOrdersPage() {
       year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
     }).format(new Date(dateString))
 
-  const handleStatusChange = (orderId: string, newStatus: OrderStatus) => {
-    updateOrderStatus(orderId, newStatus)
+  // ================================================================
+  // ✅ تحديث حالة الطلب — بقى بيكتب في Supabase
+  // ================================================================
+  const handleStatusChange = async (orderId: string, newStatus: OrderStatus) => {
+    const { error } = await supabase
+      .from('orders')
+      .update({ status: newStatus, updated_at: new Date().toISOString() })
+      .eq('id', orderId)
+
+    if (error) {
+      toast.error('فشل تحديث حالة الطلب: ' + error.message)
+      return
+    }
+
+    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o))
     toast.success(`تم تحديث حالة الطلب إلى "${ORDER_STATUS_AR[newStatus]}"`)
   }
 
-  const openOrderDetails = (order: Order) => {
+  const openOrderDetails = (order: SupabaseOrder) => {
     setSelectedOrder(order)
     setIsDetailDialogOpen(true)
   }
 
-  const openTrackingDialog = (order: Order) => {
+  const openTrackingDialog = (order: SupabaseOrder) => {
     setSelectedOrder(order)
     const existing = trackingData[order.id]
     if (existing) {
@@ -296,7 +377,9 @@ export default function AdminOrdersPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {orders.length === 0 ? (
+          {loading ? (
+            <p className="text-center py-8 text-muted-foreground">جاري تحميل الطلبات...</p>
+          ) : orders.length === 0 ? (
             <div className="text-center py-12">
               <ShoppingCart className="h-16 w-16 text-muted-foreground/50 mx-auto mb-4" />
               <p className="text-lg font-medium mb-2">لا توجد طلبات بعد</p>
@@ -337,8 +420,8 @@ export default function AdminOrdersPage() {
                         </TableCell>
                         <TableCell>
                           <div>
-                            <p className="font-medium">{order.userName}</p>
-                            <p className="text-sm text-muted-foreground" dir="ltr">{order.userEmail}</p>
+                            <p className="font-medium">{order.user_name}</p>
+                            <p className="text-sm text-muted-foreground" dir="ltr">{order.user_email}</p>
                           </div>
                         </TableCell>
                         <TableCell>
@@ -353,8 +436,8 @@ export default function AdminOrdersPage() {
                             <span className="text-sm text-muted-foreground">{order.items.length} منتج</span>
                           </div>
                         </TableCell>
-                        <TableCell className="font-bold">{formatPrice(order.totalAmount)}</TableCell>
-                        <TableCell className="text-sm">{formatDate(order.createdAt)}</TableCell>
+                        <TableCell className="font-bold">{formatPrice(order.total_amount)}</TableCell>
+                        <TableCell className="text-sm">{formatDate(order.created_at)}</TableCell>
                         <TableCell>
                           <Select value={order.status} onValueChange={(value) => handleStatusChange(order.id, value as OrderStatus)}>
                             <SelectTrigger className="w-40">
@@ -424,8 +507,8 @@ export default function AdminOrdersPage() {
                   <User className="h-4 w-4" />معلومات العميل
                 </h3>
                 <div className="bg-muted/50 rounded-lg p-4 space-y-2">
-                  <p className="font-medium">{selectedOrder.userName}</p>
-                  <p className="text-sm text-muted-foreground" dir="ltr">{selectedOrder.userEmail}</p>
+                  <p className="font-medium">{selectedOrder.user_name}</p>
+                  <p className="text-sm text-muted-foreground" dir="ltr">{selectedOrder.user_email}</p>
                 </div>
               </div>
 
@@ -434,12 +517,12 @@ export default function AdminOrdersPage() {
                   <MapPin className="h-4 w-4" />عنوان الشحن
                 </h3>
                 <div className="bg-muted/50 rounded-lg p-4 space-y-1 text-sm">
-                  <p className="font-medium">{selectedOrder.shippingAddress.fullName}</p>
-                  <p>{selectedOrder.shippingAddress.address}</p>
-                  <p>{selectedOrder.shippingAddress.city}، {selectedOrder.shippingAddress.country}</p>
+                  <p className="font-medium">{selectedOrder.shipping_address.fullName}</p>
+                  <p>{selectedOrder.shipping_address.address}</p>
+                  <p>{selectedOrder.shipping_address.city}، {selectedOrder.shipping_address.country}</p>
                   <p className="flex items-center gap-2">
                     <Phone className="h-3 w-3" />
-                    <span dir="ltr">{selectedOrder.shippingAddress.phone}</span>
+                    <span dir="ltr">{selectedOrder.shipping_address.phone}</span>
                   </p>
                 </div>
               </div>
@@ -468,7 +551,7 @@ export default function AdminOrdersPage() {
 
               <div className="flex justify-between text-lg font-bold">
                 <span>الإجمالي</span>
-                <span className="text-primary">{formatPrice(selectedOrder.totalAmount)}</span>
+                <span className="text-primary">{formatPrice(selectedOrder.total_amount)}</span>
               </div>
 
               {trackingData[selectedOrder.id] && (
