@@ -6,7 +6,7 @@ import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
-import { Truck, Shield, Star, ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Truck, Shield, Star, ArrowLeft } from 'lucide-react'
 import { DEFAULT_SIZES, DEFAULT_FRAMING } from '@/lib/types'
 
 // ── Marquee Text (خط متحرك) ──────────────────────────────────────────────────
@@ -103,7 +103,6 @@ export default function HomePage() {
   if (!isMounted) return null
 
   const featured5 = featuredProducts.slice(0, 5)
-  const currentProduct = featured5[activeSlide]
 
   return (
     <div className="min-h-screen flex flex-col" style={{ background: '#F8F4EA' }}>
@@ -112,238 +111,143 @@ export default function HomePage() {
       <main className="flex-1">
 
         {/* ══════════════════════════════════════════════════════
-            HERO — تقسيم: يسار نص + يمين صورة كبيرة كـ featured
+            HERO — تصميم أرقى: لوجو واحد + خلفية مزخرفة + تايبوغرافي محسّن
         ══════════════════════════════════════════════════════ */}
-        <section style={{ background: '#0A1729', minHeight: '92vh', display: 'flex', flexDirection: 'column' }}>
+        <section className="relative overflow-hidden" style={{ background: '#0A1729' }}>
 
-          <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', minHeight: '92vh' }}>
+          {/* زخارف خلفية ناعمة */}
+          <div
+            className="absolute pointer-events-none"
+            style={{
+              top: -120, right: -120, width: 420, height: 420, borderRadius: '50%',
+              border: '1px solid rgba(201,168,76,0.08)',
+            }}
+          />
+          <div
+            className="absolute pointer-events-none"
+            style={{
+              bottom: -160, left: -140, width: 360, height: 360, borderRadius: '50%',
+              border: '1px solid rgba(201,168,76,0.06)',
+            }}
+          />
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background: 'radial-gradient(circle at 50% 0%, rgba(201,168,76,0.07), transparent 60%)',
+            }}
+          />
 
-            {/* ── يمين: صورة اللوحة المميزة (تتبدل) ── */}
-            <div style={{ position: 'relative', overflow: 'hidden' }}>
-              {featured5.length > 0 && currentProduct ? (
-                <>
-                  <Image
-                    key={currentProduct.id}
-                    src={currentProduct.image}
-                    alt={currentProduct.titleAr}
-                    fill
-                    className="object-cover"
-                    style={{ transition: 'opacity 0.8s ease' }}
-                    sizes="50vw"
-                    priority
-                  />
-                  {/* gradient overlay */}
-                  <div style={{
-                    position: 'absolute', inset: 0,
-                    background: 'linear-gradient(to left, rgba(10,23,41,0) 0%, rgba(10,23,41,0.35) 100%)',
-                  }} />
-                  {/* اسم اللوحة */}
-                  <div style={{
-                    position: 'absolute', bottom: 32, right: 24,
-                    background: 'rgba(10,23,41,0.75)',
-                    backdropFilter: 'blur(8px)',
-                    border: '1px solid rgba(225, 184, 71, 0.4)',
-                    padding: '12px 20px', borderRadius: 8,
-                  }}>
-                    <p style={{ fontSize: 20, color: '#C9A84C', letterSpacing: 2, marginBottom: 4 }}>
-                      اللوحة المميزة
-                    </p>
-                    <p style={{ fontSize: 15, fontWeight: 700, color: '#F5F0E0', fontFamily: 'serif' }}>
-                      {currentProduct.titleAr}
-                    </p>
-                    <p style={{ fontSize: 15, color: 'rgba(245,240,224,0.6)', marginTop: 2 }}>
-                      {currentProduct.artistAr}
-                    </p>
-                  </div>
+          <div className="relative flex flex-col items-center text-center px-5 py-16 lg:px-16 lg:py-24 max-w-3xl mx-auto">
 
-                  {/* Dots */}
-                  <div style={{
-                    position: 'absolute', bottom: 32, left: '50%',
-                    transform: 'translateX(-50%)',
-                    display: 'flex', gap: 6,
-                  }}>
-                    {featured5.map((_, i) => (
-                      <button
-                        key={i}
-                        onClick={() => setActiveSlide(i)}
-                        style={{
-                          width: i === activeSlide ? 24 : 6,
-                          height: 6, borderRadius: 3,
-                          background: i === activeSlide ? '#C9A84C' : 'rgba(255,255,255,0.3)',
-                          border: 'none', cursor: 'pointer',
-                          transition: 'all 0.3s',
-                          padding: 0,
-                        }}
-                      />
-                    ))}
-                  </div>
-
-                  {/* أزرار التنقل */}
-                  <button
-                    onClick={() => setActiveSlide(p => (p - 1 + featured5.length) % featured5.length)}
-                    style={{
-                      position: 'absolute', top: '50%', left: 16,
-                      transform: 'translateY(-50%)',
-                      background: 'rgba(10,23,41,0.6)', border: '1px solid rgba(201,168,76,0.3)',
-                      color: '#C9A84C', width: 50, height: 50, borderRadius: '50%',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <ChevronLeft size={50} />
-                  </button>
-                  <button
-                    onClick={() => setActiveSlide(p => (p + 1) % featured5.length)}
-                    style={{
-                      position: 'absolute', top: '50%', right: 16,
-                      transform: 'translateY(-50%)',
-                      background: 'rgba(10,23,41,0.6)', border: '1px solid rgba(201,168,76,0.3)',
-                      color: '#C9A84C', width: 50, height: 50, borderRadius: '50%',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <ChevronRight size={50} />
-                  </button>
-                </>
-              ) : (
-                <div style={{
-                  inset: 0, position: 'absolute',
-                  background: 'linear-gradient(135deg, #0A1729, #1a2e4a)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  <Image src="/logo.png" alt="Opal Gallery" width={200} height={200} style={{ opacity: 0.3 }} />
-                </div>
-              )}
+            {/* ── اللوجو الدائري وحده ── */}
+            <div className="relative w-24 h-24 lg:w-36 lg:h-36 mb-6 lg:mb-8">
+              <div
+                className="absolute -inset-3 rounded-full"
+                style={{ border: '1px solid rgba(201,168,76,0.25)' }}
+              />
+              <Image src="/logo.png" alt="Opal Gallery" fill className="object-contain" priority />
             </div>
 
-            {/* ── يسار: اللوجو الكبير + النص ── */}
-            <div style={{
-              display: 'flex', flexDirection: 'column',
-              justifyContent: 'space-between',
-              padding: '3rem 3.5rem',
-              position: 'relative',
-            }}>
+            {/* ── الفئة + خط ذهبي ── */}
+            <div className="flex items-center gap-3 mb-5">
+              <div style={{ width: 28, height: 1, background: 'rgba(201,168,76,0.5)' }} />
+              <span style={{ letterSpacing: 4, color: '#C9A84C' }} className="text-[11px] lg:text-sm font-medium">
+                FINE ART GALLERY
+              </span>
+              <div style={{ width: 28, height: 1, background: 'rgba(201,168,76,0.5)' }} />
+            </div>
 
-              {/* فاصل ذهبي عمودي يمين */}
-              <div style={{
-                position: 'absolute', right: 0, top: 0, bottom: 0,
-                width: 1,
-                background: 'linear-gradient(to bottom, transparent, rgba(201,168,76,0.3), transparent)',
-              }} />
+            {/* ── العنوان الرئيسي ── */}
+            <h1
+              style={{ fontFamily: 'serif', fontWeight: 700, color: '#F5F0E0', letterSpacing: 1 }}
+              className="text-3xl lg:text-5xl mb-5 lg:mb-6"
+            >
+              لوحات فنية تروي حكايتك
+            </h1>
 
-              {/* ── الجزء العلوي: اللوجو صغير + اسم المعرض ── */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingTop: '1rem' }}>
-                <div style={{ position: 'absolute', left: 80 , top: 300, flexShrink: 0 }}>
-                   
-                  <Image src="/logo.png" alt="Opal" width={222} height={152}
-                    style={{  display: 'block' }} />
+            {/* ── الوصف ── */}
+            <p
+              style={{ color: 'rgba(245,240,224,0.55)', lineHeight: 1.9 }}
+              className="text-sm lg:text-base max-w-xl mb-9 lg:mb-10"
+            >
+              اكتشف مجموعتنا الفريدة من اللوحات الفنية الراقية — كل لوحة تحمل قصة
+              وتضيف لمسة جمال لمنزلك
+            </p>
+
+            {/* ── الأزرار ── */}
+            <div className="flex gap-3 flex-wrap justify-center mb-12 lg:mb-16">
+              <Link href="/shop">
+                <button
+                  style={{
+                    background: 'linear-gradient(135deg, #E0C170, #C9A84C)',
+                    color: '#0A1729',
+                    border: 'none', padding: '14px 32px',
+                    fontWeight: 700, letterSpacing: 1,
+                    cursor: 'pointer', fontFamily: 'inherit',
+                    display: 'flex', alignItems: 'center', gap: 8,
+                    boxShadow: '0 8px 24px -8px rgba(201,168,76,0.5)',
+                  }}
+                  className="text-xs"
+                >
+                  تصفح المجموعة <ArrowLeft size={15} />
+                </button>
+              </Link>
+              <Link href="/about">
+                <button
+                  style={{
+                    background: 'rgba(245,240,224,0.04)',
+                    color: 'rgba(245,240,224,0.8)',
+                    border: '1px solid rgba(245,240,224,0.18)',
+                    padding: '14px 28px',
+                    cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                  className="text-xs"
+                >
+                  تعرّف علينا
+                </button>
+              </Link>
+            </div>
+
+            {/* ── الإحصائيات ── */}
+            <div
+              className="grid grid-cols-3 w-full max-w-md"
+              style={{ borderTop: '1px solid rgba(201,168,76,0.12)', paddingTop: '1.5rem' }}
+            >
+              {[
+                { num: `${products.length}+`, label: 'لوحة فنية', sub: 'في المعرض' },
+                { num: '٥٠+', label: 'فنان', sub: 'مبدع' },
+                { num: '١٠٠٠+', label: 'عميل', sub: '' },
+              ].map((s, i) => (
+                <div
+                  key={s.label}
+                  style={{
+                    padding: '0 8px',
+                    borderLeft: i < 2 ? '1px solid rgba(201,168,76,0.1)' : 'none',
+                  }}
+                >
+                  <p
+                    style={{ fontFamily: 'serif', fontWeight: 700, color: '#C9A84C', lineHeight: 1 }}
+                    className="text-lg lg:text-2xl mb-1.5"
+                  >
+                    {s.num}
+                  </p>
+                  <p
+                    style={{ color: 'rgba(245,240,224,0.5)', letterSpacing: 0.5 }}
+                    className="text-[10px] lg:text-xs"
+                  >
+                    {s.label}
+                    {s.sub && (
+                      <>
+                        <br />
+                        <span style={{ opacity: 0.6 }}>{s.sub}</span>
+                      </>
+                    )}
+                  </p>
                 </div>
-                <div>
-                  <div style={{ fontFamily: 'serif', fontSize: 120, fontWeight: 700, color: '#F5F0E0', letterSpacing: 4, lineHeight: 1 }}>OPAL</div>
-                  <div style={{ fontSize: 30, letterSpacing: 5, color: '#C9A84C', marginTop: 3 }}>G A L L E R Y</div>
-                </div>
-              </div>
-
-              {/* ── الجزء الأوسط: النص الرئيسي ── */}
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '2rem 0' }}>
-
-                {/* خط ذهبي قصير + تصنيف */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-                  <div style={{ width: 32, height: 1, background: '#C9A84C' }} />
-                  <span style={{ fontSize: 23, letterSpacing: 4, color: '#C9A84C' }}>
-                    FINE ART GALLERY
-                  </span>
-                </div>
-
-                {/* العنوان الكبير */}
-                <h1 style={{
-                  fontFamily: 'serif',
-                  fontSize: 'clamp(2.8rem, 4vw, 4.5rem)',
-                  fontWeight: 700, color: '#FFFFFF',
-                  lineHeight: 1.15, marginBottom: 8,
-                  letterSpacing: -1,
-                }}>
-                  
-                  <br />
-                  <span style={{
-                    color: 'transparent',
-                    WebkitTextStroke: '1.5px #C9A84C',
-                  }}>
-                    
-                  </span>
-                  <br />
-                  <span style={{ color: '#C9A84C', fontSize: '0.75em' }}></span>
-                </h1>
-
-                
-
-                {/* الوصف */}
-                <p style={{
-                  color: 'rgba(245,240,224,0.55)',
-                  fontSize: 14, lineHeight: 1.85,
-                  maxWidth: 240, marginBottom: 32,
-                }}>
-                  اكتشف مجموعتنا الفريدة من اللوحات الفنية الراقية —
-                  كل لوحة تحمل قصة وتضيف لمسة جمال لمنزلك
-                </p>
-
-                {/* الأزرار */}
-                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  <Link href="/shop">
-                    <button style={{
-                      background: '#C9A84C', color: '#0A1729',
-                      border: 'none', padding: '13px 32px',
-                      fontSize: 10, fontWeight: 700, letterSpacing: 1,
-                      cursor: 'pointer', fontFamily: 'inherit',
-                      display: 'flex', alignItems: 'center', gap: 8,
-                      transition: 'opacity 0.2s',
-                    }}>
-                      تصفح المجموعة <ArrowLeft size={15} />
-                    </button>
-                  </Link>
-                  <Link href="/about">
-                    <button style={{
-                      background: 'transparent', color: 'rgba(245,240,224,0.7)',
-                      border: '1px solid rgba(245,240,224,0.2)', padding: '13px 24px',
-                      fontSize: 10, cursor: 'pointer', fontFamily: 'inherit',
-                    }}>
-                      تعرّف علينا
-                    </button>
-                  </Link>
-                </div>
-              </div>
-
-              {/* ── الجزء السفلي: الإحصائيات ── */}
-              <div style={{
-                display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: 0, borderTop: '1px solid rgba(201,168,76,0.1)',
-                paddingTop: '1.5rem', paddingBottom: '1rem',
-              }}>
-                {[
-                  { num: `${products.length}+`, label: 'لوحة فنية', sub: 'في المعرض' },
-                  { num: '٥٠+', label: 'فنان', sub: 'مبدع' },
-                  { num: '١٠٠٠+', label: 'عميل', sub: '' },
-                ].map((s, i) => (
-                  <div key={s.label} style={{
-                    textAlign: 'center', padding: '0 8px',
-                    borderLeft: i > 0 ? '1px solid rgba(201, 174, 98, 0.1)' : 'none',
-                    borderRight: i < 2 ? '1px solid rgba(161, 127, 33, 0.1)' : 'none',
-                  }}>
-                    <p style={{
-                      fontFamily: 'serif', fontSize: 19, fontWeight: 700,
-                      color: '#8f752d', lineHeight: 1, marginBottom: 4,
-                    }}>{s.num}</p>
-                    <p style={{ fontSize: 11, color: 'rgba(245,240,224,0.5)', letterSpacing: 0.5 }}>
-                      {s.label}
-                      <br />
-                      <span style={{ fontSize: 11, opacity: 0.6 }}>{s.sub}</span>
-                    </p>
-                  </div>
-                ))}
-              </div>
+              ))}
             </div>
           </div>
+
           {/* خط ذهبي سفلي */}
           <div style={{ height: 3, background: 'linear-gradient(90deg, #0A1729, #C9A84C, #E8C96A, #C9A84C, #0A1729)' }} />
         </section>
@@ -362,25 +266,26 @@ export default function HomePage() {
                 { icon: Shield, title: 'ضمان الجودة', desc: 'جميع لوحاتنا أصلية ١٠٠٪، مرفقة بشهادة أصالة' },
                 { icon: Star,   title: 'تغليف فاخر',  desc: 'عناية فائقة بتغليف وحماية كل عمل فني' },
               ].map((item, i) => (
-                <div key={i} style={{
-                  padding: '2rem 2.5rem',
+                <div key={i} className="md:border-l" style={{
+                  padding: '1.5rem 1.5rem',
                   display: 'flex', alignItems: 'center', gap: 16,
-                  borderLeft: i < 2 ? '1px solid #E0D5B0' : 'none',
+                  borderColor: '#E0D5B0',
+                  borderBottom: i < 2 ? '1px solid #E0D5B0' : 'none',
                 }}>
                   <div style={{
-                    width: 48, height: 48, borderRadius: '50%',
+                    width: 44, height: 44, borderRadius: '50%',
                     background: 'rgba(201,168,76,0.08)',
                     border: '1px solid rgba(201,168,76,0.3)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     flexShrink: 0, color: '#C9A84C',
                   }}>
-                    <item.icon size={20} />
+                    <item.icon size={19} />
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontWeight: 700, fontSize: 15, color: '#0A1729', marginBottom: 3 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14, color: '#0A1729', marginBottom: 3 }}>
                       {item.title}
                     </div>
-                    <div style={{ fontSize: 13, color: '#888', lineHeight: 1.5 }}>
+                    <div style={{ fontSize: 12, color: '#888', lineHeight: 1.5 }}>
                       {item.desc}
                     </div>
                   </div>
@@ -393,14 +298,14 @@ export default function HomePage() {
         {/* ══════════════════════════════════════════════════════
             FEATURED PRODUCTS — Grid عصري
         ══════════════════════════════════════════════════════ */}
-        <section style={{ background: '#F8F4EA' }} className="py-20">
+        <section style={{ background: '#F8F4EA' }} className="py-12 lg:py-20">
           <div className="container mx-auto px-4">
 
             {/* العنوان */}
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: '2.5rem' }}>
+            <div className="flex flex-col sm:flex-row sm:items-end items-start justify-between gap-3 mb-8 lg:mb-10">
               <div>
                 <p style={{ fontSize: 11, letterSpacing: 4, color: '#A07830', marginBottom: 6 }}>FEATURED WORKS</p>
-                <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', fontWeight: 700, color: '#0D1F3C' }}>
+                <h2 style={{ fontFamily: 'serif', fontWeight: 700, color: '#0D1F3C' }} className="text-2xl lg:text-3xl">
                   اللوحات المميزة
                 </h2>
                 <div style={{ width: 40, height: 3, background: '#C9A84C', marginTop: 10, borderRadius: 2 }} />
@@ -417,26 +322,24 @@ export default function HomePage() {
 
             {/* Grid مختلف الأحجام */}
             {featured5.length > 0 ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gridTemplateRows: 'auto', gap: 8 }}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
 
                 {/* اللوحة الرئيسية الكبيرة */}
                 {featured5[0] && (
-                  <Link href={`/shop/${featured5[0].id}`} style={{ gridColumn: 'span 5', gridRow: 'span 2', display: 'block' }}>
-                    <div className="group" style={{
-                      position: 'relative', height: '100%', minHeight: 480,
-                      overflow: 'hidden', cursor: 'pointer',
+                  <Link href={`/shop/${featured5[0].id}`} className="block sm:col-span-2 lg:col-span-5 lg:row-span-2">
+                    <div className="group relative overflow-hidden cursor-pointer h-[320px] lg:h-full lg:min-h-[480px]" style={{
                       border: '1px solid rgba(201,168,76,0.2)',
                     }}>
                       <Image src={featured5[0].image} alt={featured5[0].titleAr} fill
                         className="object-cover transition-transform duration-700 group-hover:scale-105"
-                        sizes="40vw" />
+                        sizes="(max-width: 1024px) 100vw, 40vw" />
                       <div style={{
                         position: 'absolute', inset: 0,
                         background: 'linear-gradient(to top, rgba(10,23,41,0.85) 0%, transparent 50%)',
                       }} />
-                      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '1.5rem' }}>
+                      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '1.25rem' }}>
                         <p style={{ fontSize: 10, letterSpacing: 3, color: '#C9A84C', marginBottom: 6 }}>اللوحة الرئيسية</p>
-                        <h3 style={{ fontFamily: 'serif', fontSize: 22, fontWeight: 700, color: '#fff', marginBottom: 4 }}>
+                        <h3 style={{ fontFamily: 'serif', fontSize: 20, fontWeight: 700, color: '#fff', marginBottom: 4 }}>
                           {featured5[0].titleAr}
                         </h3>
                         <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>{featured5[0].artistAr}</p>
@@ -453,19 +356,14 @@ export default function HomePage() {
                 )}
 
                 {/* اللوحات الصغيرة (4 قطع) */}
-                {featured5.slice(1, 5).map((product, i) => (
-                  <Link key={product.id} href={`/shop/${product.id}`}
-                    style={{ gridColumn: 'span 3.5', display: 'block' }}
-                    className="[grid-column:span_3]"
-                  >
-                    <div className="group" style={{
-                      position: 'relative', aspectRatio: '4/3',
-                      overflow: 'hidden', cursor: 'pointer',
+                {featured5.slice(1, 5).map((product) => (
+                  <Link key={product.id} href={`/shop/${product.id}`} className="block lg:col-span-3">
+                    <div className="group relative overflow-hidden cursor-pointer aspect-[4/3]" style={{
                       border: '1px solid rgba(201,168,76,0.15)',
                     }}>
                       <Image src={product.image} alt={product.titleAr} fill
                         className="object-cover transition-transform duration-500 group-hover:scale-110"
-                        sizes="25vw" />
+                        sizes="(max-width: 1024px) 50vw, 25vw" />
                       <div style={{
                         position: 'absolute', inset: 0,
                         background: 'linear-gradient(to top, rgba(10,23,41,0.8) 0%, transparent 60%)',
@@ -509,13 +407,13 @@ export default function HomePage() {
         {/* ══════════════════════════════════════════════════════
             CATEGORIES — تصميم بطاقات أفقية أنيقة
         ══════════════════════════════════════════════════════ */}
-        <section style={{ background: '#0A1729' }} className="py-20">
+        <section style={{ background: '#0A1729' }} className="py-12 lg:py-20">
           <div className="container mx-auto px-4">
 
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: '2.5rem' }}>
+            <div className="flex flex-col sm:flex-row sm:items-end items-start justify-between gap-3 mb-8 lg:mb-10">
               <div>
                 <p style={{ fontSize: 11, letterSpacing: 4, color: '#C9A84C', marginBottom: 6 }}>OUR COLLECTION</p>
-                <h2 style={{ fontFamily: 'serif', fontSize: '1.8rem', fontWeight: 700, color: '#F5F0E0' }}>
+                <h2 style={{ fontFamily: 'serif', fontWeight: 700, color: '#F5F0E0' }} className="text-2xl lg:text-3xl">
                   تصفح حسب التصنيف
                 </h2>
                 <div style={{ width: 40, height: 3, background: '#C9A84C', marginTop: 10, borderRadius: 2 }} />
@@ -542,9 +440,7 @@ export default function HomePage() {
 
                   return (
                     <Link key={`${category.id}-${index}`} href={`/shop?category=${encodeURIComponent(category.id)}`}>
-                      <div className="group" style={{
-                        position: 'relative', aspectRatio: '4/3',
-                        overflow: 'hidden', cursor: 'pointer',
+                      <div className="group relative aspect-[4/3] overflow-hidden cursor-pointer" style={{
                         border: '1px solid rgba(201,168,76,0.2)',
                       }}>
                         {/* خلفية: صورة منتج من التصنيف أو لون داكن */}
@@ -554,7 +450,7 @@ export default function HomePage() {
                             alt={category.nameAr}
                             fill
                             className="object-cover transition-transform duration-700 group-hover:scale-110"
-                            sizes="25vw"
+                            sizes="(max-width: 1024px) 50vw, 25vw"
                           />
                         ) : (
                           <div style={{
@@ -571,11 +467,7 @@ export default function HomePage() {
                         }} />
 
                         {/* المحتوى */}
-                        <div style={{
-                          position: 'absolute', inset: 0,
-                          display: 'flex', flexDirection: 'column',
-                          justifyContent: 'flex-end', padding: '1.25rem',
-                        }}>
+                        <div className="absolute inset-0 flex flex-col justify-end p-4">
                           <div style={{
                             display: 'inline-block', width: 32, height: 2,
                             background: '#C9A84C', marginBottom: 10,
@@ -584,7 +476,7 @@ export default function HomePage() {
                             className="group-hover:w-full"
                           />
                           <h3 style={{
-                            fontFamily: 'serif', fontSize: 18, fontWeight: 700,
+                            fontFamily: 'serif', fontSize: 17, fontWeight: 700,
                             color: '#F5F0E0', marginBottom: 4,
                           }}>
                             {category.nameAr}
@@ -619,24 +511,23 @@ export default function HomePage() {
         <section style={{
           background: '#F8F4EA',
           borderTop: '1px solid #E0D5B0',
-        }} className="py-20">
+        }} className="py-12 lg:py-20">
           <div className="container mx-auto px-4">
-            <div style={{
+            <div className="grid grid-cols-1 sm:grid-cols-2" style={{
               background: '#0A1729',
-              display: 'grid', gridTemplateColumns: '1fr 1fr',
               overflow: 'hidden',
             }}>
-              {/* يسار: نص */}
-              <div style={{ padding: '4rem', position: 'relative' }}>
-                <div style={{
+              {/* نص */}
+              <div className="relative px-6 py-10 lg:px-16 lg:py-16">
+                <div className="hidden sm:block" style={{
                   position: 'absolute', top: 0, bottom: 0, left: 0,
                   width: 3, background: 'linear-gradient(to bottom, transparent, #C9A84C, transparent)',
                 }} />
                 <p style={{ fontSize: 10, letterSpacing: 4, color: '#C9A84C', marginBottom: 16 }}>OPAL GALLERY</p>
                 <h2 style={{
-                  fontFamily: 'serif', fontSize: 'clamp(1.6rem, 2.5vw, 2.4rem)',
+                  fontFamily: 'serif',
                   fontWeight: 700, color: '#FFFFFF', lineHeight: 1.3, marginBottom: 16,
-                }}>
+                }} className="text-2xl lg:text-4xl">
                   حوّل منزلك<br />إلى معرض فني
                 </h2>
                 <p style={{ fontSize: 14, color: 'rgba(245,240,224,0.6)', lineHeight: 1.8, marginBottom: 28, maxWidth: 340 }}>
@@ -655,11 +546,11 @@ export default function HomePage() {
                 </Link>
               </div>
 
-              {/* يمين: شبكة صور صغيرة */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
-                {products.slice(0, 4).map((p, i) => (
-                  <div key={p.id} style={{ position: 'relative', aspectRatio: '1' }}>
-                    <Image src={p.image} alt={p.titleAr} fill className="object-cover" sizes="25vw" />
+              {/* شبكة صور صغيرة */}
+              <div className="grid grid-cols-2 gap-0.5 min-h-[220px] sm:min-h-0">
+                {products.slice(0, 4).map((p) => (
+                  <div key={p.id} className="relative aspect-square">
+                    <Image src={p.image} alt={p.titleAr} fill className="object-cover" sizes="(max-width: 1024px) 50vw, 25vw" />
                     <div style={{
                       position: 'absolute', inset: 0,
                       background: 'rgba(10,23,41,0.3)',
