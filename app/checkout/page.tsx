@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useAuthStore, useCartStore } from '@/lib/store'
+import { useAuthStore, useCartStore, useProductsStore } from '@/lib/store'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Progress } from '@/components/ui/progress'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Badge } from '@/components/ui/badge'
 import { supabase } from '@/lib/supabase'
 import {
   Accordion, AccordionContent, AccordionItem, AccordionTrigger,
@@ -32,6 +33,9 @@ import type { PaymentRequest, PaymentResponse, PaymentMethod } from '@/app/api/c
 
 type CheckoutStep = 'shipping' | 'payment' | 'confirmation'
 
+// ================================================================
+// ✅ نوع الكوبون
+// ================================================================
 type PromoCodeResult = {
   id: string
   code: string
@@ -48,6 +52,10 @@ export default function CheckoutPage() {
   const router = useRouter()
   const { user, isAuthenticated, isLoading: authLoading } = useAuthStore()
   const { items, getTotal, clearCart } = useCartStore()
+  const { reduceStock } = useProductsStore()
+  // ✅ ملحوظة: شيلنا useOrdersStore بالكامل من هنا.
+  // الأوردر بقى بيتسجل في Supabase من جوه الـ API route (process-payment) بس،
+  // عشان منمنع تكرار حفظ الأوردر مرتين.
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>('shipping')
   const [isProcessing, setIsProcessing] = useState(false)
@@ -56,6 +64,9 @@ export default function CheckoutPage() {
   const [transactionId, setTransactionId] = useState<string | null>(null)
   const [copiedTxn, setCopiedTxn] = useState(false)
   const [finalTotal, setFinalTotal] = useState<number>(0)
+
+  // ✅ قفل فوري لمنع تكرار الطلب لو حصل دبل كليك (احتياطي إضافي)
+  const isPlacingOrderRef = useRef(false)
 
   const [paymentError, setPaymentError] = useState<{
     type: 'insufficient_funds' | 'invalid_card' | 'expired_card' | 'declined' | 'error' | null
@@ -68,17 +79,22 @@ export default function CheckoutPage() {
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod')
 
+  // ================================================================
+  // ✅ كوبون الخصم — state
+  // ================================================================
   const [promoInput, setPromoInput] = useState('')
   const [promoLoading, setPromoLoading] = useState(false)
   const [appliedPromo, setAppliedPromo] = useState<PromoCodeResult | null>(null)
   const [promoError, setPromoError] = useState<string | null>(null)
 
+  // ── حساب الأسعار ──────────────────────────────────────────────
   const subtotal = getTotal()
 
   const walletFee = paymentMethod === 'mobile_wallet'
     ? Math.ceil(subtotal / 1000) * 10
     : 0
 
+  // ✅ حساب قيمة الخصم
   const discountAmount = appliedPromo
     ? appliedPromo.discount_type === 'percentage'
       ? Math.round((subtotal * appliedPromo.discount_value) / 100)
@@ -87,6 +103,7 @@ export default function CheckoutPage() {
 
   const grandTotal = Math.max(0, subtotal - discountAmount + walletFee)
 
+  // ── Guards ────────────────────────────────────────────────────
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
       toast.error('يجب تسجيل الدخول لإتمام الشراء')
@@ -102,6 +119,7 @@ export default function CheckoutPage() {
     if (user) setShippingData(prev => ({ ...prev, fullName: prev.fullName || user.name }))
   }, [user])
 
+  // ── Helpers ───────────────────────────────────────────────────
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP' }).format(price)
 
@@ -130,6 +148,9 @@ export default function CheckoutPage() {
     else if (currentStep === 'confirmation') setCurrentStep('payment')
   }
 
+  // ================================================================
+  // ✅ التحقق من الكوبون عبر Supabase
+  // ================================================================
   const handleApplyPromo = async () => {
     const code = promoInput.trim().toUpperCase()
     if (!code) return
@@ -184,10 +205,16 @@ export default function CheckoutPage() {
   }
 
   // ================================================================
-  // ✅ حفظ الأوردر في Supabase بأسماء الـ columns الصح
+  // ✅ تأكيد الطلب
+  // الأوردر بيتسجل في Supabase مرة واحدة بس، من جوه /api/checkout/process-payment
+  // هنا بس بنستدعي الـ API ونعرض نتيجة النجاح، بدون أي insert تاني في orders
   // ================================================================
   const handlePlaceOrder = async () => {
-    if (!user) return
+    // ✅ منع تكرار الضغط (دبل كليك) لحد ما الطلب الحالي يخلص
+    if (isPlacingOrderRef.current) return
+    isPlacingOrderRef.current = true
+
+    if (!user) { isPlacingOrderRef.current = false; return }
     setIsProcessing(true)
     setPaymentError(null)
 
@@ -230,6 +257,7 @@ export default function CheckoutPage() {
         if (currentStep === 'confirmation') setCurrentStep('payment')
         toast.error(result.messageAr)
         setIsProcessing(false)
+        isPlacingOrderRef.current = false
         return
       }
 
@@ -244,7 +272,7 @@ export default function CheckoutPage() {
         }
       }
 
-      // زيادة used_count للكوبون
+      // ✅ زيادة used_count للكوبون بعد نجاح الطلب
       if (appliedPromo) {
         await supabase
           .from('promo_codes')
@@ -258,54 +286,10 @@ export default function CheckoutPage() {
         })
       }
 
+      // ✅ الأوردر تم حفظه فعلياً جوه الـ API route — هنا بس بنعرض النتيجة
       setTransactionId(result.transactionId || null)
+      setOrderId(result.transactionId || null)
       setFinalTotal(grandTotal)
-
-      const paymentMethodLabels: Record<PaymentMethod, string> = {
-        card: 'بطاقة ائتمان',
-        mobile_wallet: 'محفظة إلكترونية',
-        cod: 'الدفع عند الاستلام',
-      }
-
-      // ✅ Insert بأسماء الـ columns الفعلية في Supabase
-      const { data: insertedOrder, error: orderError } = await supabase
-        .from('orders')
-        .insert({
-          user_id: user.id,
-          customer_name: user.name,
-          customer_email: user.email,
-          items: items.map(item => ({
-            productId: item.product.id,
-            productTitle: item.product.titleAr,
-            productImage: item.product.image,
-            quantity: item.quantity,
-            price: item.product.price,
-          })),
-          total_amount: grandTotal,
-          status: 'pending',
-          // shipping_address نوعه text في Supabase فلازم JSON.stringify
-          shipping_address: JSON.stringify({
-            fullName: shippingData.fullName,
-            phone: shippingData.phone,
-            address: shippingData.address,
-            city: shippingData.city,
-            country: shippingData.country,
-            postalCode: shippingData.postalCode,
-          }),
-          payment_method: paymentMethodLabels[paymentMethod],
-          transaction_id: result.transactionId || null,
-        })
-        .select('id')
-        .single()
-
-      if (orderError) {
-        console.error('Failed to save order:', orderError)
-        toast.error('حدث خطأ في حفظ الطلب: ' + orderError.message)
-        setIsProcessing(false)
-        return
-      }
-
-      setOrderId(String(insertedOrder.id))
       setOrderComplete(true)
       clearCart()
       setIsProcessing(false)
@@ -321,6 +305,9 @@ export default function CheckoutPage() {
       setPaymentError({ type: 'error', message: 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.' })
       toast.error('حدث خطأ غير متوقع')
       setIsProcessing(false)
+    } finally {
+      // ✅ نفتح القفل في كل الحالات، سواء نجح الطلب أو فشل
+      isPlacingOrderRef.current = false
     }
   }
 
@@ -333,6 +320,7 @@ export default function CheckoutPage() {
     }
   }
 
+  // ── Step config ───────────────────────────────────────────────
   const steps = [
     { id: 'shipping', label: 'الشحن', icon: Truck },
     { id: 'payment', label: 'الدفع', icon: CreditCard },
@@ -341,6 +329,7 @@ export default function CheckoutPage() {
   const getStepIndex = (step: CheckoutStep) => steps.findIndex(s => s.id === step)
   const progress = ((getStepIndex(currentStep) + 1) / steps.length) * 100
 
+  // ── Loading skeleton ──────────────────────────────────────────
   if (authLoading || (!isAuthenticated && !orderComplete)) {
     return (
       <div className="min-h-screen flex flex-col">
@@ -356,6 +345,7 @@ export default function CheckoutPage() {
     )
   }
 
+  // ── Success screen ────────────────────────────────────────────
   if (orderComplete) {
     return (
       <div className="min-h-screen flex flex-col">
@@ -374,7 +364,7 @@ export default function CheckoutPage() {
                   <div className="flex items-center gap-3 justify-end">
                     <div>
                       <p className="text-sm text-muted-foreground">رقم الطلب</p>
-                      <p className="font-mono font-bold text-lg">#{orderId}</p>
+                      <p className="font-mono font-bold text-lg">{orderId?.slice(-8)}</p>
                     </div>
                     <Receipt className="h-10 w-10 text-primary" />
                   </div>
@@ -446,6 +436,7 @@ export default function CheckoutPage() {
     )
   }
 
+  // ── Main checkout flow ─────────────────────────────────────────
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
@@ -453,6 +444,7 @@ export default function CheckoutPage() {
         <div className="container mx-auto px-4">
           <div className="max-w-5xl mx-auto">
 
+            {/* Page Header */}
             <div className="mb-8">
               <h1 className="text-3xl font-bold font-serif mb-4">إتمام الشراء</h1>
               <div className="mb-4"><Progress value={progress} className="h-2" /></div>
@@ -474,6 +466,8 @@ export default function CheckoutPage() {
             </div>
 
             <div className="grid lg:grid-cols-3 gap-8">
+
+              {/* ── Main Content ── */}
               <div className="lg:col-span-2">
 
                 {paymentError && (
@@ -490,6 +484,7 @@ export default function CheckoutPage() {
                   </Alert>
                 )}
 
+                {/* ── Shipping Step ── */}
                 {currentStep === 'shipping' && (
                   <Card className="border-primary/10">
                     <CardHeader>
@@ -530,6 +525,7 @@ export default function CheckoutPage() {
                   </Card>
                 )}
 
+                {/* ── Payment Step ── */}
                 {currentStep === 'payment' && (
                   <div className="space-y-4">
                     <Card className="border-primary/10">
@@ -540,6 +536,8 @@ export default function CheckoutPage() {
                       </CardHeader>
                       <CardContent>
                         <RadioGroup value={paymentMethod} onValueChange={value => setPaymentMethod(value as PaymentMethod)} className="space-y-4">
+
+                          {/* Cash on Delivery */}
                           <div className={`rounded-lg border-2 p-4 cursor-pointer ${paymentMethod === 'cod' ? 'border-primary bg-primary/5' : 'border-border'}`} onClick={() => setPaymentMethod('cod')}>
                             <div className="flex items-center gap-3">
                               <RadioGroupItem value="cod" id="cod" />
@@ -547,6 +545,7 @@ export default function CheckoutPage() {
                             </div>
                           </div>
 
+                          {/* Mobile Wallet */}
                           <div className={`rounded-lg border-2 p-4 cursor-pointer ${paymentMethod === 'mobile_wallet' ? 'border-primary bg-primary/5' : 'border-border'}`} onClick={() => setPaymentMethod('mobile_wallet')}>
                             <div className="flex items-center gap-3 mb-2">
                               <RadioGroupItem value="mobile_wallet" id="mobile_wallet" />
@@ -583,6 +582,7 @@ export default function CheckoutPage() {
                       </CardContent>
                     </Card>
 
+                    {/* ✅ كوبون الخصم */}
                     <Card className="border-primary/10">
                       <CardHeader className="pb-3">
                         <CardTitle className="flex items-center gap-2 text-base">
@@ -639,6 +639,7 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
+                {/* ── Confirmation Step ── */}
                 {currentStep === 'confirmation' && (
                   <Card className="border-primary/10">
                     <CardHeader>
@@ -647,6 +648,7 @@ export default function CheckoutPage() {
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-6">
+
                       <Accordion type="single" collapsible defaultValue="shipping">
                         <AccordionItem value="shipping" className="border rounded-lg px-4">
                           <AccordionTrigger className="hover:no-underline">
@@ -710,6 +712,7 @@ export default function CheckoutPage() {
                   </Card>
                 )}
 
+                {/* Navigation */}
                 <div className="flex justify-between mt-6">
                   {currentStep !== 'shipping' ? (
                     <Button variant="outline" onClick={handlePreviousStep}>
@@ -736,6 +739,7 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
+              {/* ── Order Summary Sidebar ── */}
               <div className="lg:col-span-1">
                 <Card className="sticky top-24 border-primary/10">
                   <CardHeader>
@@ -769,6 +773,7 @@ export default function CheckoutPage() {
                           <span className="text-muted-foreground">الشحن</span>
                           <span className="text-green-600">مجاني</span>
                         </div>
+
                         {appliedPromo && discountAmount > 0 && (
                           <div className="flex justify-between text-green-600">
                             <span>- {formatPrice(discountAmount)}</span>
@@ -777,6 +782,7 @@ export default function CheckoutPage() {
                             </span>
                           </div>
                         )}
+
                         {paymentMethod === 'mobile_wallet' && walletFee > 0 && (
                           <div className="flex justify-between text-amber-600">
                             <span>{formatPrice(walletFee)}</span>
@@ -800,6 +806,7 @@ export default function CheckoutPage() {
                   </CardContent>
                 </Card>
               </div>
+
             </div>
           </div>
         </div>
