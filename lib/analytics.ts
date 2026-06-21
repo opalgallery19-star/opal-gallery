@@ -21,7 +21,7 @@ interface TrackPayload {
   productId?: string
   productTitle?: string
   userId?: string
-  userName?: string | null  // ✅ جديد
+  userName?: string | null
 }
 
 async function trackEvent(eventType: EventType, payload: TrackPayload = {}) {
@@ -36,7 +36,7 @@ async function trackEvent(eventType: EventType, payload: TrackPayload = {}) {
       product_id: payload.productId ?? null,
       product_title: payload.productTitle ?? null,
       user_id: payload.userId ?? null,
-      user_name: payload.userName ?? null,  // ✅ جديد
+      user_name: payload.userName ?? null,
     })
   } catch (err) {
     console.error('Analytics tracking failed:', err)
@@ -44,7 +44,7 @@ async function trackEvent(eventType: EventType, payload: TrackPayload = {}) {
 }
 
 export function trackPageView(pagePath?: string, userName?: string | null) {
-  trackEvent('page_view', { pagePath, userName })  // ✅ userName جديد
+  trackEvent('page_view', { pagePath, userName })
 }
 
 export function trackProductClick(productId: string, productTitle?: string) {
