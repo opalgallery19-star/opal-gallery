@@ -1,32 +1,52 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import { trackPageView } from '@/lib/analytics'
 import { supabase } from '@/lib/supabase'
 
-const VISIT_KEY = 'opal_visit_tracked'
+const VISITED_KEY = 'opal_visited_pages'
 
 export function PageTracker() {
   const pathname = usePathname()
+  const tracking = useRef(false)
 
   useEffect(() => {
-    // ✅ لو الصفحة اتسجلت في هذه الجلسة، متسجلش تاني
-    const visited = sessionStorage.getItem(VISIT_KEY)
-    if (visited) return
+    if (tracking.current) return
 
     const track = async () => {
-      // ✅ لو في يوزر مسجل دخول، انتظر ثانية عشان AuthSync يخلص
-      // وبكده مش هيتسجل مرتين (مرة قبل الـ auth ومرة بعده)
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user?.email === 'zeyadekramy4@gmail.com') return
+      tracking.current = true
 
-      sessionStorage.setItem(VISIT_KEY, '1')
-      trackPageView(pathname, user?.user_metadata?.full_name ?? user?.email ?? null)
+      try {
+        // ✅ استثناء الأدمن
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user?.email === 'zeyadekramy4@gmail.com') return
+
+        // ✅ جيب الصفحات اللي اتزارت في الجلسة دي
+        const visitedRaw = sessionStorage.getItem(VISITED_KEY)
+        const visited: string[] = visitedRaw ? JSON.parse(visitedRaw) : []
+
+        // ✅ لو الصفحة دي اتزارت قبل كده في نفس الجلسة، متسجلش
+        if (visited.includes(pathname)) return
+
+        // ✅ سجّل الصفحة وخزّن إنها اتزارت
+        visited.push(pathname)
+        sessionStorage.setItem(VISITED_KEY, JSON.stringify(visited))
+
+        const userName =
+          user?.user_metadata?.full_name ??
+          user?.user_metadata?.name ??
+          user?.email ??
+          null
+
+        trackPageView(pathname, userName)
+      } finally {
+        tracking.current = false
+      }
     }
 
     track()
-  }, [pathname]) // ✅ pathname عشان لو دخل صفحة جديدة يتحسب
+  }, [pathname])
 
   return null
 }
