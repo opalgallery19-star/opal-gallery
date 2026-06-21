@@ -4,18 +4,21 @@ import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from 'sonner'
 import './globals.css'
 import { AuthSync } from '@/components/auth-sync'
+
 const tajawal = Tajawal({ 
   subsets: ['arabic', 'latin'],
   weight: ['300', '400', '500', '700', '800'],
   variable: '--font-tajawal',
   display: 'swap',
 })
+
 const amiri = Amiri({
   subsets: ['arabic', 'latin'],
   weight: ['400', '700'],
   variable: '--font-amiri',
   display: 'swap',
 })
+
 export const metadata: Metadata = {
   title: 'opal gallery | لوحات فنية راقية',
   description: 'اكتشف مجموعتنا الفريدة من اللوحات الفنية الراقية. لوحات مرسومة بحب، تروي قصصاً على الجدران.',
@@ -23,18 +26,15 @@ export const metadata: Metadata = {
   authors: [{ name: 'opal gallery' }],
   generator: 'Next.js',
   icons: {
-    icon: [
-      { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },
-      { url: '/icon-dark-32x32.png', media: '(prefers-color-scheme: dark)' },
-      { url: '/icon.svg', type: 'image/svg+xml' },
-    ],
-    apple: '/apple-icon.png',
+    icon: '/logo.png',   // ✅ اللوجو بتاعك
+    apple: '/logo.png',  // ✅ لأجهزة Apple
   },
   // ✅ منع جوجل ترانسليت من ترجمة الصفحة تلقائياً (بيعمل تعارض مع الـ DOM بتاع React)
   other: {
     google: 'notranslate',
   },
 }
+
 export const viewport: Viewport = {
   themeColor: '#C9A227',
   width: 'device-width',
@@ -42,6 +42,7 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
 }
+
 export default function RootLayout({
   children,
 }: Readonly<{
