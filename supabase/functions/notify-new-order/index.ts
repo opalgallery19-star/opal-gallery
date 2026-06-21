@@ -2,14 +2,16 @@
 //
 // Edge Function بتتفعل تلقائياً عن طريق Database Webhook
 // كل ما صف جديد يتم إدخاله في جدول orders، Supabase بتستدعي هذا الـ function
-// وهو بيبعت إيميل للأدمن عبر Resend
-//
-// ⚠️ مهم: غيّر قيمة ADMIN_EMAIL في الأسفل لإيميل الأدمن الحقيقي
+// وهو بيبعت إيميل للأدمن عبر Resend ورسالة تليجرام فورية
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!
 const ADMIN_EMAIL = 'zeyadekramy4@gmail.com' // ⚠️ غيّر هذا لإيميل الأدمن الحقيقي لو مختلف
+
+// ✅ بيانات بوت تليجرام — لإشعار فوري على التليفون
+const TELEGRAM_BOT_TOKEN = Deno.env.get('TELEGRAM_BOT_TOKEN')!
+const TELEGRAM_CHAT_ID = Deno.env.get('TELEGRAM_CHAT_ID')!
 
 serve(async (req) => {
   try {
@@ -60,7 +62,6 @@ serve(async (req) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        // ✅ دومين Resend التجريبي — كافي للإشعارات الداخلية، لا يحتاج توثيق DNS
         from: 'Opal Gallery <onboarding@resend.dev>',
         to: [ADMIN_EMAIL],
         subject: `طلب جديد من ${order.customer_name} — ${totalFormatted}`,
@@ -72,14 +73,36 @@ serve(async (req) => {
 
     if (!resendResponse.ok) {
       console.error('Resend error:', resendData)
-      return new Response(JSON.stringify({ error: resendData }), { status: 500 })
     }
 
-    return new Response(JSON.stringify({ success: true, emailId: resendData.id }), {
-      headers: { 'Content-Type': 'application/json' },
-    })
-  } catch (err) {
-    console.error('Function error:', err)
-    return new Response(JSON.stringify({ error: String(err) }), { status: 500 })
-  }
-})
+    // ✅ إرسال رسالة تليجرام فورية للأدمن — لا تمنع إرسال الإيميل لو فشلت
+    try {
+      const telegramText = [
+        `🎨 *طلب جديد في Opal Gallery*`,
+        ``,
+        `👤 العميل: ${order.customer_name}`,
+        `📧 البريد: ${order.customer_email}`,
+        `💳 الدفع: ${order.payment_method}`,
+        `📍 العنوان: ${order.shipping_address || 'غير محدد'}`,
+        ``,
+        `🖼️ المنتجات:`,
+        itemsList || '—',
+        ``,
+        `💰 *الإجمالي: ${totalFormatted}*`,
+      ].join('\n')
+
+      const telegramResponse = await fetch(
+        `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: TELEGRAM_CHAT_ID,
+            text: telegramText,
+            parse_mode: 'Markdown',
+          }),
+        }
+      )
+
+      if (!telegramResponse.ok) {
+        const telegramError = await
