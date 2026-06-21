@@ -59,7 +59,9 @@ type SupabaseOrder = {
   items: SupabaseOrderItem[]
   total_amount: number
   status: OrderStatus
-  // ✅ shipping_address متخزن كـ text (JSON.stringify) مش object
+  // ✅ shipping_address متخزن كـ text في الداتابيز
+  //    بعض الأوردرات القديمة متخزنة كنص عادي (plain text)
+  //    وبعضها (الأحدث) متخزن كـ JSON.stringify لـ object
   shipping_address: string
   payment_method: string
   transaction_id: string | null
@@ -77,13 +79,30 @@ const DEFAULT_EVENTS: Omit<ShippingEvent, 'id' | 'date'>[] = [
 
 const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 6)}`
 
+// ================================================================
 // ✅ helper آمن لفك تشفير عنوان الشحن (متخزن كـ string في الداتابيز)
-const parseShippingAddress = (raw: string | null | undefined): SupabaseShippingAddress | null => {
-  if (!raw) return null
+//    بيرجع نوع مميز (kind) عشان نفرّق في الواجهة بين:
+//    - structured: JSON صحيح فيه بيانات منظمة (fullName, address, ...)
+//    - plain: نص عادي قديم (مش JSON) — نعرضه كما هو بدل ما نقول "تعذّر القراءة"
+//    - null: مفيش عنوان خالص (فاضي أو غير موجود)
+// ================================================================
+type ParsedShippingAddress =
+  | { kind: 'structured'; data: SupabaseShippingAddress }
+  | { kind: 'plain'; text: string }
+  | null
+
+const parseShippingAddress = (raw: string | null | undefined): ParsedShippingAddress => {
+  if (!raw || !raw.trim()) return null
   try {
-    return typeof raw === 'string' ? JSON.parse(raw) : raw
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+    // تأكد إنه object فيه بيانات structured مش نص أو رقم اتلف بالغلط داخل JSON
+    if (parsed && typeof parsed === 'object') {
+      return { kind: 'structured', data: parsed }
+    }
+    return { kind: 'plain', text: String(raw) }
   } catch {
-    return null
+    // مش JSON صحيح → يبقى نص عادي قديم، اعرضه كما هو
+    return { kind: 'plain', text: raw }
   }
 }
 
@@ -532,18 +551,24 @@ export default function AdminOrdersPage() {
                   <MapPin className="h-4 w-4" />عنوان الشحن
                 </h3>
                 <div className="bg-muted/50 rounded-lg p-4 space-y-1 text-sm">
-                  {selectedShippingAddress ? (
+                  {selectedShippingAddress?.kind === 'structured' ? (
                     <>
-                      <p className="font-medium">{selectedShippingAddress.fullName}</p>
-                      <p>{selectedShippingAddress.address}</p>
-                      <p>{selectedShippingAddress.city}، {selectedShippingAddress.country}</p>
+                      <p className="font-medium">{selectedShippingAddress.data.fullName}</p>
+                      <p>{selectedShippingAddress.data.address}</p>
+                      <p>{selectedShippingAddress.data.city}، {selectedShippingAddress.data.country}</p>
+                      {selectedShippingAddress.data.postalCode && (
+                        <p className="text-muted-foreground">{selectedShippingAddress.data.postalCode}</p>
+                      )}
                       <p className="flex items-center gap-2">
                         <Phone className="h-3 w-3" />
-                        <span dir="ltr">{selectedShippingAddress.phone}</span>
+                        <span dir="ltr">{selectedShippingAddress.data.phone}</span>
                       </p>
                     </>
+                  ) : selectedShippingAddress?.kind === 'plain' ? (
+                    // ✅ عنوان قديم متخزن كنص عادي (مش JSON) — اعرضه كما هو بدل رسالة الخطأ
+                    <p className="whitespace-pre-line">{selectedShippingAddress.text}</p>
                   ) : (
-                    <p className="text-muted-foreground">تعذّر قراءة بيانات عنوان الشحن</p>
+                    <p className="text-muted-foreground">لا يوجد عنوان شحن مسجل لهذا الطلب</p>
                   )}
                 </div>
               </div>
