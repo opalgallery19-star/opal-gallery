@@ -2,7 +2,7 @@
 // ================================================================
 // Imports
 // ================================================================
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useCartStore, useReviewsStore, useWaitlistStore, useAuthStore } from '@/lib/store'
@@ -25,7 +25,7 @@ import { supabase } from '@/lib/supabase'
 import {
   ShoppingCart, Share2, ArrowRight, Check, Palette,
   Ruler, Calendar, Paintbrush, User, Sun, Lightbulb,
-  Moon, Frame, Eye, Star, Bell, Quote, Sparkles, ImageIcon
+  Moon, Frame, Eye, Star, Bell, Quote, Sparkles, ImageIcon, Upload, X
 } from 'lucide-react'
 import { toast } from 'sonner'
 // ================================================================
@@ -74,7 +74,6 @@ export default function ProductDetailPage() {
   const [loading, setLoading] = useState(true)
   const [notFoundState, setNotFoundState] = useState(false)
   const [productImages, setProductImages] = useState<ProductImageEntry[]>([])
-  // ✅ الإطارات الديناميكية — بتيجي من Supabase
   const [framingOptions, setFramingOptions] = useState<FramingOption[]>(DEFAULT_FRAMING)
   const [selectedSize, setSelectedSize] = useState<ProductSize>(DEFAULT_SIZES[0])
   const [selectedFrame, setSelectedFrame] = useState<FramingOption>(DEFAULT_FRAMING[0])
@@ -88,13 +87,23 @@ export default function ProductDetailPage() {
   const [reviewImages, setReviewImages] = useState<string[]>([])
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState(0)
+
+  // ✅ الحيطة المخصصة
+  const [customWallImage, setCustomWallImage] = useState<string | null>(null)
+  const wallImageInputRef = useRef<HTMLInputElement>(null)
+
+  // ✅ Drag state للوحة على الحيطة
+  const [paintingPos, setPaintingPos] = useState({ x: 50, y: 12 }) // % من العرض والارتفاع
+  const isDragging = useRef(false)
+  const dragStart = useRef({ mouseX: 0, mouseY: 0, paintingX: 0, paintingY: 0 })
+  const containerRef = useRef<HTMLDivElement>(null)
+
   // ================================================================
   // Fetch Product + Frames
   // ================================================================
   useEffect(() => {
     const fetchProduct = async () => {
       setLoading(true)
-      // ✅ جلب بيانات المنتج
       const { data, error } = await supabase
         .from('products')
         .select('*')
@@ -111,7 +120,6 @@ export default function ProductDetailPage() {
         descriptionAr: data.description_ar || '',
         artistAr: data.artist_ar || '',
         artistBioAr: data.artist_bio_ar || '',
-        // ✅ أسماء الأعمدة الصح
         artistInspirationAr: data.artist_inspiration_ar || '',
         paintingStoryAr: data.painting_story_ar || '',
         categoryAr: data.category_ar || '',
@@ -123,15 +131,11 @@ export default function ProductDetailPage() {
         framingOptions: DEFAULT_FRAMING,
       }
       setProduct(mapped)
-      // ✅ جلب صور المنتج من product_images
       const { data: imgs } = await supabase
         .from('product_images')
         .select('url, frame_id')
         .eq('product_id', id)
         .order('order', { ascending: true })
-      // ✅ منع التكرار: لو نفس رابط الصورة (url) ظاهر أكتر من مرة في الجدول
-      //    (حتى لو الصفوف نفسها متكررة في الداتابيز)، بنحتفظ بأول ظهور بس
-      //    عشان الصور المصغّرة مايتكررش عرضها تحت الصورة الرئيسية
       const dedupedImages: ProductImageEntry[] =
         imgs && imgs.length > 0
           ? Array.from(
@@ -141,7 +145,6 @@ export default function ProductDetailPage() {
             )
           : [{ url: data.image, frameId: 'none' }]
       setProductImages(dedupedImages)
-      // ✅ جلب الإطارات الديناميكية من Supabase
       const { data: frameData } = await supabase
         .from('framing_options')
         .select('*')
@@ -157,7 +160,6 @@ export default function ProductDetailPage() {
         setFramingOptions(mappedFrames)
         setSelectedFrame(mappedFrames[0])
       }
-      // ✅ جلب المنتجات المشابهة
       const { data: related } = await supabase
         .from('products')
         .select('*')
@@ -181,6 +183,7 @@ export default function ProductDetailPage() {
     }
     fetchProduct()
   }, [id])
+
   // ================================================================
   // Loading / Not Found
   // ================================================================
@@ -196,6 +199,7 @@ export default function ProductDetailPage() {
     )
   }
   if (notFoundState || !product) return notFound()
+
   // ================================================================
   // Helpers
   // ================================================================
@@ -203,22 +207,25 @@ export default function ProductDetailPage() {
   const averageRating = getAverageRating(product.id)
   const currentLighting = LIGHTING_MODES.find(l => l.id === lightingMode)
   const currentWall = WALL_COLORS.find(w => w.id === wallColor)
-  // ✅ الصورة المطابقة للإطار المختار — fallback للصورة الأولى
+
   const getDisplayImage = () => {
     const match = productImages.find(img => img.frameId === selectedFrame.id)
     if (match) return match.url
     return productImages[0]?.url || product.image
   }
   const displayImage = getDisplayImage()
+
   const calculatePrice = () =>
     product.price + selectedSize.priceModifier + selectedFrame.priceModifier
   const formatPrice = (price: number) => `${price.toLocaleString('ar-EG')} ج.م`
+
   const handleAddToCart = () => {
     if (product.stock <= 0) { toast.error('عذراً، هذا المنتج غير متوفر حالياً'); return }
     addItem(product, 1, selectedSize, selectedFrame)
     toast.success('تمت إضافة اللوحة إلى السلة بنجاح')
     openCart()
   }
+
   const handleShare = async () => {
     try {
       if (navigator.share) {
@@ -229,6 +236,7 @@ export default function ProductDetailPage() {
       }
     } catch {}
   }
+
   const handleWaitlistSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!waitlistEmail) { toast.error('الرجاء إدخال البريد الإلكتروني'); return }
@@ -236,6 +244,7 @@ export default function ProductDetailPage() {
     toast.success('تم تسجيلك في قائمة الانتظار!')
     setWaitlistEmail(''); setWaitlistPhone('')
   }
+
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!isAuthenticated || !user) { toast.error('يجب تسجيل الدخول لإضافة تقييم'); return }
@@ -251,6 +260,71 @@ export default function ProductDetailPage() {
     toast.success('تم إرسال تقييمك للمراجعة')
     setReviewComment(''); setReviewRating(5); setReviewImages([])
   }
+
+  // ✅ رفع صورة الحيطة
+  const handleWallImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) { toast.error('الرجاء اختيار صورة صحيحة'); return }
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      setCustomWallImage(ev.target?.result as string)
+      setPaintingPos({ x: 50, y: 12 }) // reset position
+      toast.success('تم رفع صورة الحائط!')
+    }
+    reader.readAsDataURL(file)
+  }
+
+  // ✅ Drag handlers
+  const handleMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault()
+    isDragging.current = true
+    dragStart.current = {
+      mouseX: e.clientX,
+      mouseY: e.clientY,
+      paintingX: paintingPos.x,
+      paintingY: paintingPos.y,
+    }
+  }
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging.current || !containerRef.current) return
+    const rect = containerRef.current.getBoundingClientRect()
+    const dx = ((e.clientX - dragStart.current.mouseX) / rect.width) * 100
+    const dy = ((e.clientY - dragStart.current.mouseY) / rect.height) * 100
+    setPaintingPos({
+      x: Math.min(80, Math.max(10, dragStart.current.paintingX + dx)),
+      y: Math.min(70, Math.max(2, dragStart.current.paintingY + dy)),
+    })
+  }
+
+  const handleMouseUp = () => { isDragging.current = false }
+
+  // ✅ Touch handlers للموبايل
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0]
+    isDragging.current = true
+    dragStart.current = {
+      mouseX: touch.clientX,
+      mouseY: touch.clientY,
+      paintingX: paintingPos.x,
+      paintingY: paintingPos.y,
+    }
+  }
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!isDragging.current || !containerRef.current) return
+    e.preventDefault()
+    const touch = e.touches[0]
+    const rect = containerRef.current.getBoundingClientRect()
+    const dx = ((touch.clientX - dragStart.current.mouseX) / rect.width) * 100
+    const dy = ((touch.clientY - dragStart.current.mouseY) / rect.height) * 100
+    setPaintingPos({
+      x: Math.min(80, Math.max(10, dragStart.current.paintingX + dx)),
+      y: Math.min(70, Math.max(2, dragStart.current.paintingY + dy)),
+    })
+  }
+
   // ================================================================
   // Render
   // ================================================================
@@ -267,6 +341,7 @@ export default function ProductDetailPage() {
             <ArrowRight className="h-4 w-4 rotate-180" />
             <span className="text-foreground">{product.titleAr}</span>
           </nav>
+
           {/* Product Details */}
           <div className="grid lg:grid-cols-2 gap-12 mb-16">
             {/* ── العمود الأيسر: الصورة ── */}
@@ -288,10 +363,7 @@ export default function ProductDetailPage() {
                   {productImages.length > 1 && (
                     <button
                       className="absolute left-4 top-1/2 -translate-y-1/2 text-white bg-white/10 hover:bg-white/25 rounded-full p-3 transition-colors z-10"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setLightboxIndex(i => (i - 1 + productImages.length) % productImages.length)
-                      }}
+                      onClick={(e) => { e.stopPropagation(); setLightboxIndex(i => (i - 1 + productImages.length) % productImages.length) }}
                     >
                       <ArrowRight className="h-6 w-6" />
                     </button>
@@ -305,11 +377,8 @@ export default function ProductDetailPage() {
                       src={productImages[lightboxIndex]?.url || displayImage}
                       alt={product.titleAr}
                       style={{
-                        maxHeight: '72vh',
-                        maxWidth: '100%',
-                        objectFit: 'contain',
-                        borderRadius: 8,
-                        filter: currentLighting?.filter,
+                        maxHeight: '72vh', maxWidth: '100%', objectFit: 'contain',
+                        borderRadius: 8, filter: currentLighting?.filter,
                         boxShadow: '0 8px 40px rgba(0,0,0,0.7)',
                       }}
                     />
@@ -317,27 +386,19 @@ export default function ProductDetailPage() {
                   {productImages.length > 1 && (
                     <button
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-white bg-white/10 hover:bg-white/25 rounded-full p-3 transition-colors z-10"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setLightboxIndex(i => (i + 1) % productImages.length)
-                      }}
+                      onClick={(e) => { e.stopPropagation(); setLightboxIndex(i => (i + 1) % productImages.length) }}
                     >
                       <ArrowRight className="h-6 w-6 rotate-180" />
                     </button>
                   )}
                   {productImages.length > 1 && (
-                    <div
-                      className="flex gap-2 mt-4 overflow-x-auto px-4 max-w-lg"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <div className="flex gap-2 mt-4 overflow-x-auto px-4 max-w-lg" onClick={(e) => e.stopPropagation()}>
                       {productImages.map((img, idx) => (
                         <button
                           key={idx}
                           onClick={() => setLightboxIndex(idx)}
                           className={`flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
-                            lightboxIndex === idx
-                              ? 'border-primary opacity-100 scale-105'
-                              : 'border-white/20 opacity-50 hover:opacity-80'
+                            lightboxIndex === idx ? 'border-primary opacity-100 scale-105' : 'border-white/20 opacity-50 hover:opacity-80'
                           }`}
                         >
                           <img src={img.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -346,15 +407,12 @@ export default function ProductDetailPage() {
                     </div>
                   )}
                   {productImages.length > 1 && (
-                    <p className="text-white/50 text-sm mt-3">
-                      {lightboxIndex + 1} / {productImages.length}
-                    </p>
+                    <p className="text-white/50 text-sm mt-3">{lightboxIndex + 1} / {productImages.length}</p>
                   )}
                 </div>
               )}
+
               {/* الصورة الرئيسية */}
-              {/* ✅ أضفنا max-h-[70vh] عشان الصورة متكبرش أكتر من 70% من ارتفاع الشاشة
-                  على الموبايل خصوصًا، وmx-auto عشان تتمركز لو الكونتينر واسع */}
               <div
                 className="relative aspect-[4/5] max-h-[70vh] mx-auto rounded-2xl overflow-hidden bg-muted cursor-zoom-in group"
                 onClick={() => {
@@ -368,8 +426,7 @@ export default function ProductDetailPage() {
                   alt={product.titleAr}
                   style={{
                     position: 'absolute', top: 0, left: 0,
-                    width: '100%', height: '100%',
-                    objectFit: 'cover',
+                    width: '100%', height: '100%', objectFit: 'cover',
                     filter: currentLighting?.filter,
                     transition: 'transform 0.3s ease',
                   }}
@@ -382,6 +439,7 @@ export default function ProductDetailPage() {
                   <Badge className="absolute top-4 right-4 bg-primary text-primary-foreground z-20">مميز</Badge>
                 )}
               </div>
+
               {/* صور المعرض المصغّرة */}
               {productImages.length > 1 && (
                 <div className="flex gap-2 overflow-x-auto pb-1">
@@ -390,7 +448,6 @@ export default function ProductDetailPage() {
                       key={idx}
                       type="button"
                       onClick={() => {
-                        // ✅ بيستخدم framingOptions الديناميكية
                         const match = framingOptions.find(f => f.id === img.frameId)
                         if (match) setSelectedFrame(match)
                       }}
@@ -404,6 +461,7 @@ export default function ProductDetailPage() {
                   ))}
                 </div>
               )}
+
               {/* أزرار الإضاءة */}
               <Card>
                 <CardHeader className="py-3">
@@ -428,7 +486,8 @@ export default function ProductDetailPage() {
                   </div>
                 </CardContent>
               </Card>
-              {/* Wall Visualizer */}
+
+              {/* ✅ Wall Visualizer */}
               <Dialog open={wallVisualizerOpen} onOpenChange={setWallVisualizerOpen}>
                 <DialogTrigger asChild>
                   <Button variant="outline" className="w-full">
@@ -440,14 +499,81 @@ export default function ProductDetailPage() {
                     <DialogTitle>معاينة اللوحة على الحائط</DialogTitle>
                   </DialogHeader>
                   <div className="space-y-4">
-                    <div className="relative rounded-xl overflow-hidden" style={{ height: '420px' }}>
+                    {/* ✅ زرار رفع صورة الحيطة */}
+                    <div className="flex items-center gap-3">
+                      <input
+                        ref={wallImageInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleWallImageUpload}
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => wallImageInputRef.current?.click()}
+                      >
+                        <Upload className="ml-2 h-4 w-4" />
+                        {customWallImage ? 'تغيير صورة حائطك' : 'أضف صورة حائطك'}
+                      </Button>
+                      {customWallImage && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => { setCustomWallImage(null); setPaintingPos({ x: 50, y: 12 }) }}
+                        >
+                          <X className="h-4 w-4" />
+                          <span className="mr-1">إزالة</span>
+                        </Button>
+                      )}
+                    </div>
+
+                    {customWallImage && (
+                      <p className="text-xs text-muted-foreground text-center">
+                        اسحب اللوحة لتضعها في المكان المناسب 🖼️
+                      </p>
+                    )}
+
+                    {/* ✅ منطقة المعاينة */}
+                    <div
+                      ref={containerRef}
+                      className="relative rounded-xl overflow-hidden select-none"
+                      style={{ height: '420px' }}
+                      onMouseMove={handleMouseMove}
+                      onMouseUp={handleMouseUp}
+                      onMouseLeave={handleMouseUp}
+                      onTouchMove={handleTouchMove}
+                      onTouchEnd={() => { isDragging.current = false }}
+                    >
+                      {/* الخلفية: صورة المستخدم أو الصورة الافتراضية */}
                       <img
-                        src="/decor.jpg"
-                        alt="غرفة معيشة"
-                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                        src={customWallImage || '/decor.jpg'}
+                        alt="حائط"
+                        style={{
+                          position: 'absolute', inset: 0,
+                          width: '100%', height: '100%',
+                          objectFit: 'cover',
+                          pointerEvents: 'none',
+                        }}
                       />
                       <div className="absolute top-0 inset-x-0 h-8" style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.18), transparent)' }} />
-                      <div className="absolute" style={{ top: '8%', left: '50%', transform: 'translateX(-50%)', width: '180px' }}>
+
+                      {/* ✅ اللوحة القابلة للسحب */}
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: `${paintingPos.y}%`,
+                          left: `${paintingPos.x}%`,
+                          transform: 'translateX(-50%)',
+                          width: '180px',
+                          cursor: customWallImage ? 'grab' : 'default',
+                          userSelect: 'none',
+                        }}
+                        onMouseDown={customWallImage ? handleMouseDown : undefined}
+                        onTouchStart={customWallImage ? handleTouchStart : undefined}
+                      >
+                        {/* ظل اللوحة */}
                         <div style={{
                           position: 'absolute', inset: 0,
                           transform: 'translateY(8px) scaleX(0.9)',
@@ -455,15 +581,17 @@ export default function ProductDetailPage() {
                           backgroundColor: 'rgba(0,0,0,0.5)',
                           borderRadius: '4px', zIndex: 0,
                         }} />
-                        <div className="relative aspect-[4/5] rounded-sm overflow-hidden">
+                        <div className="relative aspect-[4/5] rounded-sm overflow-hidden" style={{ zIndex: 1 }}>
                           <img
                             src={displayImage}
                             alt={product.titleAr}
+                            draggable={false}
                             style={{
                               position: 'absolute', top: 0, left: 0,
                               width: '100%', height: '100%',
                               objectFit: 'cover',
                               filter: currentLighting?.filter,
+                              pointerEvents: 'none',
                             }}
                           />
                         </div>
@@ -472,7 +600,18 @@ export default function ProductDetailPage() {
                   </div>
                 </DialogContent>
               </Dialog>
+
+              {/* ✅ زرار رفع صورة الحيطة تحت زرار المعاينة */}
+              <input
+                ref={wallImageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleWallImageUpload}
+                id="wall-upload-outside"
+              />
             </div>
+
             {/* ── العمود الأيمن: معلومات المنتج ── */}
             <div className="space-y-6">
               <div>
@@ -505,6 +644,7 @@ export default function ProductDetailPage() {
                 </div>
               </div>
               <Separator />
+
               {/* اختيار الحجم */}
               <div>
                 <Label className="text-base font-semibold mb-3 flex items-center gap-2">
@@ -536,7 +676,8 @@ export default function ProductDetailPage() {
                   ))}
                 </RadioGroup>
               </div>
-              {/* ✅ اختيار الإطار — ديناميكي من Supabase */}
+
+              {/* اختيار الإطار */}
               <div>
                 <Label className="text-base font-semibold mb-3 flex items-center gap-2">
                   <Frame className="h-4 w-4 text-primary" />اختر الإطار
@@ -568,6 +709,7 @@ export default function ProductDetailPage() {
                 </RadioGroup>
               </div>
               <Separator />
+
               {/* مواصفات سريعة */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex items-center gap-3 p-3 bg-muted rounded-lg">
@@ -588,6 +730,7 @@ export default function ProductDetailPage() {
                 </div>
               </div>
               <Separator />
+
               {/* زر الإضافة للسلة أو قائمة الانتظار */}
               {product.stock > 0 ? (
                 <div className="flex flex-col sm:flex-row gap-4">
@@ -632,6 +775,7 @@ export default function ProductDetailPage() {
               )}
             </div>
           </div>
+
           {/* قصة اللوحة والفنان */}
           <section className="mb-16">
             <Card className="bg-gradient-to-br from-primary/5 to-transparent border-primary/20 overflow-hidden">
@@ -679,6 +823,7 @@ export default function ProductDetailPage() {
               </CardContent>
             </Card>
           </section>
+
           {/* التقييمات */}
           <section className="mb-16">
             <Tabs defaultValue="reviews" className="w-full">
@@ -773,6 +918,7 @@ export default function ProductDetailPage() {
               </TabsContent>
             </Tabs>
           </section>
+
           {/* المنتجات المشابهة */}
           {relatedProducts.length > 0 && (
             <section>
