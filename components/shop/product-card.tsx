@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { ShoppingCart, Heart } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { trackProductClick, trackAddToCart } from '@/lib/analytics' // ✅ جديد
 
 interface ProductCardProps {
   product: Product & {
@@ -31,11 +32,11 @@ const FRAME_STYLES: Record<string, { border: string; shadow: string }> = {
 export function ProductCard({ product, className }: ProductCardProps) {
   const { addItem } = useCartStore()
 
-  // ✅ زر المفضلة — مرتبط بـ Supabase
-const { isWishlisted, toggleWishlist, loading: wishlistLoading } = useWishlist(product.id, {
-  name: product.titleAr,
-  image: product.image,
-})
+  const { isWishlisted, toggleWishlist, loading: wishlistLoading } = useWishlist(product.id, {
+    name: product.titleAr,
+    image: product.image,
+  })
+
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 }).format(price)
 
@@ -47,6 +48,7 @@ const { isWishlisted, toggleWishlist, loading: wishlistLoading } = useWishlist(p
       return
     }
     addItem(product)
+    trackAddToCart(product.id, product.titleAr) // ✅ جديد
     toast.success('تمت إضافة اللوحة إلى السلة بنجاح')
   }
 
@@ -55,7 +57,11 @@ const { isWishlisted, toggleWishlist, loading: wishlistLoading } = useWishlist(p
   const hasDiscount = !!product.old_price && product.old_price > product.price
 
   return (
-    <Link href={`/shop/${product.id}`} className={cn('group block', className)}>
+    <Link
+      href={`/shop/${product.id}`}
+      className={cn('group block', className)}
+      onClick={() => trackProductClick(product.id, product.titleAr)} // ✅ جديد
+    >
       <div style={{
         background: '#FFFFFF',
         border: '1px solid #E0D5B0',
