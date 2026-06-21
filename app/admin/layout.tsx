@@ -39,6 +39,8 @@ import {
   Store,
   User,
   Tag,
+  BarChart3,
+  Star,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { OrderNotificationsBell } from '@/components/order-notifications-bell'
@@ -59,8 +61,10 @@ const adminMenuItems = [
     href: '/admin/orders',
     icon: ShoppingCart,
   },
-  
-  { href: '/admin/promo-codes', title: 'كوبونات الخصم', icon: Tag }
+
+  { href: '/admin/promo-codes', title: 'كوبونات الخصم', icon: Tag },
+  { href: '/admin/analytics', title: 'الإحصائيات', icon: BarChart3 },
+  { href: '/admin/reviews', title: 'التقييمات', icon: Star },
 
 ]
 
