@@ -2,7 +2,7 @@
 // ================================================================
 // Imports
 // ================================================================
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useCartStore, useReviewsStore, useWaitlistStore, useAuthStore } from '@/lib/store'
@@ -25,7 +25,7 @@ import { supabase } from '@/lib/supabase'
 import {
   ShoppingCart, Share2, ArrowRight, Check, Palette,
   Ruler, Calendar, Paintbrush, User, Sun, Lightbulb,
-  Moon, Frame, Eye, Star, Bell, Quote, Sparkles, ImageIcon, Upload, X
+  Moon, Frame, Eye, Star, Bell, Quote, Sparkles, ImageIcon, Upload, X, ZoomIn, ZoomOut
 } from 'lucide-react'
 import { toast } from 'sonner'
 // ================================================================
@@ -92,10 +92,18 @@ export default function ProductDetailPage() {
   const [customWallImage, setCustomWallImage] = useState<string | null>(null)
   const wallImageInputRef = useRef<HTMLInputElement>(null)
 
-  // ✅ Drag state للوحة على الحيطة
-  const [paintingPos, setPaintingPos] = useState({ x: 50, y: 12 }) // % من العرض والارتفاع
+  // ✅ موضع + حجم اللوحة
+  const [paintingPos, setPaintingPos] = useState({ x: 50, y: 12 })
+  const [paintingSize, setPaintingSize] = useState(180) // px
+
+  // Drag state
   const isDragging = useRef(false)
   const dragStart = useRef({ mouseX: 0, mouseY: 0, paintingX: 0, paintingY: 0 })
+
+  // Resize state (corner handle)
+  const isResizing = useRef(false)
+  const resizeStart = useRef({ mouseX: 0, mouseY: 0, startSize: 180 })
+
   const containerRef = useRef<HTMLDivElement>(null)
 
   // ================================================================
@@ -206,7 +214,6 @@ export default function ProductDetailPage() {
   const reviews = getProductReviews(product.id)
   const averageRating = getAverageRating(product.id)
   const currentLighting = LIGHTING_MODES.find(l => l.id === lightingMode)
-  const currentWall = WALL_COLORS.find(w => w.id === wallColor)
 
   const getDisplayImage = () => {
     const match = productImages.find(img => img.frameId === selectedFrame.id)
@@ -269,14 +276,18 @@ export default function ProductDetailPage() {
     const reader = new FileReader()
     reader.onload = (ev) => {
       setCustomWallImage(ev.target?.result as string)
-      setPaintingPos({ x: 50, y: 12 }) // reset position
+      setPaintingPos({ x: 50, y: 12 })
+      setPaintingSize(180)
       toast.success('تم رفع صورة الحائط!')
     }
     reader.readAsDataURL(file)
   }
 
-  // ✅ Drag handlers
+  // ================================================================
+  // Drag handlers (move)
+  // ================================================================
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (isResizing.current) return
     e.preventDefault()
     isDragging.current = true
     dragStart.current = {
@@ -288,20 +299,39 @@ export default function ProductDetailPage() {
   }
 
   const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging.current || !containerRef.current) return
+    if (!containerRef.current) return
     const rect = containerRef.current.getBoundingClientRect()
+
+    // Resize
+    if (isResizing.current) {
+      const dx = e.clientX - resizeStart.current.mouseX
+      const dy = e.clientY - resizeStart.current.mouseY
+      const delta = Math.hypot(dx, dy) * (dx + dy > 0 ? 1 : -1)
+      const newSize = Math.min(380, Math.max(60, resizeStart.current.startSize + delta))
+      setPaintingSize(newSize)
+      return
+    }
+
+    // Drag
+    if (!isDragging.current) return
     const dx = ((e.clientX - dragStart.current.mouseX) / rect.width) * 100
     const dy = ((e.clientY - dragStart.current.mouseY) / rect.height) * 100
     setPaintingPos({
-      x: Math.min(80, Math.max(10, dragStart.current.paintingX + dx)),
-      y: Math.min(70, Math.max(2, dragStart.current.paintingY + dy)),
+      x: Math.min(85, Math.max(10, dragStart.current.paintingX + dx)),
+      y: Math.min(75, Math.max(2,  dragStart.current.paintingY + dy)),
     })
   }
 
-  const handleMouseUp = () => { isDragging.current = false }
+  const handleMouseUp = () => {
+    isDragging.current = false
+    isResizing.current = false
+  }
 
-  // ✅ Touch handlers للموبايل
+  // ================================================================
+  // Touch handlers (move + resize via pinch not implemented — use slider)
+  // ================================================================
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return
     const touch = e.touches[0]
     isDragging.current = true
     dragStart.current = {
@@ -313,16 +343,26 @@ export default function ProductDetailPage() {
   }
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (!isDragging.current || !containerRef.current) return
+    if (!isDragging.current || !containerRef.current || e.touches.length !== 1) return
     e.preventDefault()
     const touch = e.touches[0]
     const rect = containerRef.current.getBoundingClientRect()
     const dx = ((touch.clientX - dragStart.current.mouseX) / rect.width) * 100
     const dy = ((touch.clientY - dragStart.current.mouseY) / rect.height) * 100
     setPaintingPos({
-      x: Math.min(80, Math.max(10, dragStart.current.paintingX + dx)),
-      y: Math.min(70, Math.max(2, dragStart.current.paintingY + dy)),
+      x: Math.min(85, Math.max(10, dragStart.current.paintingX + dx)),
+      y: Math.min(75, Math.max(2,  dragStart.current.paintingY + dy)),
     })
+  }
+
+  // ================================================================
+  // Corner resize handle mouse down
+  // ================================================================
+  const handleResizeMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    isResizing.current = true
+    resizeStart.current = { mouseX: e.clientX, mouseY: e.clientY, startSize: paintingSize }
   }
 
   // ================================================================
@@ -368,19 +408,11 @@ export default function ProductDetailPage() {
                       <ArrowRight className="h-6 w-6" />
                     </button>
                   )}
-                  <div
-                    className="flex items-center justify-center px-20"
-                    style={{ maxHeight: '75vh', maxWidth: '100vw' }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                  <div className="flex items-center justify-center px-20" style={{ maxHeight: '75vh', maxWidth: '100vw' }} onClick={(e) => e.stopPropagation()}>
                     <img
                       src={productImages[lightboxIndex]?.url || displayImage}
                       alt={product.titleAr}
-                      style={{
-                        maxHeight: '72vh', maxWidth: '100%', objectFit: 'contain',
-                        borderRadius: 8, filter: currentLighting?.filter,
-                        boxShadow: '0 8px 40px rgba(0,0,0,0.7)',
-                      }}
+                      style={{ maxHeight: '72vh', maxWidth: '100%', objectFit: 'contain', borderRadius: 8, filter: currentLighting?.filter, boxShadow: '0 8px 40px rgba(0,0,0,0.7)' }}
                     />
                   </div>
                   {productImages.length > 1 && (
@@ -394,21 +426,14 @@ export default function ProductDetailPage() {
                   {productImages.length > 1 && (
                     <div className="flex gap-2 mt-4 overflow-x-auto px-4 max-w-lg" onClick={(e) => e.stopPropagation()}>
                       {productImages.map((img, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => setLightboxIndex(idx)}
-                          className={`flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
-                            lightboxIndex === idx ? 'border-primary opacity-100 scale-105' : 'border-white/20 opacity-50 hover:opacity-80'
-                          }`}
-                        >
+                        <button key={idx} onClick={() => setLightboxIndex(idx)}
+                          className={`flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${lightboxIndex === idx ? 'border-primary opacity-100 scale-105' : 'border-white/20 opacity-50 hover:opacity-80'}`}>
                           <img src={img.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         </button>
                       ))}
                     </div>
                   )}
-                  {productImages.length > 1 && (
-                    <p className="text-white/50 text-sm mt-3">{lightboxIndex + 1} / {productImages.length}</p>
-                  )}
+                  {productImages.length > 1 && <p className="text-white/50 text-sm mt-3">{lightboxIndex + 1} / {productImages.length}</p>}
                 </div>
               )}
 
@@ -424,37 +449,23 @@ export default function ProductDetailPage() {
                 <img
                   src={displayImage}
                   alt={product.titleAr}
-                  style={{
-                    position: 'absolute', top: 0, left: 0,
-                    width: '100%', height: '100%', objectFit: 'cover',
-                    filter: currentLighting?.filter,
-                    transition: 'transform 0.3s ease',
-                  }}
+                  style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', filter: currentLighting?.filter, transition: 'transform 0.3s ease' }}
                   className="group-hover:scale-105"
                 />
                 <div className="absolute bottom-3 left-3 bg-black/50 text-white rounded-full p-1.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                   <Eye className="h-4 w-4" />
                 </div>
-                {product.featured && (
-                  <Badge className="absolute top-4 right-4 bg-primary text-primary-foreground z-20">مميز</Badge>
-                )}
+                {product.featured && <Badge className="absolute top-4 right-4 bg-primary text-primary-foreground z-20">مميز</Badge>}
               </div>
 
               {/* صور المعرض المصغّرة */}
               {productImages.length > 1 && (
                 <div className="flex gap-2 overflow-x-auto pb-1">
                   {productImages.map((img, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        const match = framingOptions.find(f => f.id === img.frameId)
-                        if (match) setSelectedFrame(match)
-                      }}
+                    <button key={idx} type="button"
+                      onClick={() => { const match = framingOptions.find(f => f.id === img.frameId); if (match) setSelectedFrame(match) }}
                       onDoubleClick={() => { setLightboxIndex(idx); setLightboxOpen(true) }}
-                      className={`relative flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all hover:opacity-100 ${
-                        displayImage === img.url ? 'border-primary opacity-100' : 'border-transparent opacity-60'
-                      }`}
+                      className={`relative flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all hover:opacity-100 ${displayImage === img.url ? 'border-primary opacity-100' : 'border-transparent opacity-60'}`}
                     >
                       <img src={img.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     </button>
@@ -472,13 +483,7 @@ export default function ProductDetailPage() {
                 <CardContent className="pt-0">
                   <div className="flex gap-2">
                     {LIGHTING_MODES.map((mode) => (
-                      <Button
-                        key={mode.id}
-                        variant={lightingMode === mode.id ? 'default' : 'outline'}
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => setLightingMode(mode.id)}
-                      >
+                      <Button key={mode.id} variant={lightingMode === mode.id ? 'default' : 'outline'} size="sm" className="flex-1" onClick={() => setLightingMode(mode.id)}>
                         {mode.icon}
                         <span className="mr-1 hidden sm:inline">{mode.nameAr}</span>
                       </Button>
@@ -499,6 +504,7 @@ export default function ProductDetailPage() {
                     <DialogTitle>معاينة اللوحة على الحائط</DialogTitle>
                   </DialogHeader>
                   <div className="space-y-4">
+
                     {/* ✅ زرار رفع صورة الحيطة */}
                     <div className="flex items-center gap-3">
                       <input
@@ -508,30 +514,20 @@ export default function ProductDetailPage() {
                         className="hidden"
                         onChange={handleWallImageUpload}
                       />
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => wallImageInputRef.current?.click()}
-                      >
+                      <Button variant="outline" size="sm" className="flex-1" onClick={() => wallImageInputRef.current?.click()}>
                         <Upload className="ml-2 h-4 w-4" />
                         {customWallImage ? 'تغيير صورة حائطك' : 'أضف صورة حائطك'}
                       </Button>
                       {customWallImage && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => { setCustomWallImage(null); setPaintingPos({ x: 50, y: 12 }) }}
-                        >
-                          <X className="h-4 w-4" />
-                          <span className="mr-1">إزالة</span>
+                        <Button variant="ghost" size="sm" onClick={() => { setCustomWallImage(null); setPaintingPos({ x: 50, y: 12 }); setPaintingSize(180) }}>
+                          <X className="h-4 w-4" /><span className="mr-1">إزالة</span>
                         </Button>
                       )}
                     </div>
 
                     {customWallImage && (
                       <p className="text-xs text-muted-foreground text-center">
-                        اسحب اللوحة لتضعها في المكان المناسب 🖼️
+                        🖼️ اسحب اللوحة لتحريكها • اسحب الزاوية ◢ لتغيير الحجم
                       </p>
                     )}
 
@@ -546,34 +542,29 @@ export default function ProductDetailPage() {
                       onTouchMove={handleTouchMove}
                       onTouchEnd={() => { isDragging.current = false }}
                     >
-                      {/* الخلفية: صورة المستخدم أو الصورة الافتراضية */}
+                      {/* خلفية الحيطة */}
                       <img
                         src={customWallImage || '/decor.jpg'}
                         alt="حائط"
-                        style={{
-                          position: 'absolute', inset: 0,
-                          width: '100%', height: '100%',
-                          objectFit: 'cover',
-                          pointerEvents: 'none',
-                        }}
+                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
                       />
                       <div className="absolute top-0 inset-x-0 h-8" style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.18), transparent)' }} />
 
-                      {/* ✅ اللوحة القابلة للسحب */}
+                      {/* ✅ اللوحة القابلة للسحب والتكبير */}
                       <div
                         style={{
                           position: 'absolute',
                           top: `${paintingPos.y}%`,
                           left: `${paintingPos.x}%`,
                           transform: 'translateX(-50%)',
-                          width: '180px',
-                          cursor: customWallImage ? 'grab' : 'default',
+                          width: `${paintingSize}px`,
+                          cursor: customWallImage ? (isDragging.current ? 'grabbing' : 'grab') : 'default',
                           userSelect: 'none',
                         }}
                         onMouseDown={customWallImage ? handleMouseDown : undefined}
                         onTouchStart={customWallImage ? handleTouchStart : undefined}
                       >
-                        {/* ظل اللوحة */}
+                        {/* ظل */}
                         <div style={{
                           position: 'absolute', inset: 0,
                           transform: 'translateY(8px) scaleX(0.9)',
@@ -581,6 +572,8 @@ export default function ProductDetailPage() {
                           backgroundColor: 'rgba(0,0,0,0.5)',
                           borderRadius: '4px', zIndex: 0,
                         }} />
+
+                        {/* اللوحة */}
                         <div className="relative aspect-[4/5] rounded-sm overflow-hidden" style={{ zIndex: 1 }}>
                           <img
                             src={displayImage}
@@ -595,30 +588,75 @@ export default function ProductDetailPage() {
                             }}
                           />
                         </div>
+
+                        {/* ✅ Corner resize handle — يظهر فقط لو في صورة حيطة */}
+                        {customWallImage && (
+                          <div
+                            onMouseDown={handleResizeMouseDown}
+                            style={{
+                              position: 'absolute',
+                              bottom: -8,
+                              right: -8,
+                              width: 20,
+                              height: 20,
+                              background: 'white',
+                              border: '2px solid hsl(var(--primary))',
+                              borderRadius: '50%',
+                              cursor: 'nwse-resize',
+                              zIndex: 10,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
+                            }}
+                          >
+                            <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
+                              <path d="M1 7L7 1M4 7L7 4M7 7L7 7" stroke="hsl(var(--primary))" strokeWidth="1.5" strokeLinecap="round"/>
+                            </svg>
+                          </div>
+                        )}
                       </div>
                     </div>
+
+                    {/* ✅ Slider للتحكم في الحجم */}
+                    {customWallImage && (
+                      <div className="flex items-center gap-3 px-1">
+                        <button
+                          onClick={() => setPaintingSize(s => Math.max(60, s - 15))}
+                          className="p-1.5 rounded-lg border hover:bg-muted transition-colors flex-shrink-0"
+                        >
+                          <ZoomOut className="h-4 w-4" />
+                        </button>
+                        <input
+                          type="range"
+                          min={60}
+                          max={380}
+                          value={paintingSize}
+                          onChange={(e) => setPaintingSize(Number(e.target.value))}
+                          className="flex-1 accent-primary"
+                        />
+                        <button
+                          onClick={() => setPaintingSize(s => Math.min(380, s + 15))}
+                          className="p-1.5 rounded-lg border hover:bg-muted transition-colors flex-shrink-0"
+                        >
+                          <ZoomIn className="h-4 w-4" />
+                        </button>
+                        <span className="text-xs text-muted-foreground w-10 text-center flex-shrink-0">
+                          {Math.round(paintingSize)}px
+                        </span>
+                      </div>
+                    )}
+
                   </div>
                 </DialogContent>
               </Dialog>
-
-              {/* ✅ زرار رفع صورة الحيطة تحت زرار المعاينة */}
-              <input
-                ref={wallImageInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleWallImageUpload}
-                id="wall-upload-outside"
-              />
             </div>
 
             {/* ── العمود الأيمن: معلومات المنتج ── */}
             <div className="space-y-6">
               <div>
                 <p className="text-muted-foreground mb-2">{product.categoryAr}</p>
-                <h1 className="text-3xl md:text-4xl font-bold font-serif mb-4 text-balance">
-                  {product.titleAr}
-                </h1>
+                <h1 className="text-3xl md:text-4xl font-bold font-serif mb-4 text-balance">{product.titleAr}</h1>
                 {averageRating > 0 && (
                   <div className="flex items-center gap-2 mb-4">
                     <div className="flex">
@@ -652,26 +690,16 @@ export default function ProductDetailPage() {
                 </Label>
                 <RadioGroup
                   value={selectedSize.id}
-                  onValueChange={(v) => {
-                    const s = DEFAULT_SIZES.find(s => s.id === v)
-                    if (s) setSelectedSize(s)
-                  }}
+                  onValueChange={(v) => { const s = DEFAULT_SIZES.find(s => s.id === v); if (s) setSelectedSize(s) }}
                   className="grid grid-cols-2 gap-2"
                 >
                   {DEFAULT_SIZES.map((size) => (
-                    <Label
-                      key={size.id}
-                      className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${
-                        selectedSize.id === size.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
-                      }`}
-                    >
+                    <Label key={size.id} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${selectedSize.id === size.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}>
                       <div className="flex items-center gap-2">
                         <RadioGroupItem value={size.id} />
                         <span>{size.dimensionsAr}</span>
                       </div>
-                      {size.priceModifier > 0 && (
-                        <span className="text-sm text-primary">+{formatPrice(size.priceModifier)}</span>
-                      )}
+                      {size.priceModifier > 0 && <span className="text-sm text-primary">+{formatPrice(size.priceModifier)}</span>}
                     </Label>
                   ))}
                 </RadioGroup>
@@ -684,26 +712,16 @@ export default function ProductDetailPage() {
                 </Label>
                 <RadioGroup
                   value={selectedFrame.id}
-                  onValueChange={(v) => {
-                    const f = framingOptions.find(f => f.id === v)
-                    if (f) setSelectedFrame(f)
-                  }}
+                  onValueChange={(v) => { const f = framingOptions.find(f => f.id === v); if (f) setSelectedFrame(f) }}
                   className="grid grid-cols-2 gap-2"
                 >
                   {framingOptions.map((frame) => (
-                    <Label
-                      key={frame.id}
-                      className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${
-                        selectedFrame.id === frame.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
-                      }`}
-                    >
+                    <Label key={frame.id} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${selectedFrame.id === frame.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}>
                       <div className="flex items-center gap-2">
                         <RadioGroupItem value={frame.id} />
                         <span>{frame.nameAr}</span>
                       </div>
-                      {frame.priceModifier > 0 && (
-                        <span className="text-sm text-primary">+{formatPrice(frame.priceModifier)}</span>
-                      )}
+                      {frame.priceModifier > 0 && <span className="text-sm text-primary">+{formatPrice(frame.priceModifier)}</span>}
                     </Label>
                   ))}
                 </RadioGroup>
@@ -731,7 +749,7 @@ export default function ProductDetailPage() {
               </div>
               <Separator />
 
-              {/* زر الإضافة للسلة أو قائمة الانتظار */}
+              {/* زر الإضافة للسلة */}
               {product.stock > 0 ? (
                 <div className="flex flex-col sm:flex-row gap-4">
                   <Button size="lg" className="flex-1 text-lg" onClick={handleAddToCart}>
@@ -751,23 +769,8 @@ export default function ProductDetailPage() {
                   </CardHeader>
                   <CardContent>
                     <form onSubmit={handleWaitlistSubmit} className="space-y-3">
-                      <Input
-                        type="email"
-                        placeholder="البريد الإلكتروني"
-                        value={waitlistEmail}
-                        onChange={(e) => setWaitlistEmail(e.target.value)}
-                        required
-                        className="text-right"
-                        dir="rtl"
-                      />
-                      <Input
-                        type="tel"
-                        placeholder="رقم الهاتف (اختياري)"
-                        value={waitlistPhone}
-                        onChange={(e) => setWaitlistPhone(e.target.value)}
-                        className="text-right"
-                        dir="rtl"
-                      />
+                      <Input type="email" placeholder="البريد الإلكتروني" value={waitlistEmail} onChange={(e) => setWaitlistEmail(e.target.value)} required className="text-right" dir="rtl" />
+                      <Input type="tel" placeholder="رقم الهاتف (اختياري)" value={waitlistPhone} onChange={(e) => setWaitlistPhone(e.target.value)} className="text-right" dir="rtl" />
                       <Button type="submit" className="w-full">تسجيل في قائمة الانتظار</Button>
                     </form>
                   </CardContent>
@@ -787,9 +790,7 @@ export default function ProductDetailPage() {
                       <span className="text-sm font-medium">قصة اللوحة</span>
                     </div>
                     <h2 className="text-2xl md:text-3xl font-bold font-serif text-balance">{product.titleAr}</h2>
-                    <p className="text-muted-foreground leading-relaxed text-lg">
-                      {product.paintingStoryAr || product.descriptionAr}
-                    </p>
+                    <p className="text-muted-foreground leading-relaxed text-lg">{product.paintingStoryAr || product.descriptionAr}</p>
                     <Separator />
                     <div className="flex items-start gap-4">
                       <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
@@ -805,18 +806,10 @@ export default function ProductDetailPage() {
                     </div>
                   </div>
                   <div className="relative aspect-square rounded-2xl overflow-hidden">
-                    <Image
-                      src={product.image}
-                      alt={product.titleAr}
-                      fill
-                      className="object-cover"
-                      sizes="(max-width: 768px) 100vw, 50vw"
-                    />
+                    <Image src={product.image} alt={product.titleAr} fill className="object-cover" sizes="(max-width: 768px) 100vw, 50vw" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
                     <div className="absolute bottom-4 right-4 left-4">
-                      <Badge variant="secondary" className="bg-white/90 text-foreground">
-                        {product.medium_ar} • {product.year}
-                      </Badge>
+                      <Badge variant="secondary" className="bg-white/90 text-foreground">{product.medium_ar} • {product.year}</Badge>
                     </div>
                   </div>
                 </div>
@@ -844,9 +837,7 @@ export default function ProductDetailPage() {
                               </div>
                               <div>
                                 <p className="font-semibold">{review.userName}</p>
-                                <p className="text-sm text-muted-foreground">
-                                  {new Date(review.createdAt).toLocaleDateString('ar-EG')}
-                                </p>
+                                <p className="text-sm text-muted-foreground">{new Date(review.createdAt).toLocaleDateString('ar-EG')}</p>
                               </div>
                             </div>
                             <div className="flex">
@@ -881,12 +872,7 @@ export default function ProductDetailPage() {
                           <Label className="mb-2 block">تقييمك</Label>
                           <div className="flex gap-1">
                             {[1,2,3,4,5].map(star => (
-                              <button
-                                key={star}
-                                type="button"
-                                onClick={() => setReviewRating(star)}
-                                className="p-1 hover:scale-110 transition-transform"
-                              >
+                              <button key={star} type="button" onClick={() => setReviewRating(star)} className="p-1 hover:scale-110 transition-transform">
                                 <Star className={`h-8 w-8 ${star <= reviewRating ? 'fill-yellow-500 text-yellow-500' : 'text-gray-300'}`} />
                               </button>
                             ))}
@@ -894,15 +880,7 @@ export default function ProductDetailPage() {
                         </div>
                         <div>
                           <Label htmlFor="review-comment" className="mb-2 block">تعليقك</Label>
-                          <Textarea
-                            id="review-comment"
-                            placeholder="شاركنا تجربتك..."
-                            value={reviewComment}
-                            onChange={(e) => setReviewComment(e.target.value)}
-                            rows={4}
-                            className="text-right"
-                            dir="rtl"
-                          />
+                          <Textarea id="review-comment" placeholder="شاركنا تجربتك..." value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={4} className="text-right" dir="rtl" />
                         </div>
                         <Button type="submit" className="w-full">إرسال التقييم</Button>
                       </form>
