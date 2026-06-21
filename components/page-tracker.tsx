@@ -1,18 +1,16 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import { usePathname } from 'next/navigation'
+import { useEffect } from 'react'
 import { trackPageView } from '@/lib/analytics'
 
-export function PageTracker() {
-  const pathname = usePathname()
-  const lastTracked = useRef<string | null>(null)
+const VISIT_KEY = 'opal_visit_tracked'
 
+export function PageTracker() {
   useEffect(() => {
-    if (lastTracked.current === pathname) return
-    lastTracked.current = pathname
+    if (sessionStorage.getItem(VISIT_KEY)) return
+    sessionStorage.setItem(VISIT_KEY, '1')
     trackPageView()
-  }, [pathname])
+  }, [])
 
   return null
 }
