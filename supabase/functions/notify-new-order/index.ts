@@ -76,9 +76,11 @@ serve(async (req) => {
     }
 
     // ✅ إرسال رسالة تليجرام فورية للأدمن — لا تمنع إرسال الإيميل لو فشلت
+    // ملاحظة: استخدمنا نص عادي بدون parse_mode عشان بيانات العميل
+    // ممكن تحتوي على رموز زي * _ [ ] بتكسر تنسيق Markdown وتفشل الإرسال بالكامل
     try {
       const telegramText = [
-        `🎨 *طلب جديد في Opal Gallery*`,
+        `🎨 طلب جديد في Opal Gallery`,
         ``,
         `👤 العميل: ${order.customer_name}`,
         `📧 البريد: ${order.customer_email}`,
@@ -88,7 +90,7 @@ serve(async (req) => {
         `🖼️ المنتجات:`,
         itemsList || '—',
         ``,
-        `💰 *الإجمالي: ${totalFormatted}*`,
+        `💰 الإجمالي: ${totalFormatted}`,
       ].join('\n')
 
       const telegramResponse = await fetch(
@@ -99,10 +101,28 @@ serve(async (req) => {
           body: JSON.stringify({
             chat_id: TELEGRAM_CHAT_ID,
             text: telegramText,
-            parse_mode: 'Markdown',
           }),
         }
       )
 
       if (!telegramResponse.ok) {
-        const telegramError = await
+        const telegramError = await telegramResponse.json()
+        console.error('Telegram error:', telegramError)
+      }
+    } catch (telegramCatchError) {
+      // أي خطأ في الشبكة أو غيره وقت إرسال التليجرام لا يوقف الفنكشن
+      console.error('Telegram send failed:', telegramCatchError)
+    }
+
+    return new Response(
+      JSON.stringify({ success: true, emailSent: resendResponse.ok }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    )
+  } catch (error) {
+    console.error('Function error:', error)
+    return new Response(
+      JSON.stringify({ error: 'حدث خطأ غير متوقع', details: String(error) }),
+      { status: 500, headers: { 'Content-Type': 'application/json' } }
+    )
+  }
+})
