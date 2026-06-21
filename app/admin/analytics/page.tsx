@@ -10,9 +10,6 @@ import {
   Eye, MousePointerClick, ShoppingCart, Users, TrendingUp, Award,
 } from 'lucide-react'
 
-// ================================================================
-// نوع الحدث مطابق لجدول analytics_events في Supabase
-// ================================================================
 type AnalyticsEvent = {
   id: number
   event_type: 'page_view' | 'product_click' | 'add_to_cart'
@@ -21,6 +18,7 @@ type AnalyticsEvent = {
   product_id: string | null
   product_title: string | null
   user_id: string | null
+  user_name: string | null
   created_at: string
 }
 
@@ -28,16 +26,13 @@ export default function AnalyticsPage() {
   const [events, setEvents] = useState<AnalyticsEvent[]>([])
   const [loading, setLoading] = useState(true)
 
-  // ================================================================
-  // Fetch Analytics Events from Supabase
-  // ================================================================
   useEffect(() => {
     const fetchEvents = async () => {
       const { data, error } = await supabase
         .from('analytics_events')
         .select('*')
         .order('created_at', { ascending: false })
-        .limit(20000) // حد أقصى للأمان، عدّله لو محتاج أكتر
+        .limit(20000)
 
       if (error) {
         console.error('Failed to fetch analytics events:', error)
@@ -52,20 +47,18 @@ export default function AnalyticsPage() {
     fetchEvents()
   }, [])
 
-  // ── تنسيق التاريخ بالعربي ──────────────────────────────────────
   const formatDate = (dateStr: string) =>
     new Date(dateStr).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' })
 
-  // ================================================================
-  // فلترة الأحداث حسب النوع
-  // ================================================================
+  const formatDateTime = (dateStr: string) =>
+    new Date(dateStr).toLocaleString('ar-EG', {
+      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+    })
+
   const pageViews = useMemo(() => events.filter(e => e.event_type === 'page_view'), [events])
   const productClicks = useMemo(() => events.filter(e => e.event_type === 'product_click'), [events])
   const addToCartClicks = useMemo(() => events.filter(e => e.event_type === 'add_to_cart'), [events])
 
-  // ================================================================
-  // إحصائيات عامة
-  // ================================================================
   const totalVisits = pageViews.length
   const uniqueVisitors = useMemo(
     () => new Set(pageViews.map(e => e.session_id)).size,
@@ -74,14 +67,10 @@ export default function AnalyticsPage() {
   const totalProductClicks = productClicks.length
   const totalAddToCart = addToCartClicks.length
 
-  // نسبة تحويل: كام واحد من اللي دخلوا ضغط "أضف للسلة"
   const conversionRate = uniqueVisitors > 0
     ? Math.round((new Set(addToCartClicks.map(e => e.session_id)).size / uniqueVisitors) * 100)
     : 0
 
-  // ================================================================
-  // إحصائيات اليوم
-  // ================================================================
   const todayStr = new Date().toISOString().split('T')[0]
   const isToday = (dateStr: string) => dateStr.startsWith(todayStr)
 
@@ -92,9 +81,6 @@ export default function AnalyticsPage() {
   const todayProductClicks = productClicks.filter(e => isToday(e.created_at)).length
   const todayAddToCart = addToCartClicks.filter(e => isToday(e.created_at)).length
 
-  // ================================================================
-  // أكثر منتج تم الضغط عليه (Product Clicks)
-  // ================================================================
   const clicksByProduct: Record<string, { title: string; count: number }> = {}
   productClicks.forEach(e => {
     if (!e.product_id) return
@@ -107,9 +93,6 @@ export default function AnalyticsPage() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 5)
 
-  // ================================================================
-  // أكثر منتج تم إضافته للسلة (Add to Cart)
-  // ================================================================
   const cartsByProduct: Record<string, { title: string; count: number }> = {}
   addToCartClicks.forEach(e => {
     if (!e.product_id) return
@@ -122,9 +105,6 @@ export default function AnalyticsPage() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 5)
 
-  // ================================================================
-  // بيانات الـ chart — الزيارات آخر 30 يوم
-  // ================================================================
   const last30Days = Array.from({ length: 30 }, (_, i) => {
     const date = new Date()
     date.setDate(date.getDate() - (29 - i))
@@ -149,9 +129,6 @@ export default function AnalyticsPage() {
     count: { label: 'العدد', color: 'hsl(var(--chart-1))' },
   }
 
-  // ================================================================
-  // Render
-  // ================================================================
   return (
     <div className="space-y-6">
       <div>
@@ -163,7 +140,7 @@ export default function AnalyticsPage() {
         <p className="text-sm text-muted-foreground">جاري تحميل الإحصائيات...</p>
       ) : (
         <>
-          {/* ── إحصائيات اليوم (live) ── */}
+          {/* ── إحصائيات اليوم ── */}
           <div className="border border-primary/20 rounded-xl p-4 bg-primary/5">
             <div className="flex items-center gap-2 mb-4">
               <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
@@ -189,7 +166,7 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          {/* ── الإحصائيات الكلية (4 كروت) ── */}
+          {/* ── الإحصائيات الكلية ── */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card className="border-primary/10">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -236,7 +213,7 @@ export default function AnalyticsPage() {
             </Card>
           </div>
 
-          {/* ── أكثر منتجات تم الضغط عليها وإضافتها للسلة ── */}
+          {/* ── أكثر منتجات ── */}
           <div className="grid gap-4 sm:grid-cols-2">
             <Card className="border-primary/10">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -336,6 +313,33 @@ export default function AnalyticsPage() {
               </CardContent>
             </Card>
           </div>
+
+          {/* ── جدول آخر الزوار ── */}
+          <Card className="border-primary/10">
+            <CardHeader>
+              <CardTitle className="text-sm font-medium text-muted-foreground">آخر الزوار</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {pageViews.length === 0 ? (
+                <p className="text-muted-foreground text-sm">لا توجد بيانات بعد</p>
+              ) : (
+                <div className="space-y-2">
+                  {pageViews.slice(0, 10).map((e, i) => (
+                    <div key={e.id} className="flex items-center justify-between text-sm border-b pb-2 last:border-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground text-xs">{i + 1}.</span>
+                        <span className="font-medium">{e.user_name ?? 'زائر مجهول'}</span>
+                      </div>
+                      <div className="flex items-center gap-3 text-muted-foreground text-xs">
+                        <span className="hidden sm:block">{e.page_path}</span>
+                        <span>{formatDateTime(e.created_at)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </>
       )}
     </div>
