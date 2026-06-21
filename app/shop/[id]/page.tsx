@@ -5,7 +5,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useCartStore, useReviewsStore, useWaitlistStore, useAuthStore } from '@/lib/store'
+import { useCartStore, useWaitlistStore, useAuthStore } from '@/lib/store'
 import { DEFAULT_SIZES, DEFAULT_FRAMING, type ProductSize, type FramingOption } from '@/lib/types'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
@@ -22,6 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useParams, notFound } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { trackAddToCart } from '@/lib/analytics' // ✅ تتبع ضغطة "أضف للسلة"
 import {
   ShoppingCart, Share2, ArrowRight, Check, Palette,
   Ruler, Calendar, Paintbrush, User, Sun, Lightbulb,
@@ -38,6 +39,16 @@ type WallColor =
 type ProductImageEntry = {
   url: string
   frameId: string
+}
+// ✅ نوع التقييم مطابق لجدول reviews في Supabase
+type SupabaseReview = {
+  id: string
+  product_id: string
+  user_id: string | null
+  user_name: string
+  rating: number
+  comment: string
+  created_at: string
 }
 // ================================================================
 // Constants
@@ -66,7 +77,6 @@ const WALL_COLORS = [
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { addItem, openCart } = useCartStore()
-  const { getProductReviews, addReview, getAverageRating } = useReviewsStore()
   const { addToWaitlist } = useWaitlistStore()
   const { user, isAuthenticated } = useAuthStore()
   const [product, setProduct] = useState<any>(null)
@@ -82,9 +92,14 @@ export default function ProductDetailPage() {
   const [wallVisualizerOpen, setWallVisualizerOpen] = useState(false)
   const [waitlistEmail, setWaitlistEmail] = useState('')
   const [waitlistPhone, setWaitlistPhone] = useState('')
+
+  // ✅ التقييمات بقت من Supabase مباشرة بدل الـ Zustand store
+  const [productReviews, setProductReviews] = useState<SupabaseReview[]>([])
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
   const [reviewImages, setReviewImages] = useState<string[]>([])
+  const [submittingReview, setSubmittingReview] = useState(false)
+
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState(0)
 
@@ -107,7 +122,7 @@ export default function ProductDetailPage() {
   const containerRef = useRef<HTMLDivElement>(null)
 
   // ================================================================
-  // Fetch Product + Frames
+  // Fetch Product + Frames + Reviews
   // ================================================================
   useEffect(() => {
     const fetchProduct = async () => {
@@ -187,6 +202,19 @@ export default function ProductDetailPage() {
           framingOptions: DEFAULT_FRAMING,
         })))
       }
+
+      // ✅ جلب التقييمات الخاصة بالمنتج من Supabase
+      const { data: reviewsData, error: reviewsError } = await supabase
+        .from('reviews')
+        .select('*')
+        .eq('product_id', id)
+        .order('created_at', { ascending: false })
+      if (reviewsError) {
+        console.error('Failed to fetch reviews:', reviewsError)
+      } else {
+        setProductReviews(reviewsData || [])
+      }
+
       setLoading(false)
     }
     fetchProduct()
@@ -211,8 +239,10 @@ export default function ProductDetailPage() {
   // ================================================================
   // Helpers
   // ================================================================
-  const reviews = getProductReviews(product.id)
-  const averageRating = getAverageRating(product.id)
+  const reviews = productReviews
+  const averageRating = reviews.length > 0
+    ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length
+    : 0
   const currentLighting = LIGHTING_MODES.find(l => l.id === lightingMode)
 
   const getDisplayImage = () => {
@@ -226,9 +256,11 @@ export default function ProductDetailPage() {
     product.price + selectedSize.priceModifier + selectedFrame.priceModifier
   const formatPrice = (price: number) => `${price.toLocaleString('ar-EG')} ج.م`
 
+  // ✅ إضافة للسلة + تسجيل الحدث في Analytics
   const handleAddToCart = () => {
     if (product.stock <= 0) { toast.error('عذراً، هذا المنتج غير متوفر حالياً'); return }
     addItem(product, 1, selectedSize, selectedFrame)
+    trackAddToCart(product.id, product.titleAr) // ✅ يسجل الحدث في analytics_events بـ Supabase
     toast.success('تمت إضافة اللوحة إلى السلة بنجاح')
     openCart()
   }
@@ -252,19 +284,35 @@ export default function ProductDetailPage() {
     setWaitlistEmail(''); setWaitlistPhone('')
   }
 
-  const handleReviewSubmit = (e: React.FormEvent) => {
+  // ✅ إرسال التقييم مباشرة لجدول reviews في Supabase
+  const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!isAuthenticated || !user) { toast.error('يجب تسجيل الدخول لإضافة تقييم'); return }
     if (!reviewComment.trim()) { toast.error('الرجاء كتابة تعليق'); return }
-    addReview({
-      productId: product.id,
-      userId: user.id,
-      userName: user.name,
-      rating: reviewRating,
-      comment: reviewComment,
-      images: reviewImages,
-    })
-    toast.success('تم إرسال تقييمك للمراجعة')
+
+    setSubmittingReview(true)
+    const { data, error } = await supabase
+      .from('reviews')
+      .insert({
+        product_id: product.id,
+        user_id: user.id,
+        user_name: user.name,
+        rating: reviewRating,
+        comment: reviewComment,
+      })
+      .select()
+      .single()
+    setSubmittingReview(false)
+
+    if (error) {
+      console.error('Failed to submit review:', error)
+      toast.error('حصل خطأ أثناء إرسال التقييم، حاول تاني')
+      return
+    }
+
+    // ✅ نضيف التقييم الجديد فوق القايمة فوراً من غير ما نعمل refetch كامل
+    setProductReviews(prev => [data, ...prev])
+    toast.success('تم إرسال تقييمك بنجاح')
     setReviewComment(''); setReviewRating(5); setReviewImages([])
   }
 
@@ -836,8 +884,8 @@ export default function ProductDetailPage() {
                                 <User className="h-5 w-5 text-primary" />
                               </div>
                               <div>
-                                <p className="font-semibold">{review.userName}</p>
-                                <p className="text-sm text-muted-foreground">{new Date(review.createdAt).toLocaleDateString('ar-EG')}</p>
+                                <p className="font-semibold">{review.user_name}</p>
+                                <p className="text-sm text-muted-foreground">{new Date(review.created_at).toLocaleDateString('ar-EG')}</p>
                               </div>
                             </div>
                             <div className="flex">
@@ -882,7 +930,9 @@ export default function ProductDetailPage() {
                           <Label htmlFor="review-comment" className="mb-2 block">تعليقك</Label>
                           <Textarea id="review-comment" placeholder="شاركنا تجربتك..." value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={4} className="text-right" dir="rtl" />
                         </div>
-                        <Button type="submit" className="w-full">إرسال التقييم</Button>
+                        <Button type="submit" className="w-full" disabled={submittingReview}>
+                          {submittingReview ? 'جاري الإرسال...' : 'إرسال التقييم'}
+                        </Button>
                       </form>
                     ) : (
                       <div className="text-center py-8">
