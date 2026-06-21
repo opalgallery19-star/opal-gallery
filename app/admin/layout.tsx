@@ -41,6 +41,7 @@ import {
   Tag,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { OrderNotificationsBell } from '@/components/order-notifications-bell'
 
 const adminMenuItems = [
   {
@@ -219,6 +220,7 @@ export default function AdminLayout({
           <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b bg-background/95 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60">
             <SidebarTrigger className="-mr-2" />
             <div className="flex-1" />
+            <OrderNotificationsBell />
           </header>
           <div className="flex-1 p-6">
             {children}
