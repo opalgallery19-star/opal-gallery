@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from 'sonner'
 import './globals.css'
 import { AuthSync } from '@/components/auth-sync'
+import { PageTracker } from '@/components/page-tracker'
 
 const tajawal = Tajawal({ 
   subsets: ['arabic', 'latin'],
@@ -11,14 +12,12 @@ const tajawal = Tajawal({
   variable: '--font-tajawal',
   display: 'swap',
 })
-
 const amiri = Amiri({
   subsets: ['arabic', 'latin'],
   weight: ['400', '700'],
   variable: '--font-amiri',
   display: 'swap',
 })
-
 export const metadata: Metadata = {
   title: 'opal gallery | لوحات فنية راقية',
   description: 'اكتشف مجموعتنا الفريدة من اللوحات الفنية الراقية. لوحات مرسومة بحب، تروي قصصاً على الجدران.',
@@ -26,15 +25,13 @@ export const metadata: Metadata = {
   authors: [{ name: 'opal gallery' }],
   generator: 'Next.js',
   icons: {
-    icon: '/logo.png',   // ✅ اللوجو بتاعك
-    apple: '/logo.png',  // ✅ لأجهزة Apple
+    icon: '/logo.png',
+    apple: '/logo.png',
   },
-  // ✅ منع جوجل ترانسليت من ترجمة الصفحة تلقائياً (بيعمل تعارض مع الـ DOM بتاع React)
   other: {
     google: 'notranslate',
   },
 }
-
 export const viewport: Viewport = {
   themeColor: '#C9A227',
   width: 'device-width',
@@ -42,15 +39,12 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
 }
-
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
   return (
-    // ✅ class="notranslate" + translate="no" بيمنعوا كروم/جوجل ترانسليت من تعديل الـ DOM
-    // وده اللي كان بيسبب مشكلة ظهور الصفحة متقسمة (نص قديم + فورم التعديل) على الموبايل
     <html
       lang="ar"
       dir="rtl"
@@ -61,8 +55,8 @@ export default function RootLayout({
         <meta name="google" content="notranslate" />
       </head>
       <body className="font-sans antialiased min-h-screen">
-        {/* ✅ مزامنة تسجيل الدخول مع Supabase (Google + Email) */}
         <AuthSync />
+        <PageTracker />
         {children}
         <Toaster 
           position="top-center"
