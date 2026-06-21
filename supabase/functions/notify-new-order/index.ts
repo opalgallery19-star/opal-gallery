@@ -9,7 +9,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!
-const ADMIN_EMAIL = 'opalgallery19@gmail.com' // ⚠️ غيّر هذا لإيميل الأدمن الحقيقي لو مختلف
+const ADMIN_EMAIL = 'zeyadekramy4@gmail.com' // ⚠️ غيّر هذا لإيميل الأدمن الحقيقي لو مختلف
 
 serve(async (req) => {
   try {
