@@ -21,11 +21,11 @@ interface TrackPayload {
   productId?: string
   productTitle?: string
   userId?: string
+  userName?: string | null  // ✅ جديد
 }
 
 async function trackEvent(eventType: EventType, payload: TrackPayload = {}) {
   try {
-    // ✅ استثناء الأدمن من التتبع
     const { data: { user } } = await supabase.auth.getUser()
     if (user?.email === 'zeyadekramy4@gmail.com') return
 
@@ -36,14 +36,15 @@ async function trackEvent(eventType: EventType, payload: TrackPayload = {}) {
       product_id: payload.productId ?? null,
       product_title: payload.productTitle ?? null,
       user_id: payload.userId ?? null,
+      user_name: payload.userName ?? null,  // ✅ جديد
     })
   } catch (err) {
     console.error('Analytics tracking failed:', err)
   }
 }
 
-export function trackPageView(pagePath?: string) {
-  trackEvent('page_view', { pagePath })
+export function trackPageView(pagePath?: string, userName?: string | null) {
+  trackEvent('page_view', { pagePath, userName })  // ✅ userName جديد
 }
 
 export function trackProductClick(productId: string, productTitle?: string) {
