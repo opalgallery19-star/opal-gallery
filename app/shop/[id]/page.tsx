@@ -1,5 +1,4 @@
 'use client'
-
 // ================================================================
 // Imports
 // ================================================================
@@ -29,7 +28,6 @@ import {
   Moon, Frame, Eye, Star, Bell, Quote, Sparkles, ImageIcon
 } from 'lucide-react'
 import { toast } from 'sonner'
-
 // ================================================================
 // Types
 // ================================================================
@@ -37,12 +35,10 @@ type LightingMode = 'warm' | 'cool' | 'natural' | 'gallery'
 type WallColor =
   | 'cream' | 'white' | 'gray' | 'charcoal' | 'navy'
   | 'sage' | 'olive' | 'terracotta' | 'blush' | 'beige'
-
 type ProductImageEntry = {
   url: string
   frameId: string
 }
-
 // ================================================================
 // Constants
 // ================================================================
@@ -52,7 +48,6 @@ const LIGHTING_MODES = [
   { id: 'natural' as LightingMode, nameAr: 'ضوء طبيعي',       icon: <Moon className="h-4 w-4" />,      filter: 'none' },
   { id: 'gallery' as LightingMode, nameAr: 'إضاءة معرض',      icon: <Frame className="h-4 w-4" />,     filter: 'contrast(120%) brightness(110%)' },
 ]
-
 const WALL_COLORS = [
   { id: 'cream'      as WallColor, nameAr: 'كريمي',      color: '#F5F0E8' },
   { id: 'white'      as WallColor, nameAr: 'أبيض',       color: '#FAFAFA' },
@@ -65,64 +60,51 @@ const WALL_COLORS = [
   { id: 'blush'      as WallColor, nameAr: 'وردي فاتح',  color: '#E8C4B8' },
   { id: 'beige'      as WallColor, nameAr: 'بيج',        color: '#C8B99A' },
 ]
-
 // ================================================================
 // Main Component
 // ================================================================
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>()
-
   const { addItem, openCart } = useCartStore()
   const { getProductReviews, addReview, getAverageRating } = useReviewsStore()
   const { addToWaitlist } = useWaitlistStore()
   const { user, isAuthenticated } = useAuthStore()
-
   const [product, setProduct] = useState<any>(null)
   const [relatedProducts, setRelatedProducts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [notFoundState, setNotFoundState] = useState(false)
-
   const [productImages, setProductImages] = useState<ProductImageEntry[]>([])
-
   // ✅ الإطارات الديناميكية — بتيجي من Supabase
   const [framingOptions, setFramingOptions] = useState<FramingOption[]>(DEFAULT_FRAMING)
-
   const [selectedSize, setSelectedSize] = useState<ProductSize>(DEFAULT_SIZES[0])
   const [selectedFrame, setSelectedFrame] = useState<FramingOption>(DEFAULT_FRAMING[0])
   const [lightingMode, setLightingMode] = useState<LightingMode>('natural')
   const [wallColor, setWallColor] = useState<WallColor>('cream')
   const [wallVisualizerOpen, setWallVisualizerOpen] = useState(false)
-
   const [waitlistEmail, setWaitlistEmail] = useState('')
   const [waitlistPhone, setWaitlistPhone] = useState('')
-
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
   const [reviewImages, setReviewImages] = useState<string[]>([])
-
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState(0)
-
   // ================================================================
   // Fetch Product + Frames
   // ================================================================
   useEffect(() => {
     const fetchProduct = async () => {
       setLoading(true)
-
       // ✅ جلب بيانات المنتج
       const { data, error } = await supabase
         .from('products')
         .select('*')
         .eq('id', id)
         .single()
-
       if (error || !data) {
         setNotFoundState(true)
         setLoading(false)
         return
       }
-
       const mapped = {
         ...data,
         titleAr: data.title_ar || '',
@@ -141,28 +123,30 @@ export default function ProductDetailPage() {
         framingOptions: DEFAULT_FRAMING,
       }
       setProduct(mapped)
-
       // ✅ جلب صور المنتج من product_images
       const { data: imgs } = await supabase
         .from('product_images')
         .select('url, frame_id')
         .eq('product_id', id)
         .order('order', { ascending: true })
-
-      const mappedImages: ProductImageEntry[] =
+      // ✅ منع التكرار: لو نفس رابط الصورة (url) ظاهر أكتر من مرة في الجدول
+      //    (حتى لو الصفوف نفسها متكررة في الداتابيز)، بنحتفظ بأول ظهور بس
+      //    عشان الصور المصغّرة مايتكررش عرضها تحت الصورة الرئيسية
+      const dedupedImages: ProductImageEntry[] =
         imgs && imgs.length > 0
-          ? imgs.map((i: any) => ({ url: i.url, frameId: i.frame_id || 'none' }))
+          ? Array.from(
+              new Map(
+                imgs.map((i: any) => [i.url, { url: i.url, frameId: i.frame_id || 'none' }])
+              ).values()
+            )
           : [{ url: data.image, frameId: 'none' }]
-
-      setProductImages(mappedImages)
-
+      setProductImages(dedupedImages)
       // ✅ جلب الإطارات الديناميكية من Supabase
       const { data: frameData } = await supabase
         .from('framing_options')
         .select('*')
         .eq('is_active', true)
         .order('sort_order', { ascending: true })
-
       if (frameData && frameData.length > 0) {
         const mappedFrames: FramingOption[] = frameData.map((f: any) => ({
           id: f.id,
@@ -173,7 +157,6 @@ export default function ProductDetailPage() {
         setFramingOptions(mappedFrames)
         setSelectedFrame(mappedFrames[0])
       }
-
       // ✅ جلب المنتجات المشابهة
       const { data: related } = await supabase
         .from('products')
@@ -181,7 +164,6 @@ export default function ProductDetailPage() {
         .eq('category', data.category)
         .neq('id', id)
         .limit(4)
-
       if (related) {
         setRelatedProducts(related.map(p => ({
           ...p,
@@ -195,13 +177,10 @@ export default function ProductDetailPage() {
           framingOptions: DEFAULT_FRAMING,
         })))
       }
-
       setLoading(false)
     }
-
     fetchProduct()
   }, [id])
-
   // ================================================================
   // Loading / Not Found
   // ================================================================
@@ -216,9 +195,7 @@ export default function ProductDetailPage() {
       </div>
     )
   }
-
   if (notFoundState || !product) return notFound()
-
   // ================================================================
   // Helpers
   // ================================================================
@@ -226,28 +203,22 @@ export default function ProductDetailPage() {
   const averageRating = getAverageRating(product.id)
   const currentLighting = LIGHTING_MODES.find(l => l.id === lightingMode)
   const currentWall = WALL_COLORS.find(w => w.id === wallColor)
-
   // ✅ الصورة المطابقة للإطار المختار — fallback للصورة الأولى
   const getDisplayImage = () => {
     const match = productImages.find(img => img.frameId === selectedFrame.id)
     if (match) return match.url
     return productImages[0]?.url || product.image
   }
-
   const displayImage = getDisplayImage()
-
   const calculatePrice = () =>
     product.price + selectedSize.priceModifier + selectedFrame.priceModifier
-
   const formatPrice = (price: number) => `${price.toLocaleString('ar-EG')} ج.م`
-
   const handleAddToCart = () => {
     if (product.stock <= 0) { toast.error('عذراً، هذا المنتج غير متوفر حالياً'); return }
     addItem(product, 1, selectedSize, selectedFrame)
     toast.success('تمت إضافة اللوحة إلى السلة بنجاح')
     openCart()
   }
-
   const handleShare = async () => {
     try {
       if (navigator.share) {
@@ -258,7 +229,6 @@ export default function ProductDetailPage() {
       }
     } catch {}
   }
-
   const handleWaitlistSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!waitlistEmail) { toast.error('الرجاء إدخال البريد الإلكتروني'); return }
@@ -266,7 +236,6 @@ export default function ProductDetailPage() {
     toast.success('تم تسجيلك في قائمة الانتظار!')
     setWaitlistEmail(''); setWaitlistPhone('')
   }
-
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!isAuthenticated || !user) { toast.error('يجب تسجيل الدخول لإضافة تقييم'); return }
@@ -282,7 +251,6 @@ export default function ProductDetailPage() {
     toast.success('تم إرسال تقييمك للمراجعة')
     setReviewComment(''); setReviewRating(5); setReviewImages([])
   }
-
   // ================================================================
   // Render
   // ================================================================
@@ -291,7 +259,6 @@ export default function ProductDetailPage() {
       <Header />
       <main className="flex-1 py-8">
         <div className="container mx-auto px-4">
-
           {/* Breadcrumb */}
           <nav className="flex items-center gap-2 text-sm text-muted-foreground mb-8">
             <Link href="/" className="hover:text-primary">الرئيسية</Link>
@@ -300,13 +267,10 @@ export default function ProductDetailPage() {
             <ArrowRight className="h-4 w-4 rotate-180" />
             <span className="text-foreground">{product.titleAr}</span>
           </nav>
-
           {/* Product Details */}
           <div className="grid lg:grid-cols-2 gap-12 mb-16">
-
             {/* ── العمود الأيسر: الصورة ── */}
             <div className="space-y-4">
-
               {/* Lightbox */}
               {lightboxOpen && (
                 <div
@@ -321,7 +285,6 @@ export default function ProductDetailPage() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
                   </button>
-
                   {productImages.length > 1 && (
                     <button
                       className="absolute left-4 top-1/2 -translate-y-1/2 text-white bg-white/10 hover:bg-white/25 rounded-full p-3 transition-colors z-10"
@@ -333,7 +296,6 @@ export default function ProductDetailPage() {
                       <ArrowRight className="h-6 w-6" />
                     </button>
                   )}
-
                   <div
                     className="flex items-center justify-center px-20"
                     style={{ maxHeight: '75vh', maxWidth: '100vw' }}
@@ -352,7 +314,6 @@ export default function ProductDetailPage() {
                       }}
                     />
                   </div>
-
                   {productImages.length > 1 && (
                     <button
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-white bg-white/10 hover:bg-white/25 rounded-full p-3 transition-colors z-10"
@@ -364,7 +325,6 @@ export default function ProductDetailPage() {
                       <ArrowRight className="h-6 w-6 rotate-180" />
                     </button>
                   )}
-
                   {productImages.length > 1 && (
                     <div
                       className="flex gap-2 mt-4 overflow-x-auto px-4 max-w-lg"
@@ -385,7 +345,6 @@ export default function ProductDetailPage() {
                       ))}
                     </div>
                   )}
-
                   {productImages.length > 1 && (
                     <p className="text-white/50 text-sm mt-3">
                       {lightboxIndex + 1} / {productImages.length}
@@ -393,10 +352,11 @@ export default function ProductDetailPage() {
                   )}
                 </div>
               )}
-
               {/* الصورة الرئيسية */}
+              {/* ✅ أضفنا max-h-[70vh] عشان الصورة متكبرش أكتر من 70% من ارتفاع الشاشة
+                  على الموبايل خصوصًا، وmx-auto عشان تتمركز لو الكونتينر واسع */}
               <div
-                className="relative aspect-[4/5] rounded-2xl overflow-hidden bg-muted cursor-zoom-in group"
+                className="relative aspect-[4/5] max-h-[70vh] mx-auto rounded-2xl overflow-hidden bg-muted cursor-zoom-in group"
                 onClick={() => {
                   const idx = productImages.findIndex(img => img.url === displayImage)
                   setLightboxIndex(idx >= 0 ? idx : 0)
@@ -422,7 +382,6 @@ export default function ProductDetailPage() {
                   <Badge className="absolute top-4 right-4 bg-primary text-primary-foreground z-20">مميز</Badge>
                 )}
               </div>
-
               {/* صور المعرض المصغّرة */}
               {productImages.length > 1 && (
                 <div className="flex gap-2 overflow-x-auto pb-1">
@@ -445,7 +404,6 @@ export default function ProductDetailPage() {
                   ))}
                 </div>
               )}
-
               {/* أزرار الإضاءة */}
               <Card>
                 <CardHeader className="py-3">
@@ -470,7 +428,6 @@ export default function ProductDetailPage() {
                   </div>
                 </CardContent>
               </Card>
-
               {/* Wall Visualizer */}
               <Dialog open={wallVisualizerOpen} onOpenChange={setWallVisualizerOpen}>
                 <DialogTrigger asChild>
@@ -516,7 +473,6 @@ export default function ProductDetailPage() {
                 </DialogContent>
               </Dialog>
             </div>
-
             {/* ── العمود الأيمن: معلومات المنتج ── */}
             <div className="space-y-6">
               <div>
@@ -524,7 +480,6 @@ export default function ProductDetailPage() {
                 <h1 className="text-3xl md:text-4xl font-bold font-serif mb-4 text-balance">
                   {product.titleAr}
                 </h1>
-
                 {averageRating > 0 && (
                   <div className="flex items-center gap-2 mb-4">
                     <div className="flex">
@@ -535,7 +490,6 @@ export default function ProductDetailPage() {
                     <span className="text-sm text-muted-foreground">({reviews.length} تقييم)</span>
                   </div>
                 )}
-
                 <div className="flex items-center gap-4">
                   <span className="text-3xl font-bold text-primary">{formatPrice(calculatePrice())}</span>
                   {product.old_price && product.old_price > product.price && (
@@ -550,9 +504,7 @@ export default function ProductDetailPage() {
                   )}
                 </div>
               </div>
-
               <Separator />
-
               {/* اختيار الحجم */}
               <div>
                 <Label className="text-base font-semibold mb-3 flex items-center gap-2">
@@ -584,7 +536,6 @@ export default function ProductDetailPage() {
                   ))}
                 </RadioGroup>
               </div>
-
               {/* ✅ اختيار الإطار — ديناميكي من Supabase */}
               <div>
                 <Label className="text-base font-semibold mb-3 flex items-center gap-2">
@@ -616,9 +567,7 @@ export default function ProductDetailPage() {
                   ))}
                 </RadioGroup>
               </div>
-
               <Separator />
-
               {/* مواصفات سريعة */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex items-center gap-3 p-3 bg-muted rounded-lg">
@@ -638,9 +587,7 @@ export default function ProductDetailPage() {
                   <div><p className="text-xs text-muted-foreground">التصنيف</p><p className="font-medium">{product.category_ar}</p></div>
                 </div>
               </div>
-
               <Separator />
-
               {/* زر الإضافة للسلة أو قائمة الانتظار */}
               {product.stock > 0 ? (
                 <div className="flex flex-col sm:flex-row gap-4">
@@ -685,7 +632,6 @@ export default function ProductDetailPage() {
               )}
             </div>
           </div>
-
           {/* قصة اللوحة والفنان */}
           <section className="mb-16">
             <Card className="bg-gradient-to-br from-primary/5 to-transparent border-primary/20 overflow-hidden">
@@ -733,7 +679,6 @@ export default function ProductDetailPage() {
               </CardContent>
             </Card>
           </section>
-
           {/* التقييمات */}
           <section className="mb-16">
             <Tabs defaultValue="reviews" className="w-full">
@@ -741,7 +686,6 @@ export default function ProductDetailPage() {
                 <TabsTrigger value="reviews">التقييمات ({reviews.length})</TabsTrigger>
                 <TabsTrigger value="write-review">اكتب تقييماً</TabsTrigger>
               </TabsList>
-
               <TabsContent value="reviews" className="mt-8">
                 {reviews.length > 0 ? (
                   <div className="space-y-6">
@@ -778,7 +722,6 @@ export default function ProductDetailPage() {
                   </div>
                 )}
               </TabsContent>
-
               <TabsContent value="write-review" className="mt-8">
                 <Card className="max-w-2xl mx-auto">
                   <CardHeader>
@@ -830,7 +773,6 @@ export default function ProductDetailPage() {
               </TabsContent>
             </Tabs>
           </section>
-
           {/* المنتجات المشابهة */}
           {relatedProducts.length > 0 && (
             <section>
@@ -840,7 +782,6 @@ export default function ProductDetailPage() {
               </div>
             </section>
           )}
-
         </div>
       </main>
       <Footer />
