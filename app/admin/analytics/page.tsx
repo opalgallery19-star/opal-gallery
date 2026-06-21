@@ -60,6 +60,9 @@ export default function AnalyticsPage() {
   const addToCartClicks = useMemo(() => events.filter(e => e.event_type === 'add_to_cart'), [events])
 
   const totalVisits = pageViews.length
+  const loggedInVisits = useMemo(() => pageViews.filter(e => e.user_name !== null).length, [pageViews])
+  const guestVisits = useMemo(() => pageViews.filter(e => e.user_name === null).length, [pageViews])
+
   const uniqueVisitors = useMemo(
     () => new Set(pageViews.map(e => e.session_id)).size,
     [pageViews]
@@ -168,6 +171,8 @@ export default function AnalyticsPage() {
 
           {/* ── الإحصائيات الكلية ── */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+
+            {/* ✅ كارت الزيارات مع التقسيم */}
             <Card className="border-primary/10">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">إجمالي الزيارات</CardTitle>
@@ -176,6 +181,16 @@ export default function AnalyticsPage() {
               <CardContent>
                 <div className="text-2xl font-bold">{totalVisits}</div>
                 <p className="text-xs text-muted-foreground mt-1">منذ بداية التتبع</p>
+                <div className="mt-3 pt-3 border-t space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">مسجلين دخول</span>
+                    <Badge variant="outline" className="text-xs">{loggedInVisits}</Badge>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">بدون تسجيل</span>
+                    <Badge variant="outline" className="text-xs">{guestVisits}</Badge>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
