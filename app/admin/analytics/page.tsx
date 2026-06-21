@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { BarChart, Bar, XAxis, YAxis, AreaChart, Area, CartesianGrid } from 'recharts'
 import {
-  Eye, MousePointerClick, ShoppingCart, Users, TrendingUp, Award, MapPin,
+  Eye, MousePointerClick, ShoppingCart, Users, TrendingUp, Award, MapPin, Calendar,
 } from 'lucide-react'
 
 type AnalyticsEvent = {
@@ -26,7 +26,7 @@ export default function AnalyticsPage() {
   const [events, setEvents] = useState<AnalyticsEvent[]>([])
   const [loading, setLoading] = useState(true)
 
-  // ✅ date range للـ chart
+  // ✅ date range — في أول الصفحة يأثر على كل الإحصائيات
   const defaultFrom = new Date()
   defaultFrom.setDate(defaultFrom.getDate() - 29)
   const [dateFrom, setDateFrom] = useState(defaultFrom.toISOString().split('T')[0])
@@ -61,9 +61,21 @@ export default function AnalyticsPage() {
       day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
     })
 
-  const pageViews = useMemo(() => events.filter(e => e.event_type === 'page_view'), [events])
-  const productClicks = useMemo(() => events.filter(e => e.event_type === 'product_click'), [events])
-  const addToCartClicks = useMemo(() => events.filter(e => e.event_type === 'add_to_cart'), [events])
+  // ✅ فلترة كل الأحداث حسب الفترة المختارة
+  const filteredEvents = useMemo(() => {
+    const from = new Date(dateFrom)
+    from.setHours(0, 0, 0, 0)
+    const to = new Date(dateTo)
+    to.setHours(23, 59, 59, 999)
+    return events.filter(e => {
+      const d = new Date(e.created_at)
+      return d >= from && d <= to
+    })
+  }, [events, dateFrom, dateTo])
+
+  const pageViews = useMemo(() => filteredEvents.filter(e => e.event_type === 'page_view'), [filteredEvents])
+  const productClicks = useMemo(() => filteredEvents.filter(e => e.event_type === 'product_click'), [filteredEvents])
+  const addToCartClicks = useMemo(() => filteredEvents.filter(e => e.event_type === 'add_to_cart'), [filteredEvents])
 
   const totalVisits = pageViews.length
   const loggedInVisits = useMemo(() => pageViews.filter(e => e.user_name !== null).length, [pageViews])
@@ -83,12 +95,17 @@ export default function AnalyticsPage() {
   const todayStr = new Date().toISOString().split('T')[0]
   const isToday = (dateStr: string) => dateStr.startsWith(todayStr)
 
-  const todayVisits = pageViews.filter(e => isToday(e.created_at)).length
+  // إحصائيات اليوم دايماً من كل الأحداث مش المفلترة
+  const allPageViews = useMemo(() => events.filter(e => e.event_type === 'page_view'), [events])
+  const allProductClicks = useMemo(() => events.filter(e => e.event_type === 'product_click'), [events])
+  const allAddToCart = useMemo(() => events.filter(e => e.event_type === 'add_to_cart'), [events])
+
+  const todayVisits = allPageViews.filter(e => isToday(e.created_at)).length
   const todayUniqueVisitors = new Set(
-    pageViews.filter(e => isToday(e.created_at)).map(e => e.session_id)
+    allPageViews.filter(e => isToday(e.created_at)).map(e => e.session_id)
   ).size
-  const todayProductClicks = productClicks.filter(e => isToday(e.created_at)).length
-  const todayAddToCart = addToCartClicks.filter(e => isToday(e.created_at)).length
+  const todayProductClicks = allProductClicks.filter(e => isToday(e.created_at)).length
+  const todayAddToCart = allAddToCart.filter(e => isToday(e.created_at)).length
 
   const clicksByProduct: Record<string, { title: string; count: number }> = {}
   productClicks.forEach(e => {
@@ -114,7 +131,7 @@ export default function AnalyticsPage() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 5)
 
-  // ✅ زيارات لكل صفحة
+  // ✅ زيارات لكل صفحة — مفلترة بالتاريخ
   const visitsByPage = useMemo(() => {
     const map: Record<string, { path: string; total: number; unique: Set<string> }> = {}
     pageViews.forEach(e => {
@@ -128,8 +145,8 @@ export default function AnalyticsPage() {
       .sort((a, b) => b.total - a.total)
   }, [pageViews])
 
-  // ✅ بيانات الـ chart حسب الفترة المختارة
-  const filteredChartData = useMemo(() => {
+  // ✅ بيانات الـ charts — مفلترة بالتاريخ
+  const chartData = useMemo(() => {
     const from = new Date(dateFrom)
     const to = new Date(dateTo)
     to.setHours(23, 59, 59)
@@ -156,17 +173,6 @@ export default function AnalyticsPage() {
     return days
   }, [pageViews, addToCartClicks, dateFrom, dateTo])
 
-  const last30Days = Array.from({ length: 30 }, (_, i) => {
-    const date = new Date()
-    date.setDate(date.getDate() - (29 - i))
-    const dateStr = date.toISOString().split('T')[0]
-    const dayCartClicks = addToCartClicks.filter(e => e.created_at.startsWith(dateStr)).length
-    return {
-      day: date.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }),
-      اضافات_للسلة: dayCartClicks,
-    }
-  })
-
   const chartConfig = {
     زيارات: { label: 'الزيارات', color: 'hsl(var(--chart-1))' },
     زوار: { label: 'زوار مختلفين', color: 'hsl(var(--chart-2))' },
@@ -176,16 +182,38 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold font-serif">إحصائيات الزيارات والتفاعل</h1>
-        <p className="text-muted-foreground">تتبع عدد الزوار والضغطات على المنتجات وأزرار السلة</p>
+
+      {/* ── العنوان + date picker في الأعلى ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold font-serif">إحصائيات الزيارات والتفاعل</h1>
+          <p className="text-muted-foreground">تتبع عدد الزوار والضغطات على المنتجات وأزرار السلة</p>
+        </div>
+
+        {/* ✅ date picker — يأثر على كل الصفحة */}
+        <div className="flex items-center gap-2 bg-muted/40 border rounded-lg px-3 py-2">
+          <Calendar className="h-4 w-4 text-muted-foreground shrink-0" />
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={e => setDateFrom(e.target.value)}
+            className="text-xs bg-transparent border-none outline-none"
+          />
+          <span className="text-xs text-muted-foreground">—</span>
+          <input
+            type="date"
+            value={dateTo}
+            onChange={e => setDateTo(e.target.value)}
+            className="text-xs bg-transparent border-none outline-none"
+          />
+        </div>
       </div>
 
       {loading ? (
         <p className="text-sm text-muted-foreground">جاري تحميل الإحصائيات...</p>
       ) : (
         <>
-          {/* ── إحصائيات اليوم ── */}
+          {/* ── إحصائيات اليوم — دايماً اليوم الحالي ── */}
           <div className="border border-primary/20 rounded-xl p-4 bg-primary/5">
             <div className="flex items-center gap-2 mb-4">
               <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
@@ -211,7 +239,7 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          {/* ── الإحصائيات الكلية ── */}
+          {/* ── الإحصائيات الكلية — مفلترة بالتاريخ ── */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card className="border-primary/10">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -220,7 +248,7 @@ export default function AnalyticsPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{totalVisits}</div>
-                <p className="text-xs text-muted-foreground mt-1">منذ بداية التتبع</p>
+                <p className="text-xs text-muted-foreground mt-1">في الفترة المحددة</p>
                 <div className="mt-3 pt-3 border-t space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">مسجلين دخول</span>
@@ -315,35 +343,18 @@ export default function AnalyticsPage() {
 
           {/* ── الـ Charts ── */}
           <div className="grid gap-6 lg:grid-cols-2">
-
-            {/* ✅ chart الزيارات مع date picker */}
             <Card className="border-primary/10">
               <CardHeader>
                 <CardTitle>الزيارات والزوار</CardTitle>
-                <div className="flex items-center gap-2 mt-2 flex-wrap">
-                  <input
-                    type="date"
-                    value={dateFrom}
-                    onChange={e => setDateFrom(e.target.value)}
-                    className="text-xs border rounded px-2 py-1 bg-background"
-                  />
-                  <span className="text-xs text-muted-foreground">إلى</span>
-                  <input
-                    type="date"
-                    value={dateTo}
-                    onChange={e => setDateTo(e.target.value)}
-                    className="text-xs border rounded px-2 py-1 bg-background"
-                  />
-                </div>
               </CardHeader>
               <CardContent>
-                {filteredChartData.every(d => d.زيارات === 0) ? (
+                {chartData.every(d => d.زيارات === 0) ? (
                   <div className="h-[300px] flex items-center justify-center text-muted-foreground text-sm">
                     لا توجد زيارات في هذه الفترة
                   </div>
                 ) : (
                   <ChartContainer config={chartConfig} className="h-[300px] w-full">
-                    <AreaChart data={filteredChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                       <defs>
                         <linearGradient id="visitsGradient" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.3} />
@@ -364,18 +375,18 @@ export default function AnalyticsPage() {
 
             <Card className="border-primary/10">
               <CardHeader>
-                <CardTitle>إضافات السلة (آخر 30 يوم)</CardTitle>
+                <CardTitle>إضافات السلة</CardTitle>
               </CardHeader>
               <CardContent>
-                {last30Days.every(d => d.اضافات_للسلة === 0) ? (
+                {chartData.every(d => d.اضافات_للسلة === 0) ? (
                   <div className="h-[300px] flex items-center justify-center text-muted-foreground text-sm">
-                    لا توجد إضافات للسلة في آخر 30 يوم
+                    لا توجد إضافات للسلة في هذه الفترة
                   </div>
                 ) : (
                   <ChartContainer config={chartConfig} className="h-[300px] w-full">
-                    <BarChart data={last30Days} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                      <XAxis dataKey="day" tick={{ fontSize: 10 }} tickLine={false} axisLine={false} interval={4} />
+                      <XAxis dataKey="day" tick={{ fontSize: 10 }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                       <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                       <ChartTooltip content={<ChartTooltipContent />} />
                       <Bar dataKey="اضافات_للسلة" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} />
@@ -423,11 +434,11 @@ export default function AnalyticsPage() {
                               <div className="h-1.5 bg-muted rounded-full w-16 overflow-hidden">
                                 <div
                                   className="h-full bg-primary rounded-full"
-                                  style={{ width: `${Math.round((row.total / totalVisits) * 100)}%` }}
+                                  style={{ width: `${totalVisits > 0 ? Math.round((row.total / totalVisits) * 100) : 0}%` }}
                                 />
                               </div>
                               <span className="text-xs text-muted-foreground">
-                                {Math.round((row.total / totalVisits) * 100)}%
+                                {totalVisits > 0 ? Math.round((row.total / totalVisits) * 100) : 0}%
                               </span>
                             </div>
                           </td>
