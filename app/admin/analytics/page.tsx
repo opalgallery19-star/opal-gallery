@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { BarChart, Bar, XAxis, YAxis, AreaChart, Area, CartesianGrid } from 'recharts'
 import {
-  Eye, MousePointerClick, ShoppingCart, Users, TrendingUp, Award,
+  Eye, MousePointerClick, ShoppingCart, Users, TrendingUp, Award, MapPin,
 } from 'lucide-react'
 
 type AnalyticsEvent = {
@@ -25,6 +25,12 @@ type AnalyticsEvent = {
 export default function AnalyticsPage() {
   const [events, setEvents] = useState<AnalyticsEvent[]>([])
   const [loading, setLoading] = useState(true)
+
+  // ✅ date range للـ chart
+  const defaultFrom = new Date()
+  defaultFrom.setDate(defaultFrom.getDate() - 29)
+  const [dateFrom, setDateFrom] = useState(defaultFrom.toISOString().split('T')[0])
+  const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0])
 
   useEffect(() => {
     const fetchEvents = async () => {
@@ -108,19 +114,55 @@ export default function AnalyticsPage() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 5)
 
+  // ✅ زيارات لكل صفحة
+  const visitsByPage = useMemo(() => {
+    const map: Record<string, { path: string; total: number; unique: Set<string> }> = {}
+    pageViews.forEach(e => {
+      const path = e.page_path || '/'
+      if (!map[path]) map[path] = { path, total: 0, unique: new Set() }
+      map[path].total++
+      map[path].unique.add(e.session_id)
+    })
+    return Object.values(map)
+      .map(p => ({ path: p.path, total: p.total, unique: p.unique.size }))
+      .sort((a, b) => b.total - a.total)
+  }, [pageViews])
+
+  // ✅ بيانات الـ chart حسب الفترة المختارة
+  const filteredChartData = useMemo(() => {
+    const from = new Date(dateFrom)
+    const to = new Date(dateTo)
+    to.setHours(23, 59, 59)
+
+    const days: { day: string; زيارات: number; زوار: number; اضافات_للسلة: number }[] = []
+    const current = new Date(from)
+
+    while (current <= to) {
+      const dateStr = current.toISOString().split('T')[0]
+      const dayViews = pageViews.filter(e => e.created_at.startsWith(dateStr))
+      const dayUniqueVisitors = new Set(dayViews.map(e => e.session_id)).size
+      const dayCartClicks = addToCartClicks.filter(e => e.created_at.startsWith(dateStr)).length
+
+      days.push({
+        day: current.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }),
+        زيارات: dayViews.length,
+        زوار: dayUniqueVisitors,
+        اضافات_للسلة: dayCartClicks,
+      })
+
+      current.setDate(current.getDate() + 1)
+    }
+
+    return days
+  }, [pageViews, addToCartClicks, dateFrom, dateTo])
+
   const last30Days = Array.from({ length: 30 }, (_, i) => {
     const date = new Date()
     date.setDate(date.getDate() - (29 - i))
     const dateStr = date.toISOString().split('T')[0]
-
-    const dayViews = pageViews.filter(e => e.created_at.startsWith(dateStr))
-    const dayUniqueVisitors = new Set(dayViews.map(e => e.session_id)).size
     const dayCartClicks = addToCartClicks.filter(e => e.created_at.startsWith(dateStr)).length
-
     return {
       day: date.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }),
-      زيارات: dayViews.length,
-      زوار: dayUniqueVisitors,
       اضافات_للسلة: dayCartClicks,
     }
   })
@@ -171,8 +213,6 @@ export default function AnalyticsPage() {
 
           {/* ── الإحصائيات الكلية ── */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-
-            {/* ✅ كارت الزيارات مع التقسيم */}
             <Card className="border-primary/10">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">إجمالي الزيارات</CardTitle>
@@ -275,18 +315,35 @@ export default function AnalyticsPage() {
 
           {/* ── الـ Charts ── */}
           <div className="grid gap-6 lg:grid-cols-2">
+
+            {/* ✅ chart الزيارات مع date picker */}
             <Card className="border-primary/10">
               <CardHeader>
-                <CardTitle>الزيارات والزوار (آخر 30 يوم)</CardTitle>
+                <CardTitle>الزيارات والزوار</CardTitle>
+                <div className="flex items-center gap-2 mt-2 flex-wrap">
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={e => setDateFrom(e.target.value)}
+                    className="text-xs border rounded px-2 py-1 bg-background"
+                  />
+                  <span className="text-xs text-muted-foreground">إلى</span>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={e => setDateTo(e.target.value)}
+                    className="text-xs border rounded px-2 py-1 bg-background"
+                  />
+                </div>
               </CardHeader>
               <CardContent>
-                {last30Days.every(d => d.زيارات === 0) ? (
+                {filteredChartData.every(d => d.زيارات === 0) ? (
                   <div className="h-[300px] flex items-center justify-center text-muted-foreground text-sm">
-                    لا توجد زيارات في آخر 30 يوم
+                    لا توجد زيارات في هذه الفترة
                   </div>
                 ) : (
                   <ChartContainer config={chartConfig} className="h-[300px] w-full">
-                    <AreaChart data={last30Days} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <AreaChart data={filteredChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                       <defs>
                         <linearGradient id="visitsGradient" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.3} />
@@ -294,7 +351,7 @@ export default function AnalyticsPage() {
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                      <XAxis dataKey="day" tick={{ fontSize: 10 }} tickLine={false} axisLine={false} interval={4} />
+                      <XAxis dataKey="day" tick={{ fontSize: 10 }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                       <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                       <ChartTooltip content={<ChartTooltipContent />} />
                       <Area type="monotone" dataKey="زيارات" stroke="hsl(var(--chart-1))" fill="url(#visitsGradient)" strokeWidth={2} />
@@ -328,6 +385,60 @@ export default function AnalyticsPage() {
               </CardContent>
             </Card>
           </div>
+
+          {/* ── جدول زيارات لكل صفحة ── */}
+          <Card className="border-primary/10">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">الزيارات لكل صفحة</CardTitle>
+              <MapPin className="h-4 w-4 text-primary" />
+            </CardHeader>
+            <CardContent>
+              {visitsByPage.length === 0 ? (
+                <p className="text-muted-foreground text-sm">لا توجد بيانات بعد</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-muted-foreground text-xs">
+                        <th className="text-right pb-2 font-medium">#</th>
+                        <th className="text-right pb-2 font-medium">الصفحة</th>
+                        <th className="text-center pb-2 font-medium">إجمالي الزيارات</th>
+                        <th className="text-center pb-2 font-medium">زوار مختلفين</th>
+                        <th className="text-center pb-2 font-medium">النسبة</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visitsByPage.map((row, i) => (
+                        <tr key={row.path} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                          <td className="py-2 text-muted-foreground text-xs">{i + 1}</td>
+                          <td className="py-2 font-mono text-xs">{row.path}</td>
+                          <td className="py-2 text-center">
+                            <Badge variant="outline">{row.total}</Badge>
+                          </td>
+                          <td className="py-2 text-center">
+                            <Badge variant="secondary">{row.unique}</Badge>
+                          </td>
+                          <td className="py-2 text-center">
+                            <div className="flex items-center justify-center gap-2">
+                              <div className="h-1.5 bg-muted rounded-full w-16 overflow-hidden">
+                                <div
+                                  className="h-full bg-primary rounded-full"
+                                  style={{ width: `${Math.round((row.total / totalVisits) * 100)}%` }}
+                                />
+                              </div>
+                              <span className="text-xs text-muted-foreground">
+                                {Math.round((row.total / totalVisits) * 100)}%
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* ── جدول آخر الزوار ── */}
           <Card className="border-primary/10">
