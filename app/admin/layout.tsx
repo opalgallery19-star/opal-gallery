@@ -40,6 +40,7 @@ import {
   User,
   Tag,
   BarChart3,
+  Truck, 
   Star,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -63,6 +64,7 @@ const adminMenuItems = [
   },
 
   { href: '/admin/promo-codes', title: 'كوبونات الخصم', icon: Tag },
+  { href: '/admin/shipping', title: 'أسعار الشحن', icon: Truck },
   { href: '/admin/analytics', title: 'الإحصائيات', icon: BarChart3 },
   { href: '/admin/reviews', title: 'التقييمات', icon: Star },
 
