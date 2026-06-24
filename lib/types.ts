@@ -127,13 +127,15 @@ export interface ShippingAddress {
   fullName: string
   phone: string
   alternativePhone?: string
-  address: string
+  street: string          // اسم الشارع
+  buildingNumber: string  // اسم/رقم المبنى
+  floor: string           // الطابق
+  landmark: string        // أقرب معلم
   city: string
   governorate: string
   country: string
   postalCode: string
 }
-
 export const EGYPTIAN_GOVERNORATES: { id: string; nameAr: string; shippingFee: number }[] = [
   { id: 'cairo', nameAr: 'القاهرة', shippingFee: 50 },
   { id: 'giza', nameAr: 'الجيزة', shippingFee: 50 },
