@@ -21,11 +21,10 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, X, Settings } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings } from 'lucide-react'
 import { toast } from 'sonner'
-import { DEFAULT_FRAMING, fetchFramingOptions, type ProductSize, type FramingOption } from '@/lib/types'
+import { DEFAULT_FRAMING, type ProductSize, type FramingOption } from '@/lib/types'
 import { PAINTING_COLORS } from '@/lib/colors'
-// في الـ sidebar أو navigation بتاع الأدمن
 
 // ================================================================
 // ألوان البرواز
@@ -109,7 +108,6 @@ type ProductFormData = {
   featured: boolean
   frameColor: string
   selectedSizeIds: string[]
-  selectedFrameIds: string[]
   selectedColorIds: string[]
   artistInspirationAr: string
   paintingStory: string
@@ -117,7 +115,7 @@ type ProductFormData = {
 }
 
 // ================================================================
-// ✅ نوع إطار Supabase
+// نوع إطار Supabase
 // ================================================================
 type SupabaseFrame = {
   id: string
@@ -129,7 +127,7 @@ type SupabaseFrame = {
 }
 
 // ================================================================
-// ✅ مكون إدارة الإطارات
+// مكون إدارة الإطارات
 // ================================================================
 const FramingManager = ({
   frames,
@@ -149,8 +147,6 @@ const FramingManager = ({
   const handleAdd = async () => {
     if (!newNameAr.trim()) { toast.error('اسم الإطار بالعربي مطلوب'); return }
     const price = parseFloat(newPrice) || 0
-
-    // ✅ الـ id بيتعمل من الاسم الإنجليزي أو العربي (snake_case)
     const generatedId = (newNameEn || newNameAr)
       .toLowerCase()
       .replace(/\s+/g, '_')
@@ -166,17 +162,14 @@ const FramingManager = ({
     }])
 
     if (error) { toast.error('فشل إضافة الإطار: ' + error.message); return }
-
     toast.success('تم إضافة الإطار بنجاح!')
     setNewNameAr(''); setNewNameEn(''); setNewPrice('')
     onFramesChange()
   }
 
   const handleDelete = async (id: string) => {
-    // ✅ الإطارات الأساسية (من DEFAULT_FRAMING) محمية من الحذف
     const isDefault = DEFAULT_FRAMING.some(f => f.id === id)
     if (isDefault) { toast.error('لا يمكن حذف الإطارات الأساسية'); return }
-
     const { error } = await supabase.from('framing_options').delete().eq('id', id)
     if (error) { toast.error('فشل حذف الإطار: ' + error.message); return }
     toast.success('تم حذف الإطار')
@@ -218,8 +211,6 @@ const FramingManager = ({
 
   return (
     <div className="space-y-4">
-
-      {/* قائمة الإطارات الحالية */}
       <div className="border rounded-lg overflow-hidden">
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
@@ -248,10 +239,7 @@ const FramingManager = ({
                     }
                   </td>
                   <td style={{ padding: '8px 12px' }}>
-                    <Switch
-                      checked={frame.is_active}
-                      onCheckedChange={() => toggleActive(frame)}
-                    />
+                    <Switch checked={frame.is_active} onCheckedChange={() => toggleActive(frame)} />
                   </td>
                   <td style={{ padding: '8px 12px' }}>
                     <div style={{ display: 'flex', gap: 4 }}>
@@ -269,7 +257,7 @@ const FramingManager = ({
                             <AlertDialogHeader>
                               <AlertDialogTitle>حذف الإطار؟</AlertDialogTitle>
                               <AlertDialogDescription>
-                                سيتم حذف إطار &quot;{frame.name_ar}&quot; نهائياً. المنتجات اللي عندها صور بهذا الإطار مش هتتأثر.
+                                سيتم حذف إطار &quot;{frame.name_ar}&quot; نهائياً.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
@@ -291,39 +279,20 @@ const FramingManager = ({
         </table>
       </div>
 
-      {/* ✅ إضافة إطار جديد */}
       <div style={{ background: '#f0f9ff', border: '1.5px dashed #93c5fd', borderRadius: 8, padding: 14 }}>
         <p style={{ fontSize: 13, fontWeight: 700, color: '#0A1729', marginBottom: 10 }}>➕ إضافة إطار جديد</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
           <div>
             <Label style={{ fontSize: 11 }}>الاسم بالعربي *</Label>
-            <Input
-              value={newNameAr}
-              onChange={(e) => setNewNameAr(e.target.value)}
-              placeholder="مثال: خشب بني"
-              className="mt-1"
-            />
+            <Input value={newNameAr} onChange={(e) => setNewNameAr(e.target.value)} placeholder="مثال: خشب بني" className="mt-1" />
           </div>
           <div>
             <Label style={{ fontSize: 11 }}>الاسم بالإنجليزي</Label>
-            <Input
-              value={newNameEn}
-              onChange={(e) => setNewNameEn(e.target.value)}
-              placeholder="Brown Wood"
-              dir="ltr"
-              className="mt-1 text-left"
-            />
+            <Input value={newNameEn} onChange={(e) => setNewNameEn(e.target.value)} placeholder="Brown Wood" dir="ltr" className="mt-1 text-left" />
           </div>
           <div>
             <Label style={{ fontSize: 11 }}>السعر الإضافي (ج.م)</Label>
-            <Input
-              type="number"
-              value={newPrice}
-              onChange={(e) => setNewPrice(e.target.value)}
-              placeholder="0"
-              dir="ltr"
-              className="mt-1 text-left"
-            />
+            <Input type="number" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} placeholder="0" dir="ltr" className="mt-1 text-left" />
           </div>
         </div>
         <Button onClick={handleAdd} disabled={!newNameAr.trim()} size="sm">
@@ -331,7 +300,6 @@ const FramingManager = ({
         </Button>
       </div>
 
-      {/* Dialog تعديل إطار */}
       <Dialog open={!!editingFrame} onOpenChange={(open) => { if (!open) setEditingFrame(null) }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
@@ -382,16 +350,6 @@ const ProductForm = ({
     })
   }
 
-  const toggleFrame = (id: string) => {
-    setFormData({
-      ...formData,
-      selectedFrameIds: formData.selectedFrameIds.includes(id)
-        ? formData.selectedFrameIds.filter(f => f !== id)
-        : [...formData.selectedFrameIds, id],
-    })
-  }
-
-  // ✅ تبديل اختيار لون من ألوان اللوحة (للفلترة في المتجر)
   const toggleColor = (id: string) => {
     setFormData({
       ...formData,
@@ -426,6 +384,11 @@ const ProductForm = ({
     const newImages = formData.images.map((img, i) => i === index ? { ...img, frameId } : img)
     setFormData({ ...formData, images: newImages })
   }
+
+  // ✅ استخرج الإطارات الفريدة من الصور المضافة تلقائياً
+  const framesFromImages = [...new Set(formData.images.map(img => img.frameId))]
+    .map(frameId => availableFrames.find(f => f.id === frameId))
+    .filter(Boolean) as FramingOption[]
 
   return (
     <div className="grid gap-4 py-4 max-h-[65vh] overflow-y-auto pr-1">
@@ -490,13 +453,14 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* ✅ معرض الصور — بيستخدم availableFrames الديناميكية */}
+      {/* ✅ معرض الصور — كل صورة ليها إطار خاص بيها */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
           <ImageIcon className="h-4 w-4 text-primary" /> صور المنتج (Gallery)
         </Label>
         <p className="text-xs text-muted-foreground">
           كل صورة ليها إطار خاص بيها — لما العميل يختار الإطار هتظهر صورته المناسبة تلقائياً.
+          خيارات الإطار المتاحة للعميل بتتحدد تلقائياً من الصور اللي هتضيفها هنا.
         </p>
 
         {formData.images.length > 0 && (
@@ -525,7 +489,6 @@ const ProductForm = ({
                     <span style={{ fontSize: 12, fontWeight: 600, color: '#555' }}>الإطار الخاص بهذه الصورة:</span>
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                    {/* ✅ هنا بيعرض الإطارات الديناميكية */}
                     {availableFrames.map(frame => (
                       <button
                         key={frame.id}
@@ -573,7 +536,6 @@ const ProductForm = ({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, color: '#666', flexShrink: 0 }}>إطارها:</span>
-            {/* ✅ الإطارات الديناميكية هنا برضه */}
             {availableFrames.map(frame => (
               <button
                 key={frame.id}
@@ -600,6 +562,46 @@ const ProductForm = ({
         {formData.images.length === 0 && <p className="text-xs text-destructive">أضف صورة واحدة على الأقل *</p>}
       </div>
 
+      {/* ✅ خيارات الإطار للعميل — تلقائية من الصور */}
+      <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
+        <Label className="flex items-center gap-2 text-base font-semibold">
+          <Frame className="h-4 w-4 text-primary" /> خيارات الإطار للعميل
+        </Label>
+        <p className="text-xs text-muted-foreground">
+          الإطارات دي بتتحدد تلقائياً من الصور اللي أضفتها — كل صورة بإطارها هتظهر للعميل كخيار.
+        </p>
+        {framesFromImages.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {framesFromImages.map(frame => (
+              <div
+                key={frame.id}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 6,
+                  padding: '6px 12px', borderRadius: 8,
+                  border: '1.5px solid #C9A84C',
+                  background: 'rgba(201,168,76,0.08)',
+                }}
+              >
+                <Frame size={13} style={{ color: '#C9A84C' }} />
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#0A1729' }}>{frame.nameAr}</span>
+                {frame.priceModifier > 0 && (
+                  <span style={{ fontSize: 11, color: '#C9A84C', fontWeight: 700 }}>
+                    + {frame.priceModifier.toLocaleString('ar-EG')} ج.م
+                  </span>
+                )}
+                {frame.priceModifier === 0 && (
+                  <span style={{ fontSize: 11, color: '#6b7280' }}>مجاناً</span>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground italic">
+            لم تُضَف صور بعد — أضف صور وحدد لكل صورة إطارها لتظهر الخيارات هنا تلقائياً.
+          </p>
+        )}
+      </div>
+
       {/* لون البرواز */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
@@ -617,13 +619,13 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* ✅ ألوان اللوحة (للفلترة في المتجر) */}
+      {/* ألوان اللوحة */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
           🎨 ألوان اللوحة (للفلترة في المتجر)
         </Label>
         <p className="text-xs text-muted-foreground">
-          اختر كل الألوان الموجودة في اللوحة — العميل يقدر يفلتر بالألوان دي في صفحة المتجر تحت قسم "البحث بالألوان".
+          اختر كل الألوان الموجودة في اللوحة — العميل يقدر يفلتر بالألوان دي في صفحة المتجر.
         </p>
         <div className="flex flex-wrap gap-3">
           {PAINTING_COLORS.map((c) => {
@@ -641,10 +643,7 @@ const ProductForm = ({
                   cursor: 'pointer', transition: 'all 0.2s',
                 }}
               >
-                <div style={{
-                  width: 32, height: 32, borderRadius: '50%',
-                  background: c.hex, border: '2px solid rgba(0,0,0,0.15)',
-                }} />
+                <div style={{ width: 32, height: 32, borderRadius: '50%', background: c.hex, border: '2px solid rgba(0,0,0,0.15)' }} />
                 <span style={{ fontSize: 11, color: '#555', whiteSpace: 'nowrap' }}>{c.label}</span>
               </button>
             )
@@ -709,24 +708,6 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* ✅ خيارات الإطار للعميل — ديناميكية */}
-      <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
-        <Label className="flex items-center gap-2 text-base font-semibold">
-          <Frame className="h-4 w-4 text-primary" /> خيارات الإطار للعميل
-        </Label>
-        <div className="grid grid-cols-2 gap-2">
-          {availableFrames.map((frame) => (
-            <div key={frame.id} className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer transition-colors ${formData.selectedFrameIds.includes(frame.id) ? 'border-primary bg-primary/5' : 'border-border'}`} onClick={() => toggleFrame(frame.id)}>
-              <Checkbox checked={formData.selectedFrameIds.includes(frame.id)} onCheckedChange={() => toggleFrame(frame.id)} />
-              <div className="flex-1">
-                <p className="text-sm font-medium">{frame.nameAr}</p>
-                <p className="text-xs text-muted-foreground">{frame.priceModifier === 0 ? 'مجاناً' : `+ ${frame.priceModifier.toLocaleString('ar-EG')} ج.م`}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
       {/* مميز */}
       <div className="flex items-center gap-2">
         <Switch id="featured" checked={formData.featured} onCheckedChange={(checked) => setFormData({ ...formData, featured: checked })} />
@@ -751,7 +732,6 @@ export default function AdminProductsPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<SupabaseProduct | null>(null)
 
-  // ✅ الإطارات من Supabase
   const [availableFrames, setAvailableFrames] = useState<FramingOption[]>(DEFAULT_FRAMING)
   const [supabaseFrames, setSupabaseFrames] = useState<SupabaseFrame[]>([])
   const [framingManagerOpen, setFramingManagerOpen] = useState(false)
@@ -764,14 +744,12 @@ export default function AdminProductsPage() {
     size: '', sizeAr: '', medium: '', mediumAr: '',
     year: new Date().getFullYear().toString(), featured: false, frameColor: 'none',
     selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
-    selectedFrameIds: availableFrames.map(f => f.id),
     selectedColorIds: [],
     artistInspirationAr: '', paintingStory: '', paintingStoryAr: '',
   })
 
   const [formData, setFormData] = useState<ProductFormData>(getInitialFormData())
 
-  // ✅ جلب الإطارات من Supabase
   const fetchFrames = async () => {
     const { data, error } = await supabase
       .from('framing_options')
@@ -779,7 +757,6 @@ export default function AdminProductsPage() {
       .order('sort_order', { ascending: true })
 
     if (error || !data || data.length === 0) {
-      // لو الجدول مش موجود أو فاضي → fallback للـ DEFAULT_FRAMING
       setAvailableFrames(DEFAULT_FRAMING)
       setSupabaseFrames([])
       return
@@ -820,35 +797,45 @@ export default function AdminProductsPage() {
 
   const resetForm = () => setFormData(getInitialFormData())
 
-  const buildSupabasePayload = () => ({
-    title: formData.title || formData.titleAr,
-    title_ar: formData.titleAr,
-    price: parseFloat(formData.price),
-    old_price: formData.oldPrice ? parseFloat(formData.oldPrice) : null,
-    discount_percentage: formData.discountPercentage ? parseFloat(formData.discountPercentage) : null,
-    description: formData.description || formData.descriptionAr,
-    description_ar: formData.descriptionAr,
-    image: formData.images[0]?.url || formData.image,
-    stock: parseInt(formData.stock) || 0,
-    category: formData.category,
-    category_ar: formData.category,
-    artist: formData.artist || formData.artistAr,
-    artist_ar: formData.artistAr,
-    artist_bio: formData.artistBio || formData.artistBioAr,
-    artist_bio_ar: formData.artistBioAr,
-    artist_inspiration_ar: formData.artistInspirationAr,
-    painting_story: formData.paintingStory,
-    painting_story_ar: formData.paintingStoryAr,
-    size: formData.size || formData.sizeAr,
-    size_ar: formData.sizeAr,
-    medium: formData.medium || formData.mediumAr,
-    medium_ar: formData.mediumAr,
-    year: parseInt(formData.year) || new Date().getFullYear(),
-    featured: formData.featured,
-    frame_color: formData.frameColor,
-    // ✅ هنا بيتم حفظ ألوان اللوحة المختارة في عمود dominant_colors
-    dominant_colors: formData.selectedColorIds,
-  })
+  const buildSupabasePayload = () => {
+    // ✅ استخرج الإطارات الفريدة من صور الـ Gallery تلقائياً
+    const availableFrameIds = [...new Set(
+      formData.images
+        .map(img => img.frameId)
+        .filter(id => id && id !== 'none')
+    )]
+
+    return {
+      title: formData.title || formData.titleAr,
+      title_ar: formData.titleAr,
+      price: parseFloat(formData.price),
+      old_price: formData.oldPrice ? parseFloat(formData.oldPrice) : null,
+      discount_percentage: formData.discountPercentage ? parseFloat(formData.discountPercentage) : null,
+      description: formData.description || formData.descriptionAr,
+      description_ar: formData.descriptionAr,
+      image: formData.images[0]?.url || formData.image,
+      stock: parseInt(formData.stock) || 0,
+      category: formData.category,
+      category_ar: formData.category,
+      artist: formData.artist || formData.artistAr,
+      artist_ar: formData.artistAr,
+      artist_bio: formData.artistBio || formData.artistBioAr,
+      artist_bio_ar: formData.artistBioAr,
+      artist_inspiration_ar: formData.artistInspirationAr,
+      painting_story: formData.paintingStory,
+      painting_story_ar: formData.paintingStoryAr,
+      size: formData.size || formData.sizeAr,
+      size_ar: formData.sizeAr,
+      medium: formData.medium || formData.mediumAr,
+      medium_ar: formData.mediumAr,
+      year: parseInt(formData.year) || new Date().getFullYear(),
+      featured: formData.featured,
+      frame_color: formData.frameColor,
+      dominant_colors: formData.selectedColorIds,
+      // ✅ الإطارات المتاحة بتتحدد تلقائياً من الصور
+      available_frame_ids: availableFrameIds,
+    }
+  }
 
   const saveProductImages = async (productId: string, images: ImageEntry[]) => {
     if (images.length === 0) return
@@ -922,8 +909,6 @@ export default function AdminProductsPage() {
       year: product.year?.toString() || new Date().getFullYear().toString(),
       featured: product.featured || false, frameColor: product.frame_color || 'none',
       selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
-      selectedFrameIds: availableFrames.map(f => f.id),
-      // ✅ تحميل الألوان المحفوظة مسبقاً لهذه اللوحة عند التعديل
       selectedColorIds: product.dominant_colors || [],
       artistInspirationAr: product.artist_inspiration_ar || '',
       paintingStory: product.painting_story || '',
@@ -943,7 +928,6 @@ export default function AdminProductsPage() {
           <p className="text-muted-foreground">{products.length} منتج في المتجر</p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          {/* ✅ زر إدارة الإطارات */}
           <Dialog open={framingManagerOpen} onOpenChange={setFramingManagerOpen}>
             <DialogTrigger asChild>
               <Button variant="outline">
@@ -962,9 +946,7 @@ export default function AdminProductsPage() {
               </DialogHeader>
               <FramingManager
                 frames={supabaseFrames}
-                onFramesChange={async () => {
-                  await fetchFrames()
-                }}
+                onFramesChange={async () => { await fetchFrames() }}
               />
             </DialogContent>
           </Dialog>
