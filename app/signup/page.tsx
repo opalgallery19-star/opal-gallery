@@ -19,38 +19,74 @@ export default function SignUpPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [confirmed, setConfirmed] = useState(false) // ✅ شاشة التأكيد
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    
+
     if (!name || !email || !password || !confirmPassword) {
       toast.error('يرجى ملء جميع الحقول')
       return
     }
-
     if (password !== confirmPassword) {
       toast.error('كلمتا المرور غير متطابقتين')
       return
     }
-
     if (password.length < 6) {
       toast.error('كلمة المرور يجب أن تكون 6 أحرف على الأقل')
       return
     }
 
     const result = await signUp(email, password, name)
-    
+
     if (result.success) {
-      toast.success('تم إنشاء الحساب بنجاح')
-      router.push('/')
+      if (result.needsConfirmation) {
+        // ✅ عرض شاشة "تحقق من إيميلك"
+        setConfirmed(true)
+      } else {
+        toast.success('تم إنشاء الحساب بنجاح')
+        router.push('/')
+      }
     } else {
       toast.error(result.error || 'حدث خطأ في إنشاء الحساب')
     }
   }
 
+  // ✅ شاشة التأكيد
+  if (confirmed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <Card className="w-full max-w-md border-primary/20 text-center">
+          <CardHeader className="space-y-4">
+            <div className="text-5xl">📧</div>
+            <CardTitle className="text-2xl font-bold">تحقق من بريدك الإلكتروني</CardTitle>
+            <CardDescription className="text-base leading-relaxed">
+              أرسلنا رابط تأكيد إلى
+              <span className="font-bold text-primary block mt-1">{email}</span>
+              افتح الإيميل واضغط على الرابط لتفعيل حسابك
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              لم يصلك الإيميل؟ تحقق من مجلد الـ Spam
+            </p>
+          </CardContent>
+          <CardFooter className="flex flex-col gap-3">
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => router.push('/signin')}
+            >
+              العودة لتسجيل الدخول
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      {/* Background decoration */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-0 left-1/4 w-96 h-96 bg-primary/5 rounded-full blur-3xl" />
         <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-primary/5 rounded-full blur-3xl" />
@@ -67,17 +103,14 @@ export default function SignUpPage() {
             أدخل بياناتك للانضمام إلى عائلة opal gallery
           </CardDescription>
         </CardHeader>
-        
+
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="name">الاسم الكامل</Label>
               <Input
-                id="name"
-                type="text"
-                placeholder="أدخل اسمك الكامل"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                id="name" type="text" placeholder="أدخل اسمك الكامل"
+                value={name} onChange={(e) => setName(e.target.value)}
                 disabled={isLoading}
               />
             </div>
@@ -85,35 +118,23 @@ export default function SignUpPage() {
             <div className="space-y-2">
               <Label htmlFor="email">البريد الإلكتروني</Label>
               <Input
-                id="email"
-                type="email"
-                placeholder="example@email.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="text-left"
-                dir="ltr"
-                disabled={isLoading}
+                id="email" type="email" placeholder="example@email.com"
+                value={email} onChange={(e) => setEmail(e.target.value)}
+                className="text-left" dir="ltr" disabled={isLoading}
               />
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="password">كلمة المرور</Label>
               <div className="relative">
                 <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="••••••••"
-                  value={password}
+                  id="password" type={showPassword ? 'text' : 'password'}
+                  placeholder="••••••••" value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="text-left pl-10"
-                  dir="ltr"
-                  disabled={isLoading}
+                  className="text-left pl-10" dir="ltr" disabled={isLoading}
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
+                <button type="button" onClick={() => setShowPassword(!showPassword)}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
@@ -122,34 +143,23 @@ export default function SignUpPage() {
             <div className="space-y-2">
               <Label htmlFor="confirmPassword">تأكيد كلمة المرور</Label>
               <Input
-                id="confirmPassword"
-                type={showPassword ? 'text' : 'password'}
-                placeholder="••••••••"
-                value={confirmPassword}
+                id="confirmPassword" type={showPassword ? 'text' : 'password'}
+                placeholder="••••••••" value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="text-left"
-                dir="ltr"
-                disabled={isLoading}
+                className="text-left" dir="ltr" disabled={isLoading}
               />
             </div>
           </CardContent>
-          
+
           <CardFooter className="flex flex-col gap-4">
-            <Button
-              type="submit"
-              className="w-full bg-primary hover:bg-primary/90"
-              disabled={isLoading}
-            >
+            <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={isLoading}>
               {isLoading ? (
-                <>
-                  <Loader2 className="ml-2 h-4 w-4 animate-spin" />
-                  جاري إنشاء الحساب...
-                </>
+                <><Loader2 className="ml-2 h-4 w-4 animate-spin" />جاري إنشاء الحساب...</>
               ) : (
                 'إنشاء حساب'
               )}
             </Button>
-            
+
             <p className="text-sm text-muted-foreground text-center">
               لديك حساب بالفعل؟{' '}
               <Link href="/signin" className="text-primary hover:underline font-medium">
