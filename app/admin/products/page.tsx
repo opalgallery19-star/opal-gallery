@@ -385,6 +385,17 @@ const ProductForm = ({
     setFormData({ ...formData, images: newImages })
   }
 
+  // ✅ حساب السعر بعد الخصم تلقائياً لما يتغير السعر القديم أو نسبة الخصم
+  useEffect(() => {
+    const oldPrice = parseFloat(formData.oldPrice)
+    const discount = parseFloat(formData.discountPercentage)
+    if (oldPrice > 0 && discount > 0 && discount < 100) {
+      const calculated = Math.round(oldPrice * (1 - discount / 100))
+      setFormData({ ...formData, price: calculated.toString() })
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.oldPrice, formData.discountPercentage])
+
   // ✅ استخرج الإطارات الفريدة من الصور المضافة تلقائياً
   const framesFromImages = [...new Set(formData.images.map(img => img.frameId))]
     .map(frameId => availableFrames.find(f => f.id === frameId))
@@ -408,10 +419,6 @@ const ProductForm = ({
       {/* السعر والكمية */}
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>السعر الحالي (جنيه) *</Label>
-          <Input type="number" value={formData.price} onChange={(e) => setFormData({ ...formData, price: e.target.value })} placeholder="4500" dir="ltr" className="text-left" />
-        </div>
-        <div className="space-y-2">
           <Label>الكمية *</Label>
           <Input type="number" value={formData.stock} onChange={(e) => setFormData({ ...formData, stock: e.target.value })} placeholder="5" dir="ltr" className="text-left" />
         </div>
@@ -420,25 +427,64 @@ const ProductForm = ({
       {/* الخصم */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
-          <Tag className="h-4 w-4 text-primary" /> الخصم (اختياري)
+          <Tag className="h-4 w-4 text-primary" /> السعر والخصم
         </Label>
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label>السعر القديم (قبل الخصم)</Label>
+            <Label>السعر الأصلي (قبل الخصم) *</Label>
             <Input type="number" value={formData.oldPrice} onChange={(e) => setFormData({ ...formData, oldPrice: e.target.value })} placeholder="6000" dir="ltr" className="text-left" />
           </div>
           <div className="space-y-2">
             <Label>نسبة الخصم %</Label>
-            <Input type="number" value={formData.discountPercentage} onChange={(e) => setFormData({ ...formData, discountPercentage: e.target.value })} placeholder="10" dir="ltr" className="text-left" />
+            <Input type="number" value={formData.discountPercentage} onChange={(e) => setFormData({ ...formData, discountPercentage: e.target.value })} placeholder="10" min="0" max="99" dir="ltr" className="text-left" />
           </div>
         </div>
-        {formData.oldPrice && formData.price && (
-          <div className="flex items-center gap-2 text-sm pt-1">
-            <span className="line-through text-muted-foreground">{Number(formData.oldPrice).toLocaleString('ar-EG')} ج.م</span>
-            <span className="font-bold text-primary">{Number(formData.price).toLocaleString('ar-EG')} ج.م</span>
-            {formData.discountPercentage && <Badge style={{ background: '#dc2626', color: '#fff' }}>خصم {formData.discountPercentage}%</Badge>}
+
+        {/* السعر بعد الخصم — محسوب تلقائياً */}
+        <div className="space-y-2">
+          <Label>السعر بعد الخصم (محسوب تلقائياً)</Label>
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 10,
+            background: formData.price ? 'rgba(201,168,76,0.08)' : '#f9fafb',
+            border: formData.price ? '1.5px solid #C9A84C' : '1.5px solid #e5e7eb',
+            borderRadius: 8, padding: '10px 14px',
+          }}>
+            {formData.price ? (
+              <>
+                <span style={{ fontSize: 22, fontWeight: 800, color: '#0A1729' }}>
+                  {Number(formData.price).toLocaleString('ar-EG')}
+                </span>
+                <span style={{ fontSize: 14, color: '#6b7280' }}>ج.م</span>
+                {formData.oldPrice && (
+                  <span style={{ fontSize: 13, color: '#9ca3af', textDecoration: 'line-through', marginRight: 'auto' }}>
+                    {Number(formData.oldPrice).toLocaleString('ar-EG')} ج.م
+                  </span>
+                )}
+                {formData.discountPercentage && (
+                  <Badge style={{ background: '#dc2626', color: '#fff' }}>خصم {formData.discountPercentage}%</Badge>
+                )}
+              </>
+            ) : (
+              <span style={{ fontSize: 13, color: '#9ca3af' }}>
+                أدخل السعر الأصلي ونسبة الخصم لتظهر النتيجة هنا
+              </span>
+            )}
           </div>
-        )}
+          {/* لو مافيش خصم — حقل السعر يدوي */}
+          {!formData.discountPercentage && (
+            <div className="mt-2">
+              <Label style={{ fontSize: 11, color: '#6b7280' }}>أو أدخل السعر مباشرة (بدون خصم)</Label>
+              <Input
+                type="number"
+                value={formData.price}
+                onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                placeholder="4500"
+                dir="ltr"
+                className="text-left mt-1"
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* التصنيف والسنة */}
