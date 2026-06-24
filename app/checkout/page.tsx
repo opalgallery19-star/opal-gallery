@@ -24,10 +24,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   ShoppingCart, ArrowRight, ArrowLeft, CreditCard, Truck, CheckCircle2,
   Package, Loader2, PartyPopper, Smartphone, Banknote, Shield, XCircle,
-  Receipt, Copy, Check, Tag, X, MapPin,
+  Receipt, Copy, Check, Tag, X, MapPin, Building2, Layers, Landmark,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ShippingAddress } from '@/lib/types'
 import confetti from 'canvas-confetti'
 import type { PaymentRequest, PaymentResponse, PaymentMethod } from '@/app/api/checkout/process-payment/route'
 
@@ -53,6 +52,19 @@ type ShippingRate = {
   is_active: boolean
 }
 
+// ✅ بيانات الشحن المفصّلة (العنوان مقسّم لحقول مستقلة)
+type DetailedShippingData = {
+  fullName: string
+  phone: string
+  street: string          // اسم الشارع
+  buildingNumber: string  // اسم/رقم المبنى
+  floor: string           // الطابق
+  landmark: string        // أقرب معلم
+  city: string
+  country: string
+  postalCode: string
+}
+
 export default function CheckoutPage() {
   const router = useRouter()
   const { user, isAuthenticated, isLoading: authLoading } = useAuthStore()
@@ -75,9 +87,18 @@ export default function CheckoutPage() {
     message: string
   } | null>(null)
 
-  const [shippingData, setShippingData] = useState<ShippingAddress>({
-    fullName: '', phone: '', address: '', city: '', country: 'مصر', postalCode: '',
-  } as ShippingAddress)
+  // ✅ العنوان دلوقتي مقسّم لحقول مستقلة
+  const [shippingData, setShippingData] = useState<DetailedShippingData>({
+    fullName: '',
+    phone: '',
+    street: '',
+    buildingNumber: '',
+    floor: '',
+    landmark: '',
+    city: '',
+    country: 'مصر',
+    postalCode: '',
+  })
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod')
 
@@ -107,6 +128,17 @@ export default function CheckoutPage() {
 
   // ✅ الإجمالي = المجموع الفرعي + الشحن - الخصم + رسوم المحفظة
   const grandTotal = Math.max(0, subtotal + (shippingCost ?? 0) - discountAmount + walletFee)
+
+  // ✅ بناء نص العنوان الكامل من الحقول المفصّلة (للعرض والواتساب)
+  const buildFullAddressText = () => {
+    const parts = [
+      shippingData.street && `شارع ${shippingData.street}`,
+      shippingData.buildingNumber && `مبنى ${shippingData.buildingNumber}`,
+      shippingData.floor && `الطابق ${shippingData.floor}`,
+      shippingData.landmark && `أقرب معلم: ${shippingData.landmark}`,
+    ].filter(Boolean)
+    return parts.join('، ')
+  }
 
   // ── جلب أسعار الشحن من Supabase ──────────────────────────────
   useEffect(() => {
@@ -152,10 +184,26 @@ export default function CheckoutPage() {
     new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP' }).format(price)
 
   const validateShipping = () => {
-    const { fullName, phone, address, city, postalCode } = shippingData
-    if (!fullName || !phone || !address || !city || !postalCode) {
+    const { fullName, phone, street, buildingNumber, floor, landmark, city, postalCode } = shippingData
+
+    if (!fullName || !phone || !city || !postalCode) {
       toast.error('يرجى ملء جميع حقول الشحن'); return false
     }
+
+    // ✅ التحقق من حقول العنوان المفصّلة — كل حقل إجباري لوحده
+    if (!street.trim()) {
+      toast.error('يرجى إدخال اسم الشارع'); return false
+    }
+    if (!buildingNumber.trim()) {
+      toast.error('يرجى إدخال اسم/رقم المبنى'); return false
+    }
+    if (!floor.trim()) {
+      toast.error('يرجى إدخال رقم الطابق'); return false
+    }
+    if (!landmark.trim()) {
+      toast.error('يرجى إدخال أقرب معلم'); return false
+    }
+
     if (fullName.trim().split(/\s+/).length < 3) {
       toast.error('يرجى إدخال الاسم ثلاثياً'); return false
     }
@@ -216,6 +264,18 @@ export default function CheckoutPage() {
     setPaymentError(null)
 
     try {
+      // ✅ بناء object العنوان المفصّل اللي هيتخزن كـ jsonb في shipping_address
+      const detailedAddress = {
+        street: shippingData.street,
+        buildingNumber: shippingData.buildingNumber,
+        floor: shippingData.floor,
+        landmark: shippingData.landmark,
+        governorate: shippingData.city,
+        country: shippingData.country,
+        postalCode: shippingData.postalCode,
+        fullAddressText: buildFullAddressText(),
+      }
+
       const paymentRequest: PaymentRequest = {
         method: paymentMethod,
         amount: grandTotal,
@@ -234,7 +294,8 @@ export default function CheckoutPage() {
           phone: shippingData.phone,
         },
         shipping: {
-          address: shippingData.address,
+          // ✅ بنبعت العنوان كـ object كامل بدل نص واحد
+          address: detailedAddress,
           city: shippingData.city,
           country: shippingData.country,
           postalCode: shippingData.postalCode,
@@ -504,9 +565,59 @@ export default function CheckoutPage() {
                         </div>
                       </div>
 
-                      <div className="space-y-2">
-                        <Label htmlFor="address">العنوان بالتفصيل</Label>
-                        <Input id="address" value={shippingData.address} onChange={e => setShippingData({ ...shippingData, address: e.target.value })} placeholder="الشارع، رقم المبنى، الشقة" />
+                      {/* ✅ حقول العنوان المفصّلة — كل واحد لوحده وإجباري */}
+                      <div className="space-y-4 p-4 rounded-lg bg-muted/40 border border-border">
+                        <p className="text-sm font-medium flex items-center gap-1">
+                          <MapPin className="h-4 w-4 text-primary" /> تفاصيل العنوان (إجبارية)
+                        </p>
+
+                        <div className="grid sm:grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="street">اسم الشارع *</Label>
+                            <Input
+                              id="street"
+                              value={shippingData.street}
+                              onChange={e => setShippingData({ ...shippingData, street: e.target.value })}
+                              placeholder="مثال: شارع التحرير"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="buildingNumber" className="flex items-center gap-1">
+                              <Building2 className="h-3.5 w-3.5 text-primary" /> اسم / رقم المبنى *
+                            </Label>
+                            <Input
+                              id="buildingNumber"
+                              value={shippingData.buildingNumber}
+                              onChange={e => setShippingData({ ...shippingData, buildingNumber: e.target.value })}
+                              placeholder="مثال: عمارة 15"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid sm:grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="floor" className="flex items-center gap-1">
+                              <Layers className="h-3.5 w-3.5 text-primary" /> الطابق *
+                            </Label>
+                            <Input
+                              id="floor"
+                              value={shippingData.floor}
+                              onChange={e => setShippingData({ ...shippingData, floor: e.target.value })}
+                              placeholder="مثال: الطابق الثالث"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="landmark" className="flex items-center gap-1">
+                              <Landmark className="h-3.5 w-3.5 text-primary" /> أقرب معلم *
+                            </Label>
+                            <Input
+                              id="landmark"
+                              value={shippingData.landmark}
+                              onChange={e => setShippingData({ ...shippingData, landmark: e.target.value })}
+                              placeholder="مثال: جنب صيدلية العزبي"
+                            />
+                          </div>
+                        </div>
                       </div>
 
                       {/* ✅ اختيار المحافظة من قائمة مع حساب الشحن تلقائياً */}
@@ -612,7 +723,7 @@ export default function CheckoutPage() {
                                   className="w-full bg-green-600 hover:bg-green-700 mt-2"
                                   onClick={() => {
                                     const itemsList = items.map(item => `• ${item.product.titleAr} (${item.quantity} × ${formatPrice(item.product.price)})`).join('\n')
-                                    const message = `مرحباً، أرغب في تأكيد طلبي الجديد.\n\nتفاصيل الطلب:\n${itemsList}\n\nالمجموع الفرعي: ${formatPrice(subtotal)}\nمصاريف الشحن (${shippingData.city}): ${formatPrice(shippingCost ?? 0)}${appliedPromo ? `\nخصم كوبون (${appliedPromo.code}): - ${formatPrice(discountAmount)}` : ''}\nرسوم سحب المحفظة: ${formatPrice(walletFee)}\nالإجمالي: ${formatPrice(grandTotal)}\n\nبيانات الشحن:\nالعنوان: ${shippingData.address}\nالمحافظة: ${shippingData.city}\nرقم الهاتف: ${shippingData.phone}\n\nيرجى توثيق عملية التحويل.`
+                                    const message = `مرحباً، أرغب في تأكيد طلبي الجديد.\n\nتفاصيل الطلب:\n${itemsList}\n\nالمجموع الفرعي: ${formatPrice(subtotal)}\nمصاريف الشحن (${shippingData.city}): ${formatPrice(shippingCost ?? 0)}${appliedPromo ? `\nخصم كوبون (${appliedPromo.code}): - ${formatPrice(discountAmount)}` : ''}\nرسوم سحب المحفظة: ${formatPrice(walletFee)}\nالإجمالي: ${formatPrice(grandTotal)}\n\nبيانات الشحن:\nالعنوان: ${buildFullAddressText()}\nالمحافظة: ${shippingData.city}\nرقم الهاتف: ${shippingData.phone}\n\nيرجى توثيق عملية التحويل.`
                                     const whatsappUrl = `whatsapp://send?phone=201558065460&text=${encodeURIComponent(message)}`
                                     const webUrl = `https://wa.me/201558065460?text=${encodeURIComponent(message)}`
                                     window.location.href = whatsappUrl
@@ -699,7 +810,10 @@ export default function CheckoutPage() {
                           <AccordionContent>
                             <div className="bg-muted p-4 rounded-lg text-sm space-y-1">
                               <p className="font-medium">{shippingData.fullName}</p>
-                              <p>{shippingData.address}</p>
+                              <p>شارع: {shippingData.street}</p>
+                              <p>المبنى: {shippingData.buildingNumber}</p>
+                              <p>الطابق: {shippingData.floor}</p>
+                              <p>أقرب معلم: {shippingData.landmark}</p>
                               <p>{shippingData.city}، {shippingData.country} {shippingData.postalCode}</p>
                               <p dir="ltr" className="text-left">{shippingData.phone}</p>
                               {/* ✅ سعر الشحن في صفحة المراجعة */}
