@@ -24,7 +24,15 @@ export const PAINTING_COLORS: PaintingColor[] = [
   { id: 'gold',    label: 'ذهبي',     hex: '#C9A84C' },
   { id: 'pink',    label: 'وردي',     hex: '#EC407A' },
   { id: 'teal',    label: 'فيروزي',  hex: '#00ACC1' },
-  
+  { id: 'gray', label: 'رمادي', hex: '#808080' },
+  { id: 'beige', label: 'بيج', hex: '#F5F5DC' }
+  { id: 'silver', label: 'فضي', hex: '#C0C0C0' },
+  { id: 'navy', label: 'كحلي', hex: '#000080' },
+  { id: 'burgundy', label: 'عنابي', hex: '#800020' },
+  { id: 'cream', label: 'كريمي', hex: '#FFFDD0' },
+  { id: 'olive', label: 'زيتي', hex: '#808000' },
+  { id: 'charcoal', label: 'فحمي', hex: '#36454F' },
+  { id: 'lavender', label: 'لافندر', hex: '#E6E6FA' }
 ]
 
 export function getColorById(id: string): PaintingColor | undefined {
