@@ -3,6 +3,18 @@ import { createClient } from '@supabase/supabase-js'
 
 export type PaymentMethod = 'card' | 'mobile_wallet' | 'cod'
 
+// ✅ شكل العنوان المفصّل الجديد (بدل النص الواحد القديم)
+export interface DetailedAddress {
+  street: string
+  buildingNumber: string
+  floor: string
+  landmark: string
+  governorate: string
+  country: string
+  postalCode: string
+  fullAddressText?: string
+}
+
 export interface PaymentRequest {
   method: PaymentMethod
   amount: number
@@ -38,7 +50,8 @@ export interface PaymentRequest {
   }
 
   shipping: {
-    address: string
+    // ✅ بقى object تفصيلي بدل string
+    address: DetailedAddress
     city: string
     country: string
     postalCode: string
@@ -130,6 +143,26 @@ export async function POST(request: NextRequest) {
           status: 'error',
           message: 'Invalid payment request',
           messageAr: 'طلب دفع غير صالح',
+        },
+        { status: 400 }
+      )
+    }
+
+    // ✅ التحقق من حقول العنوان المفصّلة — كل حقل إجباري
+    const addr = body.shipping?.address
+    if (
+      !addr ||
+      !addr.street?.trim() ||
+      !addr.buildingNumber?.trim() ||
+      !addr.floor?.trim() ||
+      !addr.landmark?.trim()
+    ) {
+      return NextResponse.json<PaymentResponse>(
+        {
+          success: false,
+          status: 'error',
+          message: 'Missing required address fields',
+          messageAr: 'يرجى استكمال جميع تفاصيل العنوان (الشارع، المبنى، الطابق، أقرب معلم)',
         },
         { status: 400 }
       )
@@ -233,13 +266,23 @@ export async function POST(request: NextRequest) {
     // ================================================================
     // STEP 6: Save Order to Supabase ✅
     // ================================================================
+    // ✅ shipping_address دلوقتي بيتخزن كـ jsonb كامل بدل نص واحد
     const { error: dbError } = await supabase.from('orders').insert({
       status: orderStatus,
       transaction_id: transactionId,
       payment_method: body.method,
       total_amount: body.amount,
       items: body.items ?? [],
-      shipping_address: `${body.shipping.address}, ${body.shipping.city}, ${body.shipping.country} ${body.shipping.postalCode}`,
+      shipping_address: {
+        street: body.shipping.address.street,
+        buildingNumber: body.shipping.address.buildingNumber,
+        floor: body.shipping.address.floor,
+        landmark: body.shipping.address.landmark,
+        governorate: body.shipping.city,
+        country: body.shipping.country,
+        postalCode: body.shipping.postalCode,
+        fullAddressText: body.shipping.address.fullAddressText ?? '',
+      },
       customer_name: body.customer.name,
       customer_email: body.customer.email,
       user_id: body.customer.id,
