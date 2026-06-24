@@ -24,7 +24,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   ShoppingCart, ArrowRight, ArrowLeft, CreditCard, Truck, CheckCircle2,
   Package, Loader2, PartyPopper, Smartphone, Banknote, Shield, XCircle,
-  Receipt, Copy, Check, Tag, X,
+  Receipt, Copy, Check, Tag, X, MapPin,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ShippingAddress } from '@/lib/types'
@@ -33,9 +33,6 @@ import type { PaymentRequest, PaymentResponse, PaymentMethod } from '@/app/api/c
 
 type CheckoutStep = 'shipping' | 'payment' | 'confirmation'
 
-// ================================================================
-// ✅ نوع الكوبون
-// ================================================================
 type PromoCodeResult = {
   id: string
   code: string
@@ -48,14 +45,19 @@ type PromoCodeResult = {
   is_active: boolean
 }
 
+// ✅ نوع سعر الشحن
+type ShippingRate = {
+  id: string
+  governorate: string
+  price: number
+  is_active: boolean
+}
+
 export default function CheckoutPage() {
   const router = useRouter()
   const { user, isAuthenticated, isLoading: authLoading } = useAuthStore()
   const { items, getTotal, clearCart } = useCartStore()
   const { reduceStock } = useProductsStore()
-  // ✅ ملحوظة: شيلنا useOrdersStore بالكامل من هنا.
-  // الأوردر بقى بيتسجل في Supabase من جوه الـ API route (process-payment) بس،
-  // عشان منمنع تكرار حفظ الأوردر مرتين.
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>('shipping')
   const [isProcessing, setIsProcessing] = useState(false)
@@ -64,8 +66,8 @@ export default function CheckoutPage() {
   const [transactionId, setTransactionId] = useState<string | null>(null)
   const [copiedTxn, setCopiedTxn] = useState(false)
   const [finalTotal, setFinalTotal] = useState<number>(0)
+  const [finalShippingCost, setFinalShippingCost] = useState<number>(0)
 
-  // ✅ قفل فوري لمنع تكرار الطلب لو حصل دبل كليك (احتياطي إضافي)
   const isPlacingOrderRef = useRef(false)
 
   const [paymentError, setPaymentError] = useState<{
@@ -79,9 +81,12 @@ export default function CheckoutPage() {
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod')
 
-  // ================================================================
-  // ✅ كوبون الخصم — state
-  // ================================================================
+  // ✅ أسعار الشحن من Supabase
+  const [shippingRates, setShippingRates] = useState<ShippingRate[]>([])
+  const [shippingCost, setShippingCost] = useState<number | null>(null)
+  const [shippingLoading, setShippingLoading] = useState(false)
+
+  // كوبون الخصم
   const [promoInput, setPromoInput] = useState('')
   const [promoLoading, setPromoLoading] = useState(false)
   const [appliedPromo, setAppliedPromo] = useState<PromoCodeResult | null>(null)
@@ -94,14 +99,37 @@ export default function CheckoutPage() {
     ? Math.ceil(subtotal / 1000) * 10
     : 0
 
-  // ✅ حساب قيمة الخصم
   const discountAmount = appliedPromo
     ? appliedPromo.discount_type === 'percentage'
       ? Math.round((subtotal * appliedPromo.discount_value) / 100)
       : appliedPromo.discount_value
     : 0
 
-  const grandTotal = Math.max(0, subtotal - discountAmount + walletFee)
+  // ✅ الإجمالي = المجموع الفرعي + الشحن - الخصم + رسوم المحفظة
+  const grandTotal = Math.max(0, subtotal + (shippingCost ?? 0) - discountAmount + walletFee)
+
+  // ── جلب أسعار الشحن من Supabase ──────────────────────────────
+  useEffect(() => {
+    const fetchShippingRates = async () => {
+      setShippingLoading(true)
+      const { data } = await supabase
+        .from('shipping_rates')
+        .select('id, governorate, price, is_active')
+        .eq('is_active', true)
+        .order('governorate')
+      setShippingRates(data || [])
+      setShippingLoading(false)
+    }
+    fetchShippingRates()
+  }, [])
+
+  // ✅ لما العميل يغير المحافظة — يتحسب الشحن تلقائياً
+  useEffect(() => {
+    const city = shippingData.city.trim()
+    if (!city) { setShippingCost(null); return }
+    const match = shippingRates.find(r => r.governorate === city)
+    setShippingCost(match ? match.price : null)
+  }, [shippingData.city, shippingRates])
 
   // ── Guards ────────────────────────────────────────────────────
   useEffect(() => {
@@ -134,6 +162,10 @@ export default function CheckoutPage() {
     if (phone.replace(/\D/g, '').length < 10) {
       toast.error('رقم الهاتف غير صحيح'); return false
     }
+    if (shippingCost === null) {
+      toast.error('المحافظة اللي اخترتها مش متاحة للشحن حالياً — اختار محافظة تانية أو تواصل معنا')
+      return false
+    }
     return true
   }
 
@@ -148,53 +180,24 @@ export default function CheckoutPage() {
     else if (currentStep === 'confirmation') setCurrentStep('payment')
   }
 
-  // ================================================================
-  // ✅ التحقق من الكوبون عبر Supabase
-  // ================================================================
+  // ── كوبون الخصم ───────────────────────────────────────────────
   const handleApplyPromo = async () => {
     const code = promoInput.trim().toUpperCase()
     if (!code) return
-
     setPromoLoading(true)
     setPromoError(null)
-
     const { data, error } = await supabase
       .from('promo_codes')
       .select('id, code, discount_type, discount_value, min_order_amount, max_uses, used_count, expires_at, is_active')
       .eq('code', code)
       .eq('is_active', true)
       .maybeSingle()
-
-    if (error || !data) {
-      setPromoError('هذا الكوبون غير صالح أو غير موجود')
-      setPromoLoading(false)
-      return
-    }
-
-    if (data.expires_at && new Date(data.expires_at) < new Date()) {
-      setPromoError('انتهت صلاحية هذا الكوبون')
-      setPromoLoading(false)
-      return
-    }
-
-    if (data.max_uses !== null && data.used_count >= data.max_uses) {
-      setPromoError('تم استنفاد عدد مرات استخدام هذا الكوبون')
-      setPromoLoading(false)
-      return
-    }
-
-    if (subtotal < data.min_order_amount) {
-      setPromoError(`الحد الأدنى لاستخدام هذا الكوبون هو ${formatPrice(data.min_order_amount)}`)
-      setPromoLoading(false)
-      return
-    }
-
+    if (error || !data) { setPromoError('هذا الكوبون غير صالح أو غير موجود'); setPromoLoading(false); return }
+    if (data.expires_at && new Date(data.expires_at) < new Date()) { setPromoError('انتهت صلاحية هذا الكوبون'); setPromoLoading(false); return }
+    if (data.max_uses !== null && data.used_count >= data.max_uses) { setPromoError('تم استنفاد عدد مرات استخدام هذا الكوبون'); setPromoLoading(false); return }
+    if (subtotal < data.min_order_amount) { setPromoError(`الحد الأدنى لاستخدام هذا الكوبون هو ${formatPrice(data.min_order_amount)}`); setPromoLoading(false); return }
     setAppliedPromo(data)
-    toast.success(`تم تطبيق الكوبون! وفّرت ${
-      data.discount_type === 'percentage'
-        ? `${data.discount_value}%`
-        : formatPrice(data.discount_value)
-    } 🎉`)
+    toast.success(`تم تطبيق الكوبون! وفّرت ${data.discount_type === 'percentage' ? `${data.discount_value}%` : formatPrice(data.discount_value)} 🎉`)
     setPromoLoading(false)
   }
 
@@ -204,16 +207,10 @@ export default function CheckoutPage() {
     setPromoError(null)
   }
 
-  // ================================================================
-  // ✅ تأكيد الطلب
-  // الأوردر بيتسجل في Supabase مرة واحدة بس، من جوه /api/checkout/process-payment
-  // هنا بس بنستدعي الـ API ونعرض نتيجة النجاح، بدون أي insert تاني في orders
-  // ================================================================
+  // ── تأكيد الطلب ───────────────────────────────────────────────
   const handlePlaceOrder = async () => {
-    // ✅ منع تكرار الضغط (دبل كليك) لحد ما الطلب الحالي يخلص
     if (isPlacingOrderRef.current) return
     isPlacingOrderRef.current = true
-
     if (!user) { isPlacingOrderRef.current = false; return }
     setIsProcessing(true)
     setPaymentError(null)
@@ -272,13 +269,11 @@ export default function CheckoutPage() {
         }
       }
 
-      // ✅ زيادة used_count للكوبون بعد نجاح الطلب
+      // زيادة used_count للكوبون
       if (appliedPromo) {
-        await supabase
-          .from('promo_codes')
+        await supabase.from('promo_codes')
           .update({ used_count: appliedPromo.used_count + 1 })
           .eq('id', appliedPromo.id)
-
         await supabase.from('promo_code_uses').insert({
           promo_code_id: appliedPromo.id,
           user_id: user.id,
@@ -286,10 +281,10 @@ export default function CheckoutPage() {
         })
       }
 
-      // ✅ الأوردر تم حفظه فعلياً جوه الـ API route — هنا بس بنعرض النتيجة
       setTransactionId(result.transactionId || null)
       setOrderId(result.transactionId || null)
       setFinalTotal(grandTotal)
+      setFinalShippingCost(shippingCost ?? 0)
       setOrderComplete(true)
       clearCart()
       setIsProcessing(false)
@@ -298,7 +293,6 @@ export default function CheckoutPage() {
         particleCount: 150, spread: 100, origin: { y: 0.6 },
         colors: ['#C9A227', '#FFD700', '#B8860B', '#FAFAF5'],
       })
-
       toast.success('تمت عملية الدفع بنجاح!')
     } catch (error) {
       console.error('Payment error:', error)
@@ -306,7 +300,6 @@ export default function CheckoutPage() {
       toast.error('حدث خطأ غير متوقع')
       setIsProcessing(false)
     } finally {
-      // ✅ نفتح القفل في كل الحالات، سواء نجح الطلب أو فشل
       isPlacingOrderRef.current = false
     }
   }
@@ -320,7 +313,6 @@ export default function CheckoutPage() {
     }
   }
 
-  // ── Step config ───────────────────────────────────────────────
   const steps = [
     { id: 'shipping', label: 'الشحن', icon: Truck },
     { id: 'payment', label: 'الدفع', icon: CreditCard },
@@ -329,7 +321,6 @@ export default function CheckoutPage() {
   const getStepIndex = (step: CheckoutStep) => steps.findIndex(s => s.id === step)
   const progress = ((getStepIndex(currentStep) + 1) / steps.length) * 100
 
-  // ── Loading skeleton ──────────────────────────────────────────
   if (authLoading || (!isAuthenticated && !orderComplete)) {
     return (
       <div className="min-h-screen flex flex-col">
@@ -345,7 +336,7 @@ export default function CheckoutPage() {
     )
   }
 
-  // ── Success screen ────────────────────────────────────────────
+  // ── شاشة النجاح ──────────────────────────────────────────────
   if (orderComplete) {
     return (
       <div className="min-h-screen flex flex-col">
@@ -384,6 +375,15 @@ export default function CheckoutPage() {
                         <Separator />
                       </>
                     )}
+
+                    {/* ✅ تفاصيل الشحن في شاشة النجاح */}
+                    <div className="flex justify-between">
+                      <span className="font-medium">{formatPrice(finalShippingCost)}</span>
+                      <span className="text-muted-foreground flex items-center gap-1">
+                        <Truck className="h-4 w-4" /> مصاريف الشحن
+                      </span>
+                    </div>
+                    <Separator />
 
                     {appliedPromo && (
                       <>
@@ -436,7 +436,7 @@ export default function CheckoutPage() {
     )
   }
 
-  // ── Main checkout flow ─────────────────────────────────────────
+  // ── الشيكاوت الرئيسي ─────────────────────────────────────────
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
@@ -444,7 +444,7 @@ export default function CheckoutPage() {
         <div className="container mx-auto px-4">
           <div className="max-w-5xl mx-auto">
 
-            {/* Page Header */}
+            {/* Header + Progress */}
             <div className="mb-8">
               <h1 className="text-3xl font-bold font-serif mb-4">إتمام الشراء</h1>
               <div className="mb-4"><Progress value={progress} className="h-2" /></div>
@@ -467,7 +467,7 @@ export default function CheckoutPage() {
 
             <div className="grid lg:grid-cols-3 gap-8">
 
-              {/* ── Main Content ── */}
+              {/* ── المحتوى الرئيسي ── */}
               <div className="lg:col-span-2">
 
                 {paymentError && (
@@ -484,7 +484,7 @@ export default function CheckoutPage() {
                   </Alert>
                 )}
 
-                {/* ── Shipping Step ── */}
+                {/* ── خطوة الشحن ── */}
                 {currentStep === 'shipping' && (
                   <Card className="border-primary/10">
                     <CardHeader>
@@ -503,15 +503,68 @@ export default function CheckoutPage() {
                           <Input id="phone" value={shippingData.phone} onChange={e => setShippingData({ ...shippingData, phone: e.target.value })} placeholder="01xxxxxxxxx" dir="ltr" className="text-left" />
                         </div>
                       </div>
+
                       <div className="space-y-2">
                         <Label htmlFor="address">العنوان بالتفصيل</Label>
                         <Input id="address" value={shippingData.address} onChange={e => setShippingData({ ...shippingData, address: e.target.value })} placeholder="الشارع، رقم المبنى، الشقة" />
                       </div>
-                      <div className="grid sm:grid-cols-3 gap-4">
-                        <div className="space-y-2">
-                          <Label htmlFor="city">المدينة</Label>
-                          <Input id="city" value={shippingData.city} onChange={e => setShippingData({ ...shippingData, city: e.target.value })} placeholder="القاهرة" />
-                        </div>
+
+                      {/* ✅ اختيار المحافظة من قائمة مع حساب الشحن تلقائياً */}
+                      <div className="space-y-2">
+                        <Label htmlFor="city" className="flex items-center gap-1">
+                          <MapPin className="h-4 w-4 text-primary" /> المحافظة *
+                        </Label>
+                        {shippingLoading ? (
+                          <div className="h-10 bg-muted rounded-md animate-pulse" />
+                        ) : (
+                          <select
+                            id="city"
+                            value={shippingData.city}
+                            onChange={e => setShippingData({ ...shippingData, city: e.target.value })}
+                            style={{
+                              width: '100%', padding: '8px 12px', borderRadius: 8,
+                              border: '1px solid #e5e7eb', fontSize: 14,
+                              background: '#fff', color: shippingData.city ? '#111' : '#9ca3af',
+                              outline: 'none', cursor: 'pointer',
+                            }}
+                          >
+                            <option value="">اختر محافظتك...</option>
+                            {shippingRates.map(rate => (
+                              <option key={rate.id} value={rate.governorate}>
+                                {rate.governorate} — {rate.price === 0 ? 'شحن مجاني' : `${rate.price} ج.م`}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+
+                        {/* ✅ بطاقة سعر الشحن تظهر تلقائياً بعد اختيار المحافظة */}
+                        {shippingData.city && shippingCost !== null && (
+                          <div style={{
+                            display: 'flex', alignItems: 'center', gap: 10,
+                            background: shippingCost === 0 ? 'rgba(22,163,74,0.07)' : 'rgba(201,168,76,0.08)',
+                            border: shippingCost === 0 ? '1.5px solid #16a34a' : '1.5px solid #C9A84C',
+                            borderRadius: 8, padding: '10px 14px', marginTop: 6,
+                          }}>
+                            <Truck size={18} style={{ color: shippingCost === 0 ? '#16a34a' : '#C9A84C', flexShrink: 0 }} />
+                            <div>
+                              <p style={{ fontSize: 13, fontWeight: 700, color: shippingCost === 0 ? '#16a34a' : '#0A1729' }}>
+                                {shippingCost === 0 ? '🎉 شحن مجاني لمحافظتك!' : `مصاريف الشحن إلى ${shippingData.city}: ${shippingCost.toLocaleString('ar-EG')} ج.م`}
+                              </p>
+                              <p style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>
+                                سيُضاف للإجمالي عند التأكيد
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {shippingData.city && shippingCost === null && (
+                          <p style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>
+                            ⚠️ هذه المحافظة غير متاحة للشحن حالياً — تواصل معنا
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
                           <Label htmlFor="country">الدولة</Label>
                           <Input id="country" value={shippingData.country} onChange={e => setShippingData({ ...shippingData, country: e.target.value })} placeholder="مصر" />
@@ -525,7 +578,7 @@ export default function CheckoutPage() {
                   </Card>
                 )}
 
-                {/* ── Payment Step ── */}
+                {/* ── خطوة الدفع ── */}
                 {currentStep === 'payment' && (
                   <div className="space-y-4">
                     <Card className="border-primary/10">
@@ -536,8 +589,6 @@ export default function CheckoutPage() {
                       </CardHeader>
                       <CardContent>
                         <RadioGroup value={paymentMethod} onValueChange={value => setPaymentMethod(value as PaymentMethod)} className="space-y-4">
-
-                          {/* Cash on Delivery */}
                           <div className={`rounded-lg border-2 p-4 cursor-pointer ${paymentMethod === 'cod' ? 'border-primary bg-primary/5' : 'border-border'}`} onClick={() => setPaymentMethod('cod')}>
                             <div className="flex items-center gap-3">
                               <RadioGroupItem value="cod" id="cod" />
@@ -545,7 +596,6 @@ export default function CheckoutPage() {
                             </div>
                           </div>
 
-                          {/* Mobile Wallet */}
                           <div className={`rounded-lg border-2 p-4 cursor-pointer ${paymentMethod === 'mobile_wallet' ? 'border-primary bg-primary/5' : 'border-border'}`} onClick={() => setPaymentMethod('mobile_wallet')}>
                             <div className="flex items-center gap-3 mb-2">
                               <RadioGroupItem value="mobile_wallet" id="mobile_wallet" />
@@ -556,17 +606,13 @@ export default function CheckoutPage() {
                             {paymentMethod === 'mobile_wallet' && (
                               <div className="mt-4 p-4 bg-muted rounded-lg space-y-4">
                                 <p className="text-sm">يرجى تحويل المبلغ الإجمالي إلى الرقم التالي:</p>
-                                <div className="bg-white p-3 rounded font-mono font-bold text-center border text-lg">
-                                  01027482706
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                  بعد إتمام التحويل، يرجى إرسال صورة الإيصال عبر واتساب لتوثيق طلبك.
-                                </p>
+                                <div className="bg-white p-3 rounded font-mono font-bold text-center border text-lg">01027482706</div>
+                                <p className="text-xs text-muted-foreground">بعد إتمام التحويل، يرجى إرسال صورة الإيصال عبر واتساب لتوثيق طلبك.</p>
                                 <Button
                                   className="w-full bg-green-600 hover:bg-green-700 mt-2"
                                   onClick={() => {
                                     const itemsList = items.map(item => `• ${item.product.titleAr} (${item.quantity} × ${formatPrice(item.product.price)})`).join('\n')
-                                    const message = `مرحباً، أرغب في تأكيد طلبي الجديد.\n\nتفاصيل الطلب:\n${itemsList}\n\nالمجموع الفرعي: ${formatPrice(subtotal)}${appliedPromo ? `\nخصم كوبون (${appliedPromo.code}): - ${formatPrice(discountAmount)}` : ''}\nرسوم سحب المحفظة: ${formatPrice(walletFee)}\nالإجمالي: ${formatPrice(grandTotal)}\n\nبيانات الشحن:\nالعنوان: ${shippingData.address}\nالمدينة: ${shippingData.city}\nرقم الهاتف: ${shippingData.phone}\n\nيرجى توثيق عملية التحويل.`
+                                    const message = `مرحباً، أرغب في تأكيد طلبي الجديد.\n\nتفاصيل الطلب:\n${itemsList}\n\nالمجموع الفرعي: ${formatPrice(subtotal)}\nمصاريف الشحن (${shippingData.city}): ${formatPrice(shippingCost ?? 0)}${appliedPromo ? `\nخصم كوبون (${appliedPromo.code}): - ${formatPrice(discountAmount)}` : ''}\nرسوم سحب المحفظة: ${formatPrice(walletFee)}\nالإجمالي: ${formatPrice(grandTotal)}\n\nبيانات الشحن:\nالعنوان: ${shippingData.address}\nالمحافظة: ${shippingData.city}\nرقم الهاتف: ${shippingData.phone}\n\nيرجى توثيق عملية التحويل.`
                                     const whatsappUrl = `whatsapp://send?phone=201558065460&text=${encodeURIComponent(message)}`
                                     const webUrl = `https://wa.me/201558065460?text=${encodeURIComponent(message)}`
                                     window.location.href = whatsappUrl
@@ -582,7 +628,7 @@ export default function CheckoutPage() {
                       </CardContent>
                     </Card>
 
-                    {/* ✅ كوبون الخصم */}
+                    {/* كوبون الخصم */}
                     <Card className="border-primary/10">
                       <CardHeader className="pb-3">
                         <CardTitle className="flex items-center gap-2 text-base">
@@ -611,11 +657,7 @@ export default function CheckoutPage() {
                         ) : (
                           <div className="space-y-2">
                             <div className="flex gap-2">
-                              <Button
-                                onClick={handleApplyPromo}
-                                disabled={promoLoading || !promoInput.trim()}
-                                className="shrink-0"
-                              >
+                              <Button onClick={handleApplyPromo} disabled={promoLoading || !promoInput.trim()} className="shrink-0">
                                 {promoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'تطبيق'}
                               </Button>
                               <Input
@@ -639,7 +681,7 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
-                {/* ── Confirmation Step ── */}
+                {/* ── خطوة التأكيد ── */}
                 {currentStep === 'confirmation' && (
                   <Card className="border-primary/10">
                     <CardHeader>
@@ -660,6 +702,11 @@ export default function CheckoutPage() {
                               <p>{shippingData.address}</p>
                               <p>{shippingData.city}، {shippingData.country} {shippingData.postalCode}</p>
                               <p dir="ltr" className="text-left">{shippingData.phone}</p>
+                              {/* ✅ سعر الشحن في صفحة المراجعة */}
+                              <div style={{ marginTop: 8, padding: '6px 10px', background: 'rgba(201,168,76,0.08)', borderRadius: 6, display: 'flex', justifyContent: 'space-between' }}>
+                                <span style={{ fontWeight: 700, color: '#C9A84C' }}>{shippingCost === 0 ? 'مجاني 🎉' : `${(shippingCost ?? 0).toLocaleString('ar-EG')} ج.م`}</span>
+                                <span style={{ color: '#6b7280', fontSize: 12 }}>مصاريف الشحن</span>
+                              </div>
                             </div>
                           </AccordionContent>
                         </AccordionItem>
@@ -683,8 +730,7 @@ export default function CheckoutPage() {
                         <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg">
                           <span className="text-green-700 font-medium text-sm">- {formatPrice(discountAmount)}</span>
                           <span className="flex items-center gap-2 text-sm text-green-700">
-                            <Tag className="h-4 w-4" />
-                            كوبون خصم: {appliedPromo.code}
+                            <Tag className="h-4 w-4" /> كوبون خصم: {appliedPromo.code}
                           </span>
                         </div>
                       )}
@@ -712,7 +758,7 @@ export default function CheckoutPage() {
                   </Card>
                 )}
 
-                {/* Navigation */}
+                {/* أزرار التنقل */}
                 <div className="flex justify-between mt-6">
                   {currentStep !== 'shipping' ? (
                     <Button variant="outline" onClick={handlePreviousStep}>
@@ -739,7 +785,7 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {/* ── Order Summary Sidebar ── */}
+              {/* ── ملخص الطلب ── */}
               <div className="lg:col-span-1">
                 <Card className="sticky top-24 border-primary/10">
                   <CardHeader>
@@ -769,9 +815,17 @@ export default function CheckoutPage() {
                           <span className="text-muted-foreground">المجموع الفرعي</span>
                           <span>{formatPrice(subtotal)}</span>
                         </div>
+
+                        {/* ✅ سعر الشحن في الـ sidebar */}
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">الشحن</span>
-                          <span className="text-green-600">مجاني</span>
+                          {shippingCost === null ? (
+                            <span className="text-muted-foreground text-xs">اختر المحافظة</span>
+                          ) : shippingCost === 0 ? (
+                            <span className="text-green-600 font-medium">مجاني 🎉</span>
+                          ) : (
+                            <span className="text-amber-600 font-medium">{formatPrice(shippingCost)}</span>
+                          )}
                         </div>
 
                         {appliedPromo && discountAmount > 0 && (
@@ -794,9 +848,17 @@ export default function CheckoutPage() {
                       <Separator />
 
                       <div className="flex justify-between text-lg font-bold">
-                        <span className="text-primary">{formatPrice(grandTotal)}</span>
+                        <span className="text-primary">
+                          {shippingCost === null ? '—' : formatPrice(grandTotal)}
+                        </span>
                         <span>الإجمالي</span>
                       </div>
+
+                      {shippingCost === null && (
+                        <p className="text-xs text-muted-foreground text-center">
+                          اختر المحافظة لمعرفة الإجمالي النهائي
+                        </p>
+                      )}
 
                       <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground pt-4 border-t">
                         <Shield className="h-4 w-4 text-green-600" />
