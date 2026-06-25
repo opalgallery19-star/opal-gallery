@@ -573,12 +573,12 @@ export default function CheckoutPage() {
 
                         <div className="grid sm:grid-cols-2 gap-4">
                           <div className="space-y-2">
-                            <Label htmlFor="street">اسم الشارع *</Label>
+                            <Label htmlFor="street">العنوان بالتفصيل *</Label>
                             <Input
                               id="street"
                               value={shippingData.street}
                               onChange={e => setShippingData({ ...shippingData, street: e.target.value })}
-                              placeholder="مثال: شارع ....."
+                              placeholder="مثل : المحافظه / المركز /والبلد"
                             />
                           </div>
                           <div className="space-y-2">
