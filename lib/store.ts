@@ -217,37 +217,27 @@ export const useAuthStore = create<AuthStore>()(
           return { success: true }
         }
 
-        const { users } = get()
-        const existingUser = users.find(u => u.email.toLowerCase() === email.toLowerCase())
+        // ❌ لو الإيميل/الباسورد غلط، Supabase بترجع error هنا.
+        // رجّع الخطأ الحقيقي للمستخدم بدل ما تكمل تبص في users المحليين
+        // أو الأسوأ — تعمل حساب جديد بدون أي تحقق فعلي من الباسورد.
+        set({ isLoading: false })
 
-        if (existingUser) {
-          set({ user: existingUser, isAuthenticated: true, isLoading: false })
-          useCartStore.getState().setOwner(existingUser.id)
-          return { success: true }
+        if (error) {
+          const msg = error.message.toLowerCase()
+          if (msg.includes('invalid login credentials')) {
+            return { success: false, error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة' }
+          }
+          if (msg.includes('email not confirmed')) {
+            return { success: false, error: 'يرجى تأكيد بريدك الإلكتروني أولاً' }
+          }
+          return { success: false, error: 'حدث خطأ في تسجيل الدخول' }
         }
 
-        const newUser: User = {
-          id: generateId(),
-          email: email.toLowerCase(),
-          name: email.split('@')[0],
-          role: email.toLowerCase() === ADMIN_EMAIL ? 'admin' : 'customer',
-          createdAt: new Date().toISOString(),
-          loyaltyPoints: 0,
-          loyaltyTier: 'bronze',
-          totalSpent: 0,
-        }
-
-        set(state => ({
-          users: [...state.users, newUser],
-          user: newUser,
-          isAuthenticated: true,
-          isLoading: false,
-        }))
-        useCartStore.getState().setOwner(newUser.id)
-        return { success: true }
+        return { success: false, error: 'حدث خطأ في تسجيل الدخول' }
       },
 
       // ✅ signUp معدّلة — بتستخدم Supabase وبتبعت إيميل تأكيد
+      // وبتكشف الحساب الموجود قبل كده حتى لو Supabase ما رجّعت error
       signUp: async (email, password, name) => {
         set({ isLoading: true })
 
@@ -260,15 +250,23 @@ export const useAuthStore = create<AuthStore>()(
           },
         })
 
+        set({ isLoading: false })
+
+        // ❶ الحالة الأولى: Supabase رجّعت error واضح (بتحصل لو تأكيد الإيميل متعطّل)
         if (error) {
-          set({ isLoading: false })
-          if (error.message.includes('already registered')) {
+          const msg = error.message.toLowerCase()
+          if (msg.includes('already registered') || msg.includes('already exists') || msg.includes('user already')) {
             return { success: false, error: 'البريد الإلكتروني مسجل مسبقاً' }
           }
           return { success: false, error: 'حدث خطأ في إنشاء الحساب' }
         }
 
-        set({ isLoading: false })
+        // ❷ الحالة الثانية (الأكثر شيوعاً): تأكيد الإيميل مفعّل،
+        // Supabase ما بترجع error لأسباب أمان، لكن بترجع user
+        // بـ identities array فاضية لو الإيميل مسجل قبل كده فعلاً
+        if (data.user && data.user.identities && data.user.identities.length === 0) {
+          return { success: false, error: 'البريد الإلكتروني مسجل مسبقاً' }
+        }
 
         // ✅ لو Supabase محتاج تأكيد إيميل، مش هيرجع session فوراً
         if (data.session === null) {
