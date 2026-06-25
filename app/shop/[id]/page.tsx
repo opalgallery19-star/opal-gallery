@@ -103,7 +103,7 @@ export default function ProductDetailPage() {
 
   const [customWallImage, setCustomWallImage] = useState<string | null>(null)
   const wallImageInputRef = useRef<HTMLInputElement>(null)
-  const cameraInputRef = useRef<HTMLInputElement>(null) // ✅ ref للكاميرا
+  const cameraInputRef = useRef<HTMLInputElement>(null)
 
   const [paintingPos, setPaintingPos] = useState({ x: 50, y: 12 })
   const [paintingSize, setPaintingSize] = useState(180)
@@ -135,6 +135,7 @@ export default function ProductDetailPage() {
       const mapped = {
         ...data,
         titleAr: data.title_ar || '',
+        subtitle: data.subtitle || '', // ✅ جديد
         descriptionAr: data.description_ar || '',
         artistAr: data.artist_ar || '',
         artistBioAr: data.artist_bio_ar || '',
@@ -188,6 +189,7 @@ export default function ProductDetailPage() {
         setRelatedProducts(related.map(p => ({
           ...p,
           titleAr: p.title_ar || '',
+          subtitle: p.subtitle || '', // ✅ جديد (يفيد كارت المنتجات المشابهة)
           descriptionAr: p.description_ar || '',
           artistAr: p.artist_ar || '',
           categoryAr: p.category_ar || '',
@@ -302,7 +304,7 @@ export default function ProductDetailPage() {
     setReviewComment(''); setReviewRating(5); setReviewImages([])
   }
 
-  // ✅ رفع صورة الحيطة (مشترك بين الكاميرا والمعرض)
+  // رفع صورة الحيطة (مشترك بين الكاميرا والمعرض)
   const handleWallImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -315,7 +317,6 @@ export default function ProductDetailPage() {
       toast.success('تم رفع صورة الحائط!')
     }
     reader.readAsDataURL(file)
-    // reset عشان لو اختار نفس الصورة تاني مرة يشتغل
     e.target.value = ''
   }
 
@@ -518,7 +519,7 @@ export default function ProductDetailPage() {
                 </CardContent>
               </Card>
 
-              {/* ✅ Wall Visualizer */}
+              {/* Wall Visualizer */}
               <Dialog open={wallVisualizerOpen} onOpenChange={setWallVisualizerOpen}>
                 <DialogTrigger asChild>
                   <Button variant="outline" className="w-full">
@@ -531,10 +532,9 @@ export default function ProductDetailPage() {
                   </DialogHeader>
                   <div className="space-y-4">
 
-                    {/* ✅ خيارات رفع صورة الحيطة */}
+                    {/* خيارات رفع صورة الحيطة */}
                     <div className="flex items-center gap-3">
 
-                      {/* input المعرض */}
                       <input
                         ref={wallImageInputRef}
                         type="file"
@@ -543,7 +543,6 @@ export default function ProductDetailPage() {
                         onChange={handleWallImageUpload}
                       />
 
-                      {/* input الكاميرا */}
                       <input
                         ref={cameraInputRef}
                         type="file"
@@ -554,7 +553,6 @@ export default function ProductDetailPage() {
                       />
 
                       {!customWallImage ? (
-                        /* لو مفيش صورة — زرارين: كاميرا + معرض */
                         <div className="flex gap-2 flex-1">
                           <Button
                             variant="outline"
@@ -579,7 +577,6 @@ export default function ProductDetailPage() {
                           </Button>
                         </div>
                       ) : (
-                        /* لو في صورة — زرار تغيير + إزالة */
                         <div className="flex gap-2 flex-1">
                           <Button
                             variant="outline"
@@ -607,7 +604,7 @@ export default function ProductDetailPage() {
                       </p>
                     )}
 
-                    {/* ✅ منطقة المعاينة */}
+                    {/* منطقة المعاينة */}
                     <div
                       ref={containerRef}
                       className="relative rounded-xl overflow-hidden select-none"
@@ -723,7 +720,18 @@ export default function ProductDetailPage() {
             <div className="space-y-6">
               <div>
                 <p className="text-muted-foreground mb-2">{product.categoryAr}</p>
-                <h1 className="text-3xl md:text-4xl font-bold font-serif mb-4 text-balance">{product.titleAr}</h1>
+                <h1 className="text-3xl md:text-4xl font-bold font-serif mb-2 text-balance">{product.titleAr}</h1>
+
+                {/* ✅ Subtitle — يظهر فقط لو موجود */}
+                {product.subtitle && (
+                  <p
+                    className="text-sm font-medium mb-4"
+                    style={{ color: '#C9A84C' }}
+                  >
+                    {product.subtitle}
+                  </p>
+                )}
+
                 {averageRating > 0 && (
                   <div className="flex items-center gap-2 mb-4">
                     <div className="flex">
