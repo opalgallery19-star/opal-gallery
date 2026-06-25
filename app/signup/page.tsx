@@ -19,7 +19,8 @@ export default function SignUpPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [confirmed, setConfirmed] = useState(false) // ✅ شاشة التأكيد
+  const [confirmed, setConfirmed] = useState(false) // ✅ شاشة "تحقق من إيميلك"
+  const [emailExists, setEmailExists] = useState(false) // ✅ شاشة "الحساب موجود بالفعل"
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -41,18 +42,47 @@ export default function SignUpPage() {
 
     if (result.success) {
       if (result.needsConfirmation) {
-        // ✅ عرض شاشة "تحقق من إيميلك"
         setConfirmed(true)
       } else {
         toast.success('تم إنشاء الحساب بنجاح')
         router.push('/')
       }
+    } else if (result.error?.includes('مسجل مسبقاً')) {
+      // ✅ الحساب موجود قبل كده — شاشة مخصصة بدل toast عابر
+      setEmailExists(true)
     } else {
       toast.error(result.error || 'حدث خطأ في إنشاء الحساب')
     }
   }
 
-  // ✅ شاشة التأكيد
+  // ✅ شاشة "الحساب موجود بالفعل"
+  if (emailExists) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <Card className="w-full max-w-md border-primary/20 text-center">
+          <CardHeader className="space-y-4">
+            <div className="text-5xl">👋</div>
+            <CardTitle className="text-2xl font-bold">الحساب ده موجود بالفعل</CardTitle>
+            <CardDescription className="text-base leading-relaxed">
+              البريد الإلكتروني
+              <span className="font-bold text-primary block mt-1" dir="ltr">{email}</span>
+              مسجل بالفعل عندنا، جرّب تسجل دخولك أو استخدم "نسيت كلمة المرور"
+            </CardDescription>
+          </CardHeader>
+          <CardFooter className="flex flex-col gap-3">
+            <Button className="w-full bg-primary hover:bg-primary/90" onClick={() => router.push('/signin')}>
+              تسجيل الدخول
+            </Button>
+            <Button variant="outline" className="w-full" onClick={() => setEmailExists(false)}>
+              استخدام إيميل تاني
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
+    )
+  }
+
+  // ✅ شاشة "تحقق من إيميلك"
   if (confirmed) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
