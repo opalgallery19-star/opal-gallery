@@ -22,7 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useParams, notFound } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
-import { trackAddToCart } from '@/lib/analytics' // ✅ تتبع ضغطة "أضف للسلة"
+import { trackAddToCart } from '@/lib/analytics'
 import {
   ShoppingCart, Share2, ArrowRight, Check, Palette,
   Ruler, Calendar, Paintbrush, User, Sun, Lightbulb,
@@ -40,7 +40,6 @@ type ProductImageEntry = {
   url: string
   frameId: string
 }
-// ✅ نوع التقييم مطابق لجدول reviews في Supabase
 type SupabaseReview = {
   id: string
   product_id: string
@@ -93,7 +92,6 @@ export default function ProductDetailPage() {
   const [waitlistEmail, setWaitlistEmail] = useState('')
   const [waitlistPhone, setWaitlistPhone] = useState('')
 
-  // ✅ التقييمات بقت من Supabase مباشرة بدل الـ Zustand store
   const [productReviews, setProductReviews] = useState<SupabaseReview[]>([])
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
@@ -103,19 +101,16 @@ export default function ProductDetailPage() {
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState(0)
 
-  // ✅ الحيطة المخصصة
   const [customWallImage, setCustomWallImage] = useState<string | null>(null)
   const wallImageInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null) // ✅ ref للكاميرا
 
-  // ✅ موضع + حجم اللوحة
   const [paintingPos, setPaintingPos] = useState({ x: 50, y: 12 })
-  const [paintingSize, setPaintingSize] = useState(180) // px
+  const [paintingSize, setPaintingSize] = useState(180)
 
-  // Drag state
   const isDragging = useRef(false)
   const dragStart = useRef({ mouseX: 0, mouseY: 0, paintingX: 0, paintingY: 0 })
 
-  // Resize state (corner handle)
   const isResizing = useRef(false)
   const resizeStart = useRef({ mouseX: 0, mouseY: 0, startSize: 180 })
 
@@ -202,8 +197,6 @@ export default function ProductDetailPage() {
           framingOptions: DEFAULT_FRAMING,
         })))
       }
-
-      // ✅ جلب التقييمات الخاصة بالمنتج من Supabase
       const { data: reviewsData, error: reviewsError } = await supabase
         .from('reviews')
         .select('*')
@@ -214,7 +207,6 @@ export default function ProductDetailPage() {
       } else {
         setProductReviews(reviewsData || [])
       }
-
       setLoading(false)
     }
     fetchProduct()
@@ -256,11 +248,10 @@ export default function ProductDetailPage() {
     product.price + selectedSize.priceModifier + selectedFrame.priceModifier
   const formatPrice = (price: number) => `${price.toLocaleString('ar-EG')} ج.م`
 
-  // ✅ إضافة للسلة + تسجيل الحدث في Analytics
   const handleAddToCart = () => {
     if (product.stock <= 0) { toast.error('عذراً، هذا المنتج غير متوفر حالياً'); return }
     addItem(product, 1, selectedSize, selectedFrame)
-    trackAddToCart(product.id, product.titleAr) // ✅ يسجل الحدث في analytics_events بـ Supabase
+    trackAddToCart(product.id, product.titleAr)
     toast.success('تمت إضافة اللوحة إلى السلة بنجاح')
     openCart()
   }
@@ -284,12 +275,10 @@ export default function ProductDetailPage() {
     setWaitlistEmail(''); setWaitlistPhone('')
   }
 
-  // ✅ إرسال التقييم مباشرة لجدول reviews في Supabase
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!isAuthenticated || !user) { toast.error('يجب تسجيل الدخول لإضافة تقييم'); return }
     if (!reviewComment.trim()) { toast.error('الرجاء كتابة تعليق'); return }
-
     setSubmittingReview(true)
     const { data, error } = await supabase
       .from('reviews')
@@ -303,20 +292,17 @@ export default function ProductDetailPage() {
       .select()
       .single()
     setSubmittingReview(false)
-
     if (error) {
       console.error('Failed to submit review:', error)
       toast.error('حصل خطأ أثناء إرسال التقييم، حاول تاني')
       return
     }
-
-    // ✅ نضيف التقييم الجديد فوق القايمة فوراً من غير ما نعمل refetch كامل
     setProductReviews(prev => [data, ...prev])
     toast.success('تم إرسال تقييمك بنجاح')
     setReviewComment(''); setReviewRating(5); setReviewImages([])
   }
 
-  // ✅ رفع صورة الحيطة
+  // ✅ رفع صورة الحيطة (مشترك بين الكاميرا والمعرض)
   const handleWallImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -329,10 +315,12 @@ export default function ProductDetailPage() {
       toast.success('تم رفع صورة الحائط!')
     }
     reader.readAsDataURL(file)
+    // reset عشان لو اختار نفس الصورة تاني مرة يشتغل
+    e.target.value = ''
   }
 
   // ================================================================
-  // Drag handlers (move)
+  // Drag handlers
   // ================================================================
   const handleMouseDown = (e: React.MouseEvent) => {
     if (isResizing.current) return
@@ -349,8 +337,6 @@ export default function ProductDetailPage() {
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!containerRef.current) return
     const rect = containerRef.current.getBoundingClientRect()
-
-    // Resize
     if (isResizing.current) {
       const dx = e.clientX - resizeStart.current.mouseX
       const dy = e.clientY - resizeStart.current.mouseY
@@ -359,8 +345,6 @@ export default function ProductDetailPage() {
       setPaintingSize(newSize)
       return
     }
-
-    // Drag
     if (!isDragging.current) return
     const dx = ((e.clientX - dragStart.current.mouseX) / rect.width) * 100
     const dy = ((e.clientY - dragStart.current.mouseY) / rect.height) * 100
@@ -375,9 +359,6 @@ export default function ProductDetailPage() {
     isResizing.current = false
   }
 
-  // ================================================================
-  // Touch handlers (move + resize via pinch not implemented — use slider)
-  // ================================================================
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return
     const touch = e.touches[0]
@@ -403,9 +384,6 @@ export default function ProductDetailPage() {
     })
   }
 
-  // ================================================================
-  // Corner resize handle mouse down
-  // ================================================================
   const handleResizeMouseDown = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -553,8 +531,10 @@ export default function ProductDetailPage() {
                   </DialogHeader>
                   <div className="space-y-4">
 
-                    {/* ✅ زرار رفع صورة الحيطة */}
+                    {/* ✅ خيارات رفع صورة الحيطة */}
                     <div className="flex items-center gap-3">
+
+                      {/* input المعرض */}
                       <input
                         ref={wallImageInputRef}
                         type="file"
@@ -562,14 +542,62 @@ export default function ProductDetailPage() {
                         className="hidden"
                         onChange={handleWallImageUpload}
                       />
-                      <Button variant="outline" size="sm" className="flex-1" onClick={() => wallImageInputRef.current?.click()}>
-                        <Upload className="ml-2 h-4 w-4" />
-                        {customWallImage ? 'تغيير صورة حائطك' : 'أضف صورة حائطك'}
-                      </Button>
-                      {customWallImage && (
-                        <Button variant="ghost" size="sm" onClick={() => { setCustomWallImage(null); setPaintingPos({ x: 50, y: 12 }); setPaintingSize(180) }}>
-                          <X className="h-4 w-4" /><span className="mr-1">إزالة</span>
-                        </Button>
+
+                      {/* input الكاميرا */}
+                      <input
+                        ref={cameraInputRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        className="hidden"
+                        onChange={handleWallImageUpload}
+                      />
+
+                      {!customWallImage ? (
+                        /* لو مفيش صورة — زرارين: كاميرا + معرض */
+                        <div className="flex gap-2 flex-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => cameraInputRef.current?.click()}
+                          >
+                            <svg className="ml-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                              <circle cx="12" cy="13" r="4"/>
+                            </svg>
+                            صوّر الأوضة
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => wallImageInputRef.current?.click()}
+                          >
+                            <Upload className="ml-2 h-4 w-4" />
+                            من المعرض
+                          </Button>
+                        </div>
+                      ) : (
+                        /* لو في صورة — زرار تغيير + إزالة */
+                        <div className="flex gap-2 flex-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => wallImageInputRef.current?.click()}
+                          >
+                            <Upload className="ml-2 h-4 w-4" />
+                            تغيير الصورة
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => { setCustomWallImage(null); setPaintingPos({ x: 50, y: 12 }); setPaintingSize(180) }}
+                          >
+                            <X className="h-4 w-4" /><span className="mr-1">إزالة</span>
+                          </Button>
+                        </div>
                       )}
                     </div>
 
@@ -590,7 +618,6 @@ export default function ProductDetailPage() {
                       onTouchMove={handleTouchMove}
                       onTouchEnd={() => { isDragging.current = false }}
                     >
-                      {/* خلفية الحيطة */}
                       <img
                         src={customWallImage || '/decor.jpg'}
                         alt="حائط"
@@ -598,7 +625,7 @@ export default function ProductDetailPage() {
                       />
                       <div className="absolute top-0 inset-x-0 h-8" style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.18), transparent)' }} />
 
-                      {/* ✅ اللوحة القابلة للسحب والتكبير */}
+                      {/* اللوحة القابلة للسحب */}
                       <div
                         style={{
                           position: 'absolute',
@@ -612,7 +639,6 @@ export default function ProductDetailPage() {
                         onMouseDown={customWallImage ? handleMouseDown : undefined}
                         onTouchStart={customWallImage ? handleTouchStart : undefined}
                       >
-                        {/* ظل */}
                         <div style={{
                           position: 'absolute', inset: 0,
                           transform: 'translateY(8px) scaleX(0.9)',
@@ -620,8 +646,6 @@ export default function ProductDetailPage() {
                           backgroundColor: 'rgba(0,0,0,0.5)',
                           borderRadius: '4px', zIndex: 0,
                         }} />
-
-                        {/* اللوحة */}
                         <div className="relative aspect-[4/5] rounded-sm overflow-hidden" style={{ zIndex: 1 }}>
                           <img
                             src={displayImage}
@@ -636,17 +660,13 @@ export default function ProductDetailPage() {
                             }}
                           />
                         </div>
-
-                        {/* ✅ Corner resize handle — يظهر فقط لو في صورة حيطة */}
                         {customWallImage && (
                           <div
                             onMouseDown={handleResizeMouseDown}
                             style={{
                               position: 'absolute',
-                              bottom: -8,
-                              right: -8,
-                              width: 20,
-                              height: 20,
+                              bottom: -8, right: -8,
+                              width: 20, height: 20,
                               background: 'white',
                               border: '2px solid hsl(var(--primary))',
                               borderRadius: '50%',
@@ -666,7 +686,7 @@ export default function ProductDetailPage() {
                       </div>
                     </div>
 
-                    {/* ✅ Slider للتحكم في الحجم */}
+                    {/* Slider للتحكم في الحجم */}
                     {customWallImage && (
                       <div className="flex items-center gap-3 px-1">
                         <button
@@ -694,7 +714,6 @@ export default function ProductDetailPage() {
                         </span>
                       </div>
                     )}
-
                   </div>
                 </DialogContent>
               </Dialog>
