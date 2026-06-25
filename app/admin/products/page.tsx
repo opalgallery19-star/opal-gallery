@@ -55,6 +55,7 @@ type SupabaseProduct = {
   id: string
   title: string
   title_ar: string
+  subtitle: string | null // ✅ جديد
   price: number
   old_price: number | null
   discount_percentage: number | null
@@ -77,7 +78,7 @@ type SupabaseProduct = {
   medium_ar: string
   year: number
   featured: boolean
-  is_new: boolean        // ✅ جديد
+  is_new: boolean
   created_at: string
   dominant_colors: string[]
   frame_color: string
@@ -86,6 +87,7 @@ type SupabaseProduct = {
 type ProductFormData = {
   title: string
   titleAr: string
+  subtitle: string // ✅ جديد
   price: string
   oldPrice: string
   discountPercentage: string
@@ -107,7 +109,7 @@ type ProductFormData = {
   mediumAr: string
   year: string
   featured: boolean
-  isNew: boolean         // ✅ جديد
+  isNew: boolean
   frameColor: string
   selectedSizeIds: string[]
   selectedColorIds: string[]
@@ -430,6 +432,20 @@ const ProductForm = ({
           <Label>اسم المنتج (إنجليزي)</Label>
           <Input value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} placeholder="Desert Sunset" dir="ltr" className="text-left" />
         </div>
+      </div>
+
+      {/* ✅ العنوان التعريفي / Subtitle — بعد اسم المنتج مباشرة */}
+      <div className="space-y-2">
+        <Label htmlFor="subtitle">العنوان التعريفي / Subtitle</Label>
+        <Input
+          id="subtitle"
+          value={formData.subtitle}
+          onChange={(e) => setFormData({ ...formData, subtitle: e.target.value })}
+          placeholder="مثال: لوحة من مجموعة الواحات المحدودة"
+        />
+        <p className="text-xs text-muted-foreground">
+          سطر صغير يظهر تحت اسم اللوحة في الكارت وصفحة المنتج — اختياري.
+        </p>
       </div>
 
       {/* الكمية */}
@@ -808,7 +824,7 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* ✅ مميز + مضاف حديثاً */}
+      {/* مميز + مضاف حديثاً */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <Switch
@@ -819,7 +835,6 @@ const ProductForm = ({
           <Label htmlFor="featured">منتج مميز</Label>
         </div>
 
-        {/* ✅ سويتش "مضاف حديثاً" الجديد */}
         <div className="flex items-center gap-2">
           <Switch
             id="isNew"
@@ -862,15 +877,15 @@ export default function AdminProductsPage() {
     artists: [], artistsAr: [], categories: [], mediums: [], sizes: [], prices: [], bios: [],
   })
 
-  // ✅ isNew مضاف في getInitialFormData
+  // ✅ subtitle مضاف في getInitialFormData
   const getInitialFormData = (): ProductFormData => ({
-    title: '', titleAr: '', price: '', oldPrice: '', discountPercentage: '',
+    title: '', titleAr: '', subtitle: '', price: '', oldPrice: '', discountPercentage: '',
     description: '', descriptionAr: '', image: '', images: [],
     newImageUrl: '', newImageFrameId: availableFrames[0]?.id || 'none',
     stock: '', category: '', artist: '', artistAr: '', artistBio: '', artistBioAr: '',
     size: '', sizeAr: '', medium: '', mediumAr: '',
     year: new Date().getFullYear().toString(), featured: false,
-    isNew: false,          // ✅
+    isNew: false,
     frameColor: 'none',
     selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
     selectedColorIds: [],
@@ -941,7 +956,7 @@ export default function AdminProductsPage() {
 
   const resetForm = () => setFormData(getInitialFormData())
 
-  // ✅ is_new مضاف في buildSupabasePayload
+  // ✅ subtitle مضاف في buildSupabasePayload
   const buildSupabasePayload = () => {
     const availableFrameIds = [...new Set(
       formData.images
@@ -952,6 +967,7 @@ export default function AdminProductsPage() {
     return {
       title: formData.title || formData.titleAr,
       title_ar: formData.titleAr,
+      subtitle: formData.subtitle.trim() || null,
       price: parseFloat(formData.price),
       old_price: formData.oldPrice ? parseFloat(formData.oldPrice) : null,
       discount_percentage: formData.discountPercentage ? parseFloat(formData.discountPercentage) : null,
@@ -974,7 +990,7 @@ export default function AdminProductsPage() {
       medium_ar: formData.mediumAr,
       year: parseInt(formData.year) || new Date().getFullYear(),
       featured: formData.featured,
-      is_new: formData.isNew,      // ✅
+      is_new: formData.isNew,
       frame_color: formData.frameColor,
       dominant_colors: formData.selectedColorIds,
       available_frame_ids: availableFrameIds,
@@ -1032,7 +1048,7 @@ export default function AdminProductsPage() {
     fetchProducts()
   }
 
-  // ✅ is_new مضاف في openEditDialog
+  // ✅ subtitle مضاف في openEditDialog
   const openEditDialog = async (product: SupabaseProduct) => {
     setEditingProduct(product)
     const { data: imgs } = await supabase
@@ -1042,6 +1058,7 @@ export default function AdminProductsPage() {
       : (product.image ? [{ url: product.image, frameId: 'none' }] : [])
     setFormData({
       title: product.title || '', titleAr: product.title_ar || '',
+      subtitle: product.subtitle || '',
       price: product.price?.toString() || '', oldPrice: product.old_price?.toString() || '',
       discountPercentage: product.discount_percentage?.toString() || '',
       description: product.description || '', descriptionAr: product.description_ar || '',
@@ -1053,7 +1070,7 @@ export default function AdminProductsPage() {
       medium: product.medium || '', mediumAr: product.medium_ar || '',
       year: product.year?.toString() || new Date().getFullYear().toString(),
       featured: product.featured || false,
-      isNew: product.is_new || false,   // ✅
+      isNew: product.is_new || false,
       frameColor: product.frame_color || 'none',
       selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
       selectedColorIds: product.dominant_colors || [],
@@ -1173,6 +1190,10 @@ export default function AdminProductsPage() {
                           <TableCell>
                             <div>
                               <p className="font-medium">{product.title_ar}</p>
+                              {/* ✅ عرض الـ subtitle في الجدول لو موجود */}
+                              {product.subtitle && (
+                                <p className="text-xs text-muted-foreground italic">{product.subtitle}</p>
+                              )}
                               <p className="text-sm text-muted-foreground">{product.artist_ar}</p>
                             </div>
                           </TableCell>
@@ -1199,7 +1220,6 @@ export default function AdminProductsPage() {
                           <TableCell>
                             <div className="flex flex-col gap-1">
                               {product.featured && <Badge className="bg-primary text-primary-foreground w-fit">مميز</Badge>}
-                              {/* ✅ badge "جديد" */}
                               {product.is_new && (
                                 <Badge style={{ background: '#0A1729', color: '#C9A84C', border: '1px solid #C9A84C' }} className="w-fit">جديد</Badge>
                               )}
