@@ -19,13 +19,13 @@ import { supabase } from '@/lib/supabase'
 import { PAINTING_COLORS } from '@/lib/colors'
 import Image from 'next/image'
 
-type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'newest'
+// ✅ إضافة 'new-arrivals' كـ SortOption
+type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'newest' | 'new-arrivals'
 
 function ShopContent() {
   const searchParams = useSearchParams()
 
   const [products, setProducts] = useState<any[]>([])
-  // التصنيفات الديناميكية من Supabase
   const [dynamicCategories, setDynamicCategories] = useState<{ id: string; nameAr: string }[]>([])
 
   useEffect(() => {
@@ -51,7 +51,6 @@ function ShopContent() {
 
       setProducts(mappedProducts)
 
-      // ── استخرج التصنيفات الفريدة من المنتجات ──────────────────────────
       const seen = new Set<string>()
       const cats: { id: string; nameAr: string }[] = []
       mappedProducts.forEach(p => {
@@ -76,7 +75,11 @@ function ShopContent() {
   const [selectedArtists, setSelectedArtists] = useState<string[]>([])
   const [selectedColors, setSelectedColors] = useState<string[]>([])
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 10000])
-  const [sortBy, setSortBy] = useState<SortOption>('featured')
+
+  // ✅ قراءة sort من URL params (لو جاي من رابط "وصل حديثاً")
+  const [sortBy, setSortBy] = useState<SortOption>(
+    (searchParams.get('sort') as SortOption) || 'featured'
+  )
 
   const artists = useMemo(() => getUniqueArtists(products), [products])
 
@@ -122,7 +125,6 @@ function ShopContent() {
       result = result.filter(p => selectedArtists.includes(p.artist))
     }
 
-    // ── فلتر الألوان: تقاطع بين الألوان المختارة وألوان اللوحة ──────────
     if (selectedColors.length > 0) {
       result = result.filter(p =>
         Array.isArray(p.dominantColors) &&
@@ -140,6 +142,11 @@ function ShopContent() {
         result.sort((a, b) => b.price - a.price)
         break
       case 'newest':
+        result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        break
+      // ✅ فلتر المضاف حديثاً
+      case 'new-arrivals':
+        result = result.filter(p => p.is_new === true)
         result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
         break
       case 'featured':
@@ -186,7 +193,7 @@ function ShopContent() {
 
       <Separator />
 
-      {/* التصنيفات — ديناميكية من Supabase */}
+      {/* التصنيفات */}
       <div>
         <Label className="mb-3 block">التصنيفات</Label>
         {dynamicCategories.length === 0 ? (
@@ -432,12 +439,26 @@ function ShopContent() {
 
                   <span style={{ fontSize: 13, color: '#888' }}>
                     {filteredProducts.length} نتيجة
+                    {/* ✅ إشارة بصرية عند تفعيل "وصل حديثاً" */}
+                    {sortBy === 'new-arrivals' && (
+                      <span style={{
+                        marginRight: 8,
+                        display: 'inline-flex', alignItems: 'center', gap: 4,
+                        background: 'rgba(10,23,41,0.07)',
+                        border: '1px solid rgba(201,168,76,0.3)',
+                        color: '#A07830', fontSize: 11,
+                        padding: '2px 8px',
+                      }}>
+                        ✦ المضاف حديثاً فقط
+                      </span>
+                    )}
                   </span>
                 </div>
 
+                {/* ✅ Select مع خيار "المضاف حديثاً" */}
                 <Select value={sortBy} onValueChange={(value) => setSortBy(value as SortOption)}>
                   <SelectTrigger style={{
-                    width: 200,
+                    width: 220,
                     background: '#F8F4EA',
                     border: '1px solid #E0D5B0',
                     color: '#0D1F3C',
@@ -447,6 +468,7 @@ function ShopContent() {
                   <SelectContent>
                     <SelectItem value="featured">المميزة أولاً</SelectItem>
                     <SelectItem value="newest">الأحدث</SelectItem>
+                    <SelectItem value="new-arrivals">🆕 المضاف حديثاً</SelectItem>
                     <SelectItem value="price-asc">السعر: من الأقل للأعلى</SelectItem>
                     <SelectItem value="price-desc">السعر: من الأعلى للأقل</SelectItem>
                   </SelectContent>
@@ -460,7 +482,10 @@ function ShopContent() {
               >
                 {filteredProducts.length === 0 ? (
                   <div className="col-span-3 text-center py-20" style={{ color: '#888', background: '#F8F4EA' }}>
-                    لا توجد منتجات مطابقة
+                    {sortBy === 'new-arrivals'
+                      ? 'لا توجد منتجات مضافة حديثاً حالياً'
+                      : 'لا توجد منتجات مطابقة'
+                    }
                   </div>
                 ) : (
                   filteredProducts.map((product) => (
@@ -469,7 +494,7 @@ function ShopContent() {
                     </div>
                   ))
                 )}
-            </div>
+              </div>
 
             </div>
           </div>
