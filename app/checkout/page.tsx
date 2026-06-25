@@ -578,7 +578,7 @@ export default function CheckoutPage() {
                               id="street"
                               value={shippingData.street}
                               onChange={e => setShippingData({ ...shippingData, street: e.target.value })}
-                              placeholder="مثال: شارع التحرير"
+                              placeholder="مثال: شارع ....."
                             />
                           </div>
                           <div className="space-y-2">
@@ -614,7 +614,7 @@ export default function CheckoutPage() {
                               id="landmark"
                               value={shippingData.landmark}
                               onChange={e => setShippingData({ ...shippingData, landmark: e.target.value })}
-                              placeholder="مثال: جنب صيدلية العزبي"
+                              placeholder="مثال: جنب صيدلية ...."
                             />
                           </div>
                         </div>
