@@ -6,7 +6,7 @@ import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
-import { Truck, Shield, Star, ArrowLeft } from 'lucide-react'
+import { Truck, Shield, Star, ArrowLeft, Sparkles } from 'lucide-react'
 import { DEFAULT_SIZES, DEFAULT_FRAMING } from '@/lib/types'
 
 // ── Marquee Text (خط متحرك) ──────────────────────────────────────────────────
@@ -46,6 +46,7 @@ function MarqueeText() {
 export default function HomePage() {
   const [products, setProducts] = useState<any[]>([])
   const [featuredProducts, setFeaturedProducts] = useState<any[]>([])
+  const [newProducts, setNewProducts] = useState<any[]>([])   // ✅ جديد
   const [dynamicCategories, setDynamicCategories] = useState<{ id: string; nameAr: string }[]>([])
   const [isMounted, setIsMounted] = useState(false)
   const [activeSlide, setActiveSlide] = useState(0)
@@ -77,6 +78,7 @@ export default function HomePage() {
 
       setProducts(mapped)
       setFeaturedProducts(mapped.filter(p => p.featured))
+      setNewProducts(mapped.filter(p => p.is_new))   // ✅ فلتر المنتجات الجديدة
 
       const seen = new Set<string>()
       const cats: { id: string; nameAr: string }[] = []
@@ -111,11 +113,10 @@ export default function HomePage() {
       <main className="flex-1">
 
         {/* ══════════════════════════════════════════════════════
-            HERO — تصميم أرقى: لوجو واحد + خلفية مزخرفة + تايبوغرافي محسّن
+            HERO
         ══════════════════════════════════════════════════════ */}
         <section className="relative overflow-hidden" style={{ background: '#0A1729' }}>
 
-          {/* زخارف خلفية ناعمة */}
           <div
             className="absolute pointer-events-none"
             style={{
@@ -139,7 +140,6 @@ export default function HomePage() {
 
           <div className="relative flex flex-col items-center text-center px-5 py-16 lg:px-16 lg:py-24 max-w-3xl mx-auto">
 
-            {/* ── اللوجو الدائري وحده ── */}
             <div className="relative w-24 h-24 lg:w-36 lg:h-36 mb-6 lg:mb-8">
               <div
                 className="absolute -inset-3 rounded-full"
@@ -148,7 +148,6 @@ export default function HomePage() {
               <Image src="/logo.png" alt="Opal Gallery" fill className="object-contain" priority />
             </div>
 
-            {/* ── الفئة + خط ذهبي ── */}
             <div className="flex items-center gap-3 mb-5">
               <div style={{ width: 28, height: 1, background: 'rgba(201,168,76,0.5)' }} />
               <span style={{ letterSpacing: 4, color: '#C9A84C' }} className="text-[11px] lg:text-sm font-medium">
@@ -157,7 +156,6 @@ export default function HomePage() {
               <div style={{ width: 28, height: 1, background: 'rgba(201,168,76,0.5)' }} />
             </div>
 
-            {/* ── العنوان الرئيسي ── */}
             <h1
               style={{ fontFamily: 'serif', fontWeight: 700, color: '#F5F0E0', letterSpacing: 1 }}
               className="text-3xl lg:text-5xl mb-5 lg:mb-6"
@@ -165,7 +163,6 @@ export default function HomePage() {
               لوحات فنية تروي حكايتك
             </h1>
 
-            {/* ── الوصف ── */}
             <p
               style={{ color: 'rgba(245,240,224,0.55)', lineHeight: 1.9 }}
               className="text-sm lg:text-base max-w-xl mb-9 lg:mb-10"
@@ -174,7 +171,6 @@ export default function HomePage() {
               وتضيف لمسة جمال لمنزلك
             </p>
 
-            {/* ── الأزرار ── */}
             <div className="flex gap-3 flex-wrap justify-center mb-12 lg:mb-16">
               <Link href="/shop">
                 <button
@@ -208,7 +204,6 @@ export default function HomePage() {
               </Link>
             </div>
 
-            {/* ── الإحصائيات ── */}
             <div
               className="grid grid-cols-3 w-full max-w-md"
               style={{ borderTop: '1px solid rgba(201,168,76,0.12)', paddingTop: '1.5rem' }}
@@ -248,7 +243,6 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* خط ذهبي سفلي */}
           <div style={{ height: 3, background: 'linear-gradient(90deg, #0A1729, #C9A84C, #E8C96A, #C9A84C, #0A1729)' }} />
         </section>
 
@@ -296,12 +290,11 @@ export default function HomePage() {
         </section>
 
         {/* ══════════════════════════════════════════════════════
-            FEATURED PRODUCTS — Grid عصري
+            FEATURED PRODUCTS
         ══════════════════════════════════════════════════════ */}
         <section style={{ background: '#F8F4EA' }} className="py-12 lg:py-20">
           <div className="container mx-auto px-4">
 
-            {/* العنوان */}
             <div className="flex flex-col sm:flex-row sm:items-end items-start justify-between gap-3 mb-8 lg:mb-10">
               <div>
                 <p style={{ fontSize: 11, letterSpacing: 4, color: '#A07830', marginBottom: 6 }}>FEATURED WORKS</p>
@@ -320,11 +313,9 @@ export default function HomePage() {
               </Link>
             </div>
 
-            {/* Grid مختلف الأحجام */}
             {featured5.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
 
-                {/* اللوحة الرئيسية الكبيرة */}
                 {featured5[0] && (
                   <Link href={`/shop/${featured5[0].id}`} className="block sm:col-span-2 lg:col-span-5 lg:row-span-2">
                     <div className="group relative overflow-hidden cursor-pointer h-[320px] lg:h-full lg:min-h-[480px]" style={{
@@ -355,7 +346,6 @@ export default function HomePage() {
                   </Link>
                 )}
 
-                {/* اللوحات الصغيرة (4 قطع) */}
                 {featured5.slice(1, 5).map((product) => (
                   <Link key={product.id} href={`/shop/${product.id}`} className="block lg:col-span-3">
                     <div className="group relative overflow-hidden cursor-pointer aspect-[4/3]" style={{
@@ -385,7 +375,6 @@ export default function HomePage() {
                           {Number(product.price).toLocaleString('ar-EG')} ج.م
                         </p>
                       </div>
-                      {/* badge */}
                       <div style={{
                         position: 'absolute', top: 8, right: 8,
                         background: 'rgba(10,23,41,0.7)', color: '#C9A84C',
@@ -405,7 +394,154 @@ export default function HomePage() {
         </section>
 
         {/* ══════════════════════════════════════════════════════
-            CATEGORIES — تصميم بطاقات أفقية أنيقة
+            ✅ NEW ARRIVALS — وصل حديثاً
+        ══════════════════════════════════════════════════════ */}
+        {newProducts.length > 0 && (
+          <section style={{ background: '#0A1729' }} className="py-12 lg:py-20">
+            <div className="container mx-auto px-4">
+
+              {/* العنوان */}
+              <div className="flex flex-col sm:flex-row sm:items-end items-start justify-between gap-3 mb-8 lg:mb-10">
+                <div>
+                  <div className="flex items-center gap-3 mb-2">
+                    <p style={{ fontSize: 11, letterSpacing: 4, color: '#C9A84C' }}>NEW ARRIVALS</p>
+                    {/* pulse badge */}
+                    <span style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                      background: 'rgba(201,168,76,0.12)',
+                      border: '1px solid rgba(201,168,76,0.35)',
+                      color: '#C9A84C', fontSize: 10, fontWeight: 700,
+                      padding: '3px 10px', letterSpacing: 1,
+                    }}>
+                      <span style={{
+                        width: 6, height: 6, borderRadius: '50%',
+                        background: '#C9A84C',
+                        display: 'inline-block',
+                        animation: 'pulse-dot 1.5s ease-in-out infinite',
+                      }} />
+                      جديد
+                    </span>
+                  </div>
+                  <h2 style={{ fontFamily: 'serif', fontWeight: 700, color: '#F5F0E0' }} className="text-2xl lg:text-3xl">
+                    وصل حديثاً
+                  </h2>
+                  <div style={{ width: 40, height: 3, background: '#C9A84C', marginTop: 10, borderRadius: 2 }} />
+                </div>
+                <Link
+                  href="/shop?sort=new-arrivals"
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 6,
+                    fontSize: 13, color: '#C9A84C', textDecoration: 'none',
+                    border: '1px solid rgba(201,168,76,0.3)',
+                    padding: '8px 16px',
+                  }}
+                >
+                  عرض الكل <ArrowLeft size={14} />
+                </Link>
+              </div>
+
+              {/* Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {newProducts.slice(0, 8).map((product, idx) => (
+                  <Link key={product.id} href={`/shop/${product.id}`}>
+                    <div
+                      className="group relative overflow-hidden cursor-pointer"
+                      style={{
+                        border: '1px solid rgba(201,168,76,0.2)',
+                        background: 'rgba(255,255,255,0.03)',
+                        transition: 'border-color 0.3s',
+                      }}
+                    >
+                      {/* صورة */}
+                      <div className="relative aspect-[3/4] overflow-hidden">
+                        <Image
+                          src={product.image}
+                          alt={product.titleAr}
+                          fill
+                          className="object-cover transition-transform duration-700 group-hover:scale-105"
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                        />
+                        {/* overlay عند hover */}
+                        <div style={{
+                          position: 'absolute', inset: 0,
+                          background: 'linear-gradient(to top, rgba(10,23,41,0.88) 0%, transparent 55%)',
+                        }} />
+
+                        {/* شارة NEW */}
+                        <div style={{
+                          position: 'absolute', top: 10, right: 10,
+                          display: 'flex', alignItems: 'center', gap: 4,
+                          background: '#C9A84C', color: '#0A1729',
+                          fontSize: 9, fontWeight: 800, letterSpacing: 1.5,
+                          padding: '4px 10px',
+                        }}>
+                          <Sparkles size={10} />
+                          NEW
+                        </div>
+
+                        {/* خصم إن وجد */}
+                        {product.discount_percentage && (
+                          <div style={{
+                            position: 'absolute', top: 10, left: 10,
+                            background: '#dc2626', color: '#fff',
+                            fontSize: 10, fontWeight: 700,
+                            padding: '3px 8px',
+                          }}>
+                            خصم {product.discount_percentage}%
+                          </div>
+                        )}
+
+                        {/* المعلومات */}
+                        <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '14px 12px' }}>
+                          <h3 style={{
+                            fontFamily: 'serif', fontSize: 15, fontWeight: 700,
+                            color: '#F5F0E0', marginBottom: 3, lineHeight: 1.3,
+                          }}>
+                            {product.titleAr}
+                          </h3>
+                          <p style={{ fontSize: 11, color: 'rgba(201,168,76,0.8)', marginBottom: 8 }}>
+                            {product.artistAr}
+                          </p>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <div>
+                              {product.old_price && (
+                                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', textDecoration: 'line-through', marginLeft: 6 }}>
+                                  {Number(product.old_price).toLocaleString('ar-EG')}
+                                </span>
+                              )}
+                              <span style={{ fontSize: 14, fontWeight: 700, color: '#C9A84C' }}>
+                                {Number(product.price).toLocaleString('ar-EG')} ج.م
+                              </span>
+                            </div>
+                            <span style={{
+                              fontSize: 11, color: 'rgba(245,240,224,0.5)',
+                              display: 'flex', alignItems: 'center', gap: 4,
+                              opacity: 0, transition: 'opacity 0.3s',
+                            }}
+                              className="group-hover:opacity-100"
+                            >
+                              اعرض <ArrowLeft size={11} />
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
+              <style>{`
+                @keyframes pulse-dot {
+                  0%, 100% { opacity: 1; transform: scale(1); }
+                  50% { opacity: 0.5; transform: scale(1.4); }
+                }
+              `}</style>
+            </div>
+          </section>
+        )}
+
+        {/* ══════════════════════════════════════════════════════
+            CATEGORIES
         ══════════════════════════════════════════════════════ */}
         <section style={{ background: '#0A1729' }} className="py-12 lg:py-20">
           <div className="container mx-auto px-4">
@@ -434,7 +570,6 @@ export default function HomePage() {
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
                 {dynamicCategories.map((category, index) => {
-                  // أول منتج في هذا التصنيف كـ background
                   const catProduct = products.find(p => p.category === category.id)
                   const count = products.filter(p => p.category === category.id).length
 
@@ -443,7 +578,6 @@ export default function HomePage() {
                       <div className="group relative aspect-[4/3] overflow-hidden cursor-pointer" style={{
                         border: '1px solid rgba(201,168,76,0.2)',
                       }}>
-                        {/* خلفية: صورة منتج من التصنيف أو لون داكن */}
                         {catProduct ? (
                           <Image
                             src={catProduct.image}
@@ -459,14 +593,12 @@ export default function HomePage() {
                           }} />
                         )}
 
-                        {/* overlay */}
                         <div style={{
                           position: 'absolute', inset: 0,
                           background: 'linear-gradient(to top, rgba(10,23,41,0.92) 0%, rgba(10,23,41,0.4) 60%, rgba(10,23,41,0.1) 100%)',
                           transition: 'background 0.3s',
                         }} />
 
-                        {/* المحتوى */}
                         <div className="absolute inset-0 flex flex-col justify-end p-4">
                           <div style={{
                             display: 'inline-block', width: 32, height: 2,
@@ -506,7 +638,7 @@ export default function HomePage() {
         </section>
 
         {/* ══════════════════════════════════════════════════════
-            CTA — قسم نهائي أنيق
+            CTA
         ══════════════════════════════════════════════════════ */}
         <section style={{
           background: '#F8F4EA',
@@ -517,7 +649,6 @@ export default function HomePage() {
               background: '#0A1729',
               overflow: 'hidden',
             }}>
-              {/* نص */}
               <div className="relative px-6 py-10 lg:px-16 lg:py-16">
                 <div className="hidden sm:block" style={{
                   position: 'absolute', top: 0, bottom: 0, left: 0,
@@ -546,7 +677,6 @@ export default function HomePage() {
                 </Link>
               </div>
 
-              {/* شبكة صور صغيرة */}
               <div className="grid grid-cols-2 gap-0.5 min-h-[220px] sm:min-h-0">
                 {products.slice(0, 4).map((p) => (
                   <div key={p.id} className="relative aspect-square">
