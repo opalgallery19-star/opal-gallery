@@ -178,7 +178,7 @@ interface AuthStore {
   isLoading: boolean
   isHydrated: boolean
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>
-  signUp: (email: string, password: string, name: string) => Promise<{ success: boolean; error?: string }>
+  signUp: (email: string, password: string, name: string) => Promise<{ success: boolean; error?: string; needsConfirmation?: boolean }>
   signOut: () => void
   isAdmin: () => boolean
   addLoyaltyPoints: (userId: string, amount: number) => void
@@ -247,9 +247,7 @@ export const useAuthStore = create<AuthStore>()(
         return { success: true }
       },
 
-      // ✅ signUp معدّلة:
-      // 1) بتكتشف لو الإيميل مسجل بالفعل (حتى في حالة Supabase الخاصة اللي ما بترجع error واضح)
-      // 2) مفيش شاشة "تأكيد الإيميل" خالص — المستخدم بيتسجل ويدخل على طول
+      // ✅ signUp معدّلة — بتستخدم Supabase وبتبعت إيميل تأكيد
       signUp: async (email, password, name) => {
         set({ isLoading: true })
 
@@ -258,31 +256,26 @@ export const useAuthStore = create<AuthStore>()(
           password,
           options: {
             data: { full_name: name },
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
           },
         })
 
         if (error) {
           set({ isLoading: false })
-          if (
-            error.message.includes('already registered') ||
-            error.message.includes('already exists') ||
-            error.message.includes('User already registered')
-          ) {
-            return { success: false, error: 'هذا البريد الإلكتروني مسجل بالفعل، جرّب تسجيل الدخول' }
+          if (error.message.includes('already registered')) {
+            return { success: false, error: 'البريد الإلكتروني مسجل مسبقاً' }
           }
           return { success: false, error: 'حدث خطأ في إنشاء الحساب' }
         }
 
-        // ✅ Supabase trick: لو الإيميل مسجل ومُفعّل قبل كده، signUp ما بترجعش error
-        // لكن بترجع identities array فاضية (مفيش هوية جديدة اتعملت) — وده الدليل إن الإيميل موجود فعلاً
-        if (data.user && data.user.identities && data.user.identities.length === 0) {
-          set({ isLoading: false })
-          return { success: false, error: 'هذا البريد الإلكتروني مسجل بالفعل، جرّب تسجيل الدخول' }
-        }
-
         set({ isLoading: false })
 
-        // ✅ تسجيل دخول المستخدم مباشرة بدون أي شاشة تأكيد إيميل
+        // ✅ لو Supabase محتاج تأكيد إيميل، مش هيرجع session فوراً
+        if (data.session === null) {
+          return { success: true, needsConfirmation: true }
+        }
+
+        // ✅ لو مش محتاج تأكيد (dev mode)، سجّل دخوله فوراً
         if (data.user) {
           const newUser: User = {
             id: data.user.id,
