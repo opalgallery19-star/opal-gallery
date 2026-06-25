@@ -77,6 +77,7 @@ type SupabaseProduct = {
   medium_ar: string
   year: number
   featured: boolean
+  is_new: boolean        // ✅ جديد
   created_at: string
   dominant_colors: string[]
   frame_color: string
@@ -106,6 +107,7 @@ type ProductFormData = {
   mediumAr: string
   year: string
   featured: boolean
+  isNew: boolean         // ✅ جديد
   frameColor: string
   selectedSizeIds: string[]
   selectedColorIds: string[]
@@ -123,9 +125,6 @@ type SupabaseFrame = {
   is_active: boolean
 }
 
-// ================================================================
-// ✅ Autocomplete suggestions مستخرجة من المنتجات الموجودة
-// ================================================================
 type AutocompleteSuggestions = {
   artists: string[]
   artistsAr: string[]
@@ -350,7 +349,7 @@ const ProductForm = ({
   onSubmit: () => void
   submitLabel: string
   availableFrames: FramingOption[]
-  suggestions: AutocompleteSuggestions // ✅
+  suggestions: AutocompleteSuggestions
 }) => {
   const toggleSize = (id: string) => {
     setFormData({
@@ -413,7 +412,6 @@ const ProductForm = ({
   return (
     <div className="grid gap-4 py-4 max-h-[65vh] overflow-y-auto pr-1">
 
-      {/* ✅ datalists للـ autocomplete */}
       <datalist id="dl-artist-ar">{suggestions.artistsAr.map(v => <option key={v} value={v} />)}</datalist>
       <datalist id="dl-artist-en">{suggestions.artists.map(v => <option key={v} value={v} />)}</datalist>
       <datalist id="dl-category">{suggestions.categories.map(v => <option key={v} value={v} />)}</datalist>
@@ -450,7 +448,6 @@ const ProductForm = ({
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label>السعر الأصلي (قبل الخصم) *</Label>
-            {/* ✅ autocomplete للسعر */}
             <Input
               type="number"
               value={formData.oldPrice}
@@ -517,7 +514,6 @@ const ProductForm = ({
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>التصنيف *</Label>
-          {/* ✅ autocomplete للتصنيف */}
           <Input
             value={formData.category}
             onChange={(e) => setFormData({ ...formData, category: e.target.value })}
@@ -735,7 +731,6 @@ const ProductForm = ({
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>اسم الفنان (عربي)</Label>
-          {/* ✅ autocomplete لاسم الفنان */}
           <Input
             value={formData.artistAr}
             onChange={(e) => setFormData({ ...formData, artistAr: e.target.value })}
@@ -760,7 +755,6 @@ const ProductForm = ({
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>الحجم الأساسي</Label>
-          {/* ✅ autocomplete للحجم */}
           <Input
             value={formData.sizeAr}
             onChange={(e) => setFormData({ ...formData, sizeAr: e.target.value })}
@@ -770,7 +764,6 @@ const ProductForm = ({
         </div>
         <div className="space-y-2">
           <Label>الوسيط</Label>
-          {/* ✅ autocomplete للوسيط */}
           <Input
             value={formData.mediumAr}
             onChange={(e) => setFormData({ ...formData, mediumAr: e.target.value })}
@@ -789,7 +782,6 @@ const ProductForm = ({
       {/* نبذة الفنان */}
       <div className="space-y-2">
         <Label>نبذة عن الفنان (عربي)</Label>
-        {/* ✅ autocomplete لنبذة الفنان */}
         <Input
           value={formData.artistBioAr}
           onChange={(e) => setFormData({ ...formData, artistBioAr: e.target.value })}
@@ -816,10 +808,32 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* مميز */}
-      <div className="flex items-center gap-2">
-        <Switch id="featured" checked={formData.featured} onCheckedChange={(checked) => setFormData({ ...formData, featured: checked })} />
-        <Label htmlFor="featured">منتج مميز</Label>
+      {/* ✅ مميز + مضاف حديثاً */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <Switch
+            id="featured"
+            checked={formData.featured}
+            onCheckedChange={(checked) => setFormData({ ...formData, featured: checked })}
+          />
+          <Label htmlFor="featured">منتج مميز</Label>
+        </div>
+
+        {/* ✅ سويتش "مضاف حديثاً" الجديد */}
+        <div className="flex items-center gap-2">
+          <Switch
+            id="isNew"
+            checked={formData.isNew}
+            onCheckedChange={(checked) => setFormData({ ...formData, isNew: checked })}
+          />
+          <Label htmlFor="isNew" className="flex items-center gap-2">
+            مضاف حديثاً
+            <span style={{
+              fontSize: 10, background: '#0A1729', color: '#C9A84C',
+              padding: '2px 7px', borderRadius: 4, fontWeight: 700, letterSpacing: 1,
+            }}>NEW</span>
+          </Label>
+        </div>
       </div>
 
       <DialogFooter>
@@ -844,18 +858,20 @@ export default function AdminProductsPage() {
   const [supabaseFrames, setSupabaseFrames] = useState<SupabaseFrame[]>([])
   const [framingManagerOpen, setFramingManagerOpen] = useState(false)
 
-  // ✅ suggestions مستخرجة من المنتجات الموجودة
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestions>({
     artists: [], artistsAr: [], categories: [], mediums: [], sizes: [], prices: [], bios: [],
   })
 
+  // ✅ isNew مضاف في getInitialFormData
   const getInitialFormData = (): ProductFormData => ({
     title: '', titleAr: '', price: '', oldPrice: '', discountPercentage: '',
     description: '', descriptionAr: '', image: '', images: [],
     newImageUrl: '', newImageFrameId: availableFrames[0]?.id || 'none',
     stock: '', category: '', artist: '', artistAr: '', artistBio: '', artistBioAr: '',
     size: '', sizeAr: '', medium: '', mediumAr: '',
-    year: new Date().getFullYear().toString(), featured: false, frameColor: 'none',
+    year: new Date().getFullYear().toString(), featured: false,
+    isNew: false,          // ✅
+    frameColor: 'none',
     selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
     selectedColorIds: [],
     artistInspirationAr: '', paintingStory: '', paintingStoryAr: '',
@@ -893,7 +909,6 @@ export default function AdminProductsPage() {
     const prods = data || []
     setProducts(prods)
 
-    // ✅ استخرج suggestions فريدة من المنتجات
     const unique = (arr: (string | null | undefined)[]) =>
       [...new Set(arr.filter(Boolean) as string[])].sort()
 
@@ -926,6 +941,7 @@ export default function AdminProductsPage() {
 
   const resetForm = () => setFormData(getInitialFormData())
 
+  // ✅ is_new مضاف في buildSupabasePayload
   const buildSupabasePayload = () => {
     const availableFrameIds = [...new Set(
       formData.images
@@ -958,6 +974,7 @@ export default function AdminProductsPage() {
       medium_ar: formData.mediumAr,
       year: parseInt(formData.year) || new Date().getFullYear(),
       featured: formData.featured,
+      is_new: formData.isNew,      // ✅
       frame_color: formData.frameColor,
       dominant_colors: formData.selectedColorIds,
       available_frame_ids: availableFrameIds,
@@ -1015,6 +1032,7 @@ export default function AdminProductsPage() {
     fetchProducts()
   }
 
+  // ✅ is_new مضاف في openEditDialog
   const openEditDialog = async (product: SupabaseProduct) => {
     setEditingProduct(product)
     const { data: imgs } = await supabase
@@ -1034,7 +1052,9 @@ export default function AdminProductsPage() {
       size: product.size || '', sizeAr: product.size_ar || '',
       medium: product.medium || '', mediumAr: product.medium_ar || '',
       year: product.year?.toString() || new Date().getFullYear().toString(),
-      featured: product.featured || false, frameColor: product.frame_color || 'none',
+      featured: product.featured || false,
+      isNew: product.is_new || false,   // ✅
+      frameColor: product.frame_color || 'none',
       selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
       selectedColorIds: product.dominant_colors || [],
       artistInspirationAr: product.artist_inspiration_ar || '',
@@ -1179,9 +1199,13 @@ export default function AdminProductsPage() {
                           <TableCell>
                             <div className="flex flex-col gap-1">
                               {product.featured && <Badge className="bg-primary text-primary-foreground w-fit">مميز</Badge>}
+                              {/* ✅ badge "جديد" */}
+                              {product.is_new && (
+                                <Badge style={{ background: '#0A1729', color: '#C9A84C', border: '1px solid #C9A84C' }} className="w-fit">جديد</Badge>
+                              )}
                               {product.stock <= 0 && <Badge variant="destructive" className="w-fit">نفذ</Badge>}
                               {product.stock > 0 && product.stock <= 2 && <Badge className="bg-orange-500 text-white w-fit">قليل</Badge>}
-                              {product.stock > 2 && !product.featured && <Badge variant="outline" className="w-fit">متوفر</Badge>}
+                              {product.stock > 2 && !product.featured && !product.is_new && <Badge variant="outline" className="w-fit">متوفر</Badge>}
                             </div>
                           </TableCell>
                           <TableCell>
