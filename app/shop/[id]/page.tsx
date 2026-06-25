@@ -725,7 +725,7 @@ export default function ProductDetailPage() {
                 {/* ✅ Subtitle — يظهر فقط لو موجود */}
                 {product.subtitle && (
                   <p
-                    className="text-sm font-medium mb-4"
+                    className="text-XL font-medium mb-4"
                     style={{ color: '#C9A84C' }}
                   >
                     {product.subtitle}
