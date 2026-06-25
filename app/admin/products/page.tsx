@@ -114,9 +114,6 @@ type ProductFormData = {
   paintingStoryAr: string
 }
 
-// ================================================================
-// نوع إطار Supabase
-// ================================================================
 type SupabaseFrame = {
   id: string
   name_ar: string
@@ -124,6 +121,19 @@ type SupabaseFrame = {
   price_modifier: number
   sort_order: number
   is_active: boolean
+}
+
+// ================================================================
+// ✅ Autocomplete suggestions مستخرجة من المنتجات الموجودة
+// ================================================================
+type AutocompleteSuggestions = {
+  artists: string[]
+  artistsAr: string[]
+  categories: string[]
+  mediums: string[]
+  sizes: string[]
+  prices: string[]
+  bios: string[]
 }
 
 // ================================================================
@@ -333,13 +343,14 @@ const FramingManager = ({
 // ProductForm
 // ================================================================
 const ProductForm = ({
-  formData, setFormData, onSubmit, submitLabel, availableFrames,
+  formData, setFormData, onSubmit, submitLabel, availableFrames, suggestions,
 }: {
   formData: ProductFormData
   setFormData: (data: ProductFormData) => void
   onSubmit: () => void
   submitLabel: string
   availableFrames: FramingOption[]
+  suggestions: AutocompleteSuggestions // ✅
 }) => {
   const toggleSize = (id: string) => {
     setFormData({
@@ -385,7 +396,6 @@ const ProductForm = ({
     setFormData({ ...formData, images: newImages })
   }
 
-  // ✅ حساب السعر بعد الخصم تلقائياً لما يتغير السعر القديم أو نسبة الخصم
   useEffect(() => {
     const oldPrice = parseFloat(formData.oldPrice)
     const discount = parseFloat(formData.discountPercentage)
@@ -396,13 +406,21 @@ const ProductForm = ({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData.oldPrice, formData.discountPercentage])
 
-  // ✅ استخرج الإطارات الفريدة من الصور المضافة تلقائياً
   const framesFromImages = [...new Set(formData.images.map(img => img.frameId))]
     .map(frameId => availableFrames.find(f => f.id === frameId))
     .filter(Boolean) as FramingOption[]
 
   return (
     <div className="grid gap-4 py-4 max-h-[65vh] overflow-y-auto pr-1">
+
+      {/* ✅ datalists للـ autocomplete */}
+      <datalist id="dl-artist-ar">{suggestions.artistsAr.map(v => <option key={v} value={v} />)}</datalist>
+      <datalist id="dl-artist-en">{suggestions.artists.map(v => <option key={v} value={v} />)}</datalist>
+      <datalist id="dl-category">{suggestions.categories.map(v => <option key={v} value={v} />)}</datalist>
+      <datalist id="dl-medium">{suggestions.mediums.map(v => <option key={v} value={v} />)}</datalist>
+      <datalist id="dl-size">{suggestions.sizes.map(v => <option key={v} value={v} />)}</datalist>
+      <datalist id="dl-price">{suggestions.prices.map(v => <option key={v} value={v} />)}</datalist>
+      <datalist id="dl-bio">{suggestions.bios.map(v => <option key={v} value={v} />)}</datalist>
 
       {/* الاسم */}
       <div className="grid sm:grid-cols-2 gap-4">
@@ -416,7 +434,7 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* السعر والكمية */}
+      {/* الكمية */}
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>الكمية *</Label>
@@ -424,7 +442,7 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* الخصم */}
+      {/* السعر والخصم */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
           <Tag className="h-4 w-4 text-primary" /> السعر والخصم
@@ -432,7 +450,16 @@ const ProductForm = ({
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label>السعر الأصلي (قبل الخصم) *</Label>
-            <Input type="number" value={formData.oldPrice} onChange={(e) => setFormData({ ...formData, oldPrice: e.target.value })} placeholder="6000" dir="ltr" className="text-left" />
+            {/* ✅ autocomplete للسعر */}
+            <Input
+              type="number"
+              value={formData.oldPrice}
+              onChange={(e) => setFormData({ ...formData, oldPrice: e.target.value })}
+              placeholder="6000"
+              dir="ltr"
+              className="text-left"
+              list="dl-price"
+            />
           </div>
           <div className="space-y-2">
             <Label>نسبة الخصم %</Label>
@@ -440,7 +467,6 @@ const ProductForm = ({
           </div>
         </div>
 
-        {/* السعر بعد الخصم — محسوب تلقائياً */}
         <div className="space-y-2">
           <Label>السعر بعد الخصم (محسوب تلقائياً)</Label>
           <div style={{
@@ -470,7 +496,6 @@ const ProductForm = ({
               </span>
             )}
           </div>
-          {/* لو مافيش خصم — حقل السعر يدوي */}
           {!formData.discountPercentage && (
             <div className="mt-2">
               <Label style={{ fontSize: 11, color: '#6b7280' }}>أو أدخل السعر مباشرة (بدون خصم)</Label>
@@ -481,6 +506,7 @@ const ProductForm = ({
                 placeholder="4500"
                 dir="ltr"
                 className="text-left mt-1"
+                list="dl-price"
               />
             </div>
           )}
@@ -491,7 +517,13 @@ const ProductForm = ({
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>التصنيف *</Label>
-          <Input value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} placeholder="مثال: خط عربي، تجريدي..." />
+          {/* ✅ autocomplete للتصنيف */}
+          <Input
+            value={formData.category}
+            onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+            placeholder="مثال: خط عربي، تجريدي..."
+            list="dl-category"
+          />
         </div>
         <div className="space-y-2">
           <Label>السنة</Label>
@@ -499,14 +531,13 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* ✅ معرض الصور — كل صورة ليها إطار خاص بيها */}
+      {/* معرض الصور */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
           <ImageIcon className="h-4 w-4 text-primary" /> صور المنتج (Gallery)
         </Label>
         <p className="text-xs text-muted-foreground">
           كل صورة ليها إطار خاص بيها — لما العميل يختار الإطار هتظهر صورته المناسبة تلقائياً.
-          خيارات الإطار المتاحة للعميل بتتحدد تلقائياً من الصور اللي هتضيفها هنا.
         </p>
 
         {formData.images.length > 0 && (
@@ -608,13 +639,13 @@ const ProductForm = ({
         {formData.images.length === 0 && <p className="text-xs text-destructive">أضف صورة واحدة على الأقل *</p>}
       </div>
 
-      {/* ✅ خيارات الإطار للعميل — تلقائية من الصور */}
+      {/* خيارات الإطار للعميل */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
           <Frame className="h-4 w-4 text-primary" /> خيارات الإطار للعميل
         </Label>
         <p className="text-xs text-muted-foreground">
-          الإطارات دي بتتحدد تلقائياً من الصور اللي أضفتها — كل صورة بإطارها هتظهر للعميل كخيار.
+          الإطارات دي بتتحدد تلقائياً من الصور اللي أضفتها.
         </p>
         {framesFromImages.length > 0 ? (
           <div className="flex flex-wrap gap-2">
@@ -671,7 +702,7 @@ const ProductForm = ({
           🎨 ألوان اللوحة (للفلترة في المتجر)
         </Label>
         <p className="text-xs text-muted-foreground">
-          اختر كل الألوان الموجودة في اللوحة — العميل يقدر يفلتر بالألوان دي في صفحة المتجر.
+          اختر كل الألوان الموجودة في اللوحة.
         </p>
         <div className="flex flex-wrap gap-3">
           {PAINTING_COLORS.map((c) => {
@@ -704,11 +735,24 @@ const ProductForm = ({
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>اسم الفنان (عربي)</Label>
-          <Input value={formData.artistAr} onChange={(e) => setFormData({ ...formData, artistAr: e.target.value })} placeholder="عائشه اكرامي" />
+          {/* ✅ autocomplete لاسم الفنان */}
+          <Input
+            value={formData.artistAr}
+            onChange={(e) => setFormData({ ...formData, artistAr: e.target.value })}
+            placeholder="عائشه اكرامي"
+            list="dl-artist-ar"
+          />
         </div>
         <div className="space-y-2">
           <Label>اسم الفنان (إنجليزي)</Label>
-          <Input value={formData.artist} onChange={(e) => setFormData({ ...formData, artist: e.target.value })} placeholder="Aisha Ekramy" dir="ltr" className="text-left" />
+          <Input
+            value={formData.artist}
+            onChange={(e) => setFormData({ ...formData, artist: e.target.value })}
+            placeholder="Aisha Ekramy"
+            dir="ltr"
+            className="text-left"
+            list="dl-artist-en"
+          />
         </div>
       </div>
 
@@ -716,11 +760,23 @@ const ProductForm = ({
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>الحجم الأساسي</Label>
-          <Input value={formData.sizeAr} onChange={(e) => setFormData({ ...formData, sizeAr: e.target.value })} placeholder="٨٠×١٢٠ سم" />
+          {/* ✅ autocomplete للحجم */}
+          <Input
+            value={formData.sizeAr}
+            onChange={(e) => setFormData({ ...formData, sizeAr: e.target.value })}
+            placeholder="٨٠×١٢٠ سم"
+            list="dl-size"
+          />
         </div>
         <div className="space-y-2">
           <Label>الوسيط</Label>
-          <Input value={formData.mediumAr} onChange={(e) => setFormData({ ...formData, mediumAr: e.target.value })} placeholder="زيت على قماش" />
+          {/* ✅ autocomplete للوسيط */}
+          <Input
+            value={formData.mediumAr}
+            onChange={(e) => setFormData({ ...formData, mediumAr: e.target.value })}
+            placeholder="زيت على قماش"
+            list="dl-medium"
+          />
         </div>
       </div>
 
@@ -733,7 +789,13 @@ const ProductForm = ({
       {/* نبذة الفنان */}
       <div className="space-y-2">
         <Label>نبذة عن الفنان (عربي)</Label>
-        <Textarea value={formData.artistBioAr} onChange={(e) => setFormData({ ...formData, artistBioAr: e.target.value })} placeholder="نبذة عن الفنان..." rows={2} />
+        {/* ✅ autocomplete لنبذة الفنان */}
+        <Input
+          value={formData.artistBioAr}
+          onChange={(e) => setFormData({ ...formData, artistBioAr: e.target.value })}
+          placeholder="نبذة عن الفنان..."
+          list="dl-bio"
+        />
       </div>
 
       {/* الأحجام المتاحة */}
@@ -782,6 +844,11 @@ export default function AdminProductsPage() {
   const [supabaseFrames, setSupabaseFrames] = useState<SupabaseFrame[]>([])
   const [framingManagerOpen, setFramingManagerOpen] = useState(false)
 
+  // ✅ suggestions مستخرجة من المنتجات الموجودة
+  const [suggestions, setSuggestions] = useState<AutocompleteSuggestions>({
+    artists: [], artistsAr: [], categories: [], mediums: [], sizes: [], prices: [], bios: [],
+  })
+
   const getInitialFormData = (): ProductFormData => ({
     title: '', titleAr: '', price: '', oldPrice: '', discountPercentage: '',
     description: '', descriptionAr: '', image: '', images: [],
@@ -823,7 +890,23 @@ export default function AdminProductsPage() {
   const fetchProducts = async () => {
     const { data, error } = await supabase.from('products').select('*').order('created_at', { ascending: false })
     if (error) { toast.error('فشل تحميل المنتجات: ' + error.message); return }
-    setProducts(data || [])
+    const prods = data || []
+    setProducts(prods)
+
+    // ✅ استخرج suggestions فريدة من المنتجات
+    const unique = (arr: (string | null | undefined)[]) =>
+      [...new Set(arr.filter(Boolean) as string[])].sort()
+
+    setSuggestions({
+      artists:    unique(prods.map(p => p.artist)),
+      artistsAr:  unique(prods.map(p => p.artist_ar)),
+      categories: unique(prods.map(p => p.category_ar || p.category)),
+      mediums:    unique(prods.map(p => p.medium_ar || p.medium)),
+      sizes:      unique(prods.map(p => p.size_ar || p.size)),
+      prices:     unique(prods.map(p => p.old_price?.toString() || p.price?.toString())),
+      bios:       unique(prods.map(p => p.artist_bio_ar || p.artist_bio)),
+    })
+
     setLoading(false)
   }
 
@@ -844,7 +927,6 @@ export default function AdminProductsPage() {
   const resetForm = () => setFormData(getInitialFormData())
 
   const buildSupabasePayload = () => {
-    // ✅ استخرج الإطارات الفريدة من صور الـ Gallery تلقائياً
     const availableFrameIds = [...new Set(
       formData.images
         .map(img => img.frameId)
@@ -878,7 +960,6 @@ export default function AdminProductsPage() {
       featured: formData.featured,
       frame_color: formData.frameColor,
       dominant_colors: formData.selectedColorIds,
-      // ✅ الإطارات المتاحة بتتحدد تلقائياً من الصور
       available_frame_ids: availableFrameIds,
     }
   }
@@ -1008,7 +1089,14 @@ export default function AdminProductsPage() {
                 <DialogTitle>إضافة منتج جديد</DialogTitle>
                 <DialogDescription>أدخل بيانات المنتج الجديد</DialogDescription>
               </DialogHeader>
-              <ProductForm formData={formData} setFormData={setFormData} onSubmit={handleAddProduct} submitLabel="إضافة المنتج" availableFrames={availableFrames} />
+              <ProductForm
+                formData={formData}
+                setFormData={setFormData}
+                onSubmit={handleAddProduct}
+                submitLabel="إضافة المنتج"
+                availableFrames={availableFrames}
+                suggestions={suggestions}
+              />
             </DialogContent>
           </Dialog>
         </div>
@@ -1133,7 +1221,14 @@ export default function AdminProductsPage() {
             <DialogTitle>تعديل المنتج</DialogTitle>
             <DialogDescription>قم بتعديل بيانات المنتج</DialogDescription>
           </DialogHeader>
-          <ProductForm formData={formData} setFormData={setFormData} onSubmit={handleEditProduct} submitLabel="حفظ التغييرات" availableFrames={availableFrames} />
+          <ProductForm
+            formData={formData}
+            setFormData={setFormData}
+            onSubmit={handleEditProduct}
+            submitLabel="حفظ التغييرات"
+            availableFrames={availableFrames}
+            suggestions={suggestions}
+          />
         </DialogContent>
       </Dialog>
     </div>
