@@ -8,13 +8,14 @@ import { Badge } from '@/components/ui/badge'
 import { ShoppingCart, Heart } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { trackProductClick, trackAddToCart } from '@/lib/analytics' // ✅ جديد
+import { trackProductClick, trackAddToCart } from '@/lib/analytics'
 
 interface ProductCardProps {
   product: Product & {
     frame_color?: string
     old_price?: number | null
     discount_percentage?: number | null
+    subtitle?: string | null // ✅ جديد
   }
   className?: string
 }
@@ -48,7 +49,7 @@ export function ProductCard({ product, className }: ProductCardProps) {
       return
     }
     addItem(product)
-    trackAddToCart(product.id, product.titleAr) // ✅ جديد
+    trackAddToCart(product.id, product.titleAr)
     toast.success('تمت إضافة اللوحة إلى السلة بنجاح')
   }
 
@@ -60,7 +61,7 @@ export function ProductCard({ product, className }: ProductCardProps) {
     <Link
       href={`/shop/${product.id}`}
       className={cn('group block', className)}
-      onClick={() => trackProductClick(product.id, product.titleAr)} // ✅ جديد
+      onClick={() => trackProductClick(product.id, product.titleAr)}
     >
       <div style={{
         background: '#FFFFFF',
@@ -95,7 +96,7 @@ export function ProductCard({ product, className }: ProductCardProps) {
             className="group-hover:scale-105"
           />
 
-          {/* ✅ زر المفضلة — أعلى اليسار */}
+          {/* زر المفضلة — أعلى اليسار */}
           <button
             onClick={toggleWishlist}
             disabled={wishlistLoading}
@@ -171,11 +172,23 @@ export function ProductCard({ product, className }: ProductCardProps) {
         <div style={{ padding: '14px 16px 16px', textAlign: 'right', borderTop: '1px solid #f0ead8' }}>
           <h3 style={{
             fontFamily: 'serif', fontSize: 16, fontWeight: 700, color: '#0D1F3C',
-            marginBottom: 4, lineHeight: 1.3,
+            marginBottom: product.subtitle ? 2 : 4, lineHeight: 1.3,
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}>
             {product.titleAr}
           </h3>
+
+          {/* ✅ subtitle — يظهر فقط لو موجود */}
+          {product.subtitle ? (
+            <p style={{
+              fontSize: 12, color: '#0A1729', opacity: 0.55,
+              marginBottom: 6, lineHeight: 1.3,
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            }}>
+              {product.subtitle}
+            </p>
+          ) : null}
+
           <p style={{ fontSize: 13, color: '#A07830', marginBottom: 10, fontStyle: 'italic' }}>
             {product.artistAr || '—'}
           </p>
