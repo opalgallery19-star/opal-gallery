@@ -804,12 +804,7 @@ export default function ProductDetailPage() {
               <Separator />
 
               {/* مواصفات سريعة */}
-              {/* ✅ تم إضافة بوكس "الحجم" هنا — كان ناقص فالداتا كانت موجودة وبتتحفظ صح بس مش معروضة */}
               <div className="grid grid-cols-2 gap-4">
-                <div className="flex items-center gap-3 p-3 bg-muted rounded-lg">
-                  <Ruler className="h-5 w-5 text-primary" />
-                  <div><p className="text-xs text-muted-foreground">الحجم</p><p className="font-medium">{product.sizeAr}</p></div>
-                </div>
                 <div className="flex items-center gap-3 p-3 bg-muted rounded-lg">
                   <Paintbrush className="h-5 w-5 text-primary" />
                   <div><p className="text-xs text-muted-foreground">الوسيط</p><p className="font-medium">{product.medium_ar}</p></div>
