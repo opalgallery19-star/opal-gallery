@@ -21,7 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings, AlignRight, AlignCenter, AlignJustify, Bold } from 'lucide-react'
 import { toast } from 'sonner'
 import { DEFAULT_FRAMING, type ProductSize, type FramingOption } from '@/lib/types'
 import { PAINTING_COLORS } from '@/lib/colors'
@@ -46,6 +46,24 @@ const AVAILABLE_SIZES: ProductSize[] = [
   { id: 'xl', dimensions: '120x150cm', dimensionsAr: '١٢٠×١٥٠ سم',  priceModifier: 2000 },
 ]
 
+// ✅ خيارات تنسيق الوصف
+const DESCRIPTION_FONT_SIZES = [
+  { id: '13', label: 'صغير' },
+  { id: '15', label: 'عادي' },
+  { id: '17', label: 'متوسط' },
+  { id: '19', label: 'كبير' },
+  { id: '22', label: 'كبير جداً' },
+]
+
+const DESCRIPTION_COLORS = [
+  { id: '#4b5563', label: 'رمادي (افتراضي)' },
+  { id: '#0A1729', label: 'كحلي غامق' },
+  { id: '#1a1a1a', label: 'أسود' },
+  { id: '#C9A84C', label: 'ذهبي' },
+  { id: '#6b3f1f', label: 'بني' },
+  { id: '#7c2d12', label: 'بني محمر' },
+]
+
 type ImageEntry = {
   url: string
   frameId: string
@@ -61,6 +79,10 @@ type SupabaseProduct = {
   discount_percentage: number | null
   description: string
   description_ar: string
+  description_font_size: number | null // ✅ جديد
+  description_color: string | null // ✅ جديد
+  description_align: string | null // ✅ جديد
+  description_bold: boolean | null // ✅ جديد
   image: string
   stock: number
   category: string
@@ -93,6 +115,10 @@ type ProductFormData = {
   discountPercentage: string
   description: string
   descriptionAr: string
+  descriptionFontSize: string // ✅ جديد
+  descriptionColor: string // ✅ جديد
+  descriptionAlign: 'right' | 'center' | 'justify' // ✅ جديد
+  descriptionBold: boolean // ✅ جديد
   image: string
   images: ImageEntry[]
   newImageUrl: string
@@ -790,9 +816,123 @@ const ProductForm = ({
       </div>
 
       {/* الوصف */}
-      <div className="space-y-2">
-        <Label>الوصف (عربي)</Label>
-        <Textarea value={formData.descriptionAr} onChange={(e) => setFormData({ ...formData, descriptionAr: e.target.value })} placeholder="وصف اللوحة..." rows={3} />
+      <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
+        <Label className="flex items-center gap-2 text-base font-semibold">
+          الوصف (عربي)
+        </Label>
+
+        {/* ✅ شريط تنسيق الوصف */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, background: '#f9f9f9', border: '1.5px dashed #ddd', borderRadius: 8, padding: 10 }}>
+
+          {/* حجم الخط */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 11, color: '#666' }}>الحجم:</span>
+            <select
+              value={formData.descriptionFontSize}
+              onChange={(e) => setFormData({ ...formData, descriptionFontSize: e.target.value })}
+              style={{ fontSize: 12, padding: '4px 8px', borderRadius: 5, border: '1.5px solid #ddd', background: '#fff' }}
+            >
+              {DESCRIPTION_FONT_SIZES.map(s => (
+                <option key={s.id} value={s.id}>{s.label} ({s.id}px)</option>
+              ))}
+            </select>
+          </div>
+
+          {/* لون الخط */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 11, color: '#666' }}>اللون:</span>
+            {DESCRIPTION_COLORS.map(c => (
+              <button
+                key={c.id}
+                type="button"
+                title={c.label}
+                onClick={() => setFormData({ ...formData, descriptionColor: c.id })}
+                style={{
+                  width: 22, height: 22, borderRadius: '50%', background: c.id,
+                  border: formData.descriptionColor === c.id ? '2.5px solid #C9A84C' : '1.5px solid #ddd',
+                  cursor: 'pointer', flexShrink: 0,
+                }}
+              />
+            ))}
+            <input
+              type="color"
+              value={formData.descriptionColor}
+              onChange={(e) => setFormData({ ...formData, descriptionColor: e.target.value })}
+              style={{ width: 26, height: 22, padding: 0, border: '1.5px solid #ddd', borderRadius: 5, cursor: 'pointer' }}
+              title="لون مخصص"
+            />
+          </div>
+
+          {/* المحاذاة */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: 11, color: '#666' }}>المحاذاة:</span>
+            {[
+              { id: 'right' as const, icon: AlignRight },
+              { id: 'center' as const, icon: AlignCenter },
+              { id: 'justify' as const, icon: AlignJustify },
+            ].map(({ id, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setFormData({ ...formData, descriptionAlign: id })}
+                style={{
+                  width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  borderRadius: 5, cursor: 'pointer',
+                  border: formData.descriptionAlign === id ? '2px solid #C9A84C' : '1.5px solid #ddd',
+                  background: formData.descriptionAlign === id ? 'rgba(201,168,76,0.13)' : '#fff',
+                }}
+              >
+                <Icon size={13} style={{ color: formData.descriptionAlign === id ? '#0A1729' : '#888' }} />
+              </button>
+            ))}
+          </div>
+
+          {/* خط عريض */}
+          <button
+            type="button"
+            onClick={() => setFormData({ ...formData, descriptionBold: !formData.descriptionBold })}
+            style={{
+              width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              borderRadius: 5, cursor: 'pointer',
+              border: formData.descriptionBold ? '2px solid #C9A84C' : '1.5px solid #ddd',
+              background: formData.descriptionBold ? 'rgba(201,168,76,0.13)' : '#fff',
+            }}
+            title="خط عريض"
+          >
+            <Bold size={13} style={{ color: formData.descriptionBold ? '#0A1729' : '#888' }} />
+          </button>
+        </div>
+
+        <Textarea
+          value={formData.descriptionAr}
+          onChange={(e) => setFormData({ ...formData, descriptionAr: e.target.value })}
+          placeholder="وصف اللوحة..."
+          rows={5}
+        />
+
+        {/* ✅ معاينة حية — بنفس الشكل اللي هيظهر في صفحة المنتج */}
+        <div>
+          <Label style={{ fontSize: 11, color: '#6b7280' }}>معاينة كما ستظهر في صفحة المنتج:</Label>
+          <div style={{ background: '#fff', border: '1.5px solid #e5e7eb', borderRadius: 8, padding: 14, marginTop: 4 }}>
+            {formData.descriptionAr ? (
+              <p
+                style={{
+                  whiteSpace: 'pre-wrap',
+                  fontSize: `${formData.descriptionFontSize}px`,
+                  color: formData.descriptionColor,
+                  textAlign: formData.descriptionAlign,
+                  fontWeight: formData.descriptionBold ? 700 : 400,
+                  lineHeight: 1.7,
+                  margin: 0,
+                }}
+              >
+                {formData.descriptionAr}
+              </p>
+            ) : (
+              <p style={{ fontSize: 13, color: '#9ca3af', margin: 0 }}>اكتب الوصف بالأعلى لمعاينته هنا...</p>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* نبذة الفنان */}
@@ -877,10 +1017,12 @@ export default function AdminProductsPage() {
     artists: [], artistsAr: [], categories: [], mediums: [], sizes: [], prices: [], bios: [],
   })
 
-  // ✅ subtitle مضاف في getInitialFormData
+  // ✅ subtitle + تنسيق الوصف مضافين في getInitialFormData
   const getInitialFormData = (): ProductFormData => ({
     title: '', titleAr: '', subtitle: '', price: '', oldPrice: '', discountPercentage: '',
-    description: '', descriptionAr: '', image: '', images: [],
+    description: '', descriptionAr: '',
+    descriptionFontSize: '15', descriptionColor: '#4b5563', descriptionAlign: 'right', descriptionBold: false,
+    image: '', images: [],
     newImageUrl: '', newImageFrameId: availableFrames[0]?.id || 'none',
     stock: '', category: '', artist: '', artistAr: '', artistBio: '', artistBioAr: '',
     size: '', sizeAr: '', medium: '', mediumAr: '',
@@ -956,7 +1098,7 @@ export default function AdminProductsPage() {
 
   const resetForm = () => setFormData(getInitialFormData())
 
-  // ✅ subtitle مضاف في buildSupabasePayload
+  // ✅ subtitle + تنسيق الوصف مضافين في buildSupabasePayload
   const buildSupabasePayload = () => {
     const availableFrameIds = [...new Set(
       formData.images
@@ -973,6 +1115,10 @@ export default function AdminProductsPage() {
       discount_percentage: formData.discountPercentage ? parseFloat(formData.discountPercentage) : null,
       description: formData.description || formData.descriptionAr,
       description_ar: formData.descriptionAr,
+      description_font_size: parseInt(formData.descriptionFontSize) || 15,
+      description_color: formData.descriptionColor || '#4b5563',
+      description_align: formData.descriptionAlign || 'right',
+      description_bold: formData.descriptionBold || false,
       image: formData.images[0]?.url || formData.image,
       stock: parseInt(formData.stock) || 0,
       category: formData.category,
@@ -1048,7 +1194,7 @@ export default function AdminProductsPage() {
     fetchProducts()
   }
 
-  // ✅ subtitle مضاف في openEditDialog
+  // ✅ subtitle + تنسيق الوصف مضافين في openEditDialog
   const openEditDialog = async (product: SupabaseProduct) => {
     setEditingProduct(product)
     const { data: imgs } = await supabase
@@ -1062,6 +1208,10 @@ export default function AdminProductsPage() {
       price: product.price?.toString() || '', oldPrice: product.old_price?.toString() || '',
       discountPercentage: product.discount_percentage?.toString() || '',
       description: product.description || '', descriptionAr: product.description_ar || '',
+      descriptionFontSize: product.description_font_size?.toString() || '15',
+      descriptionColor: product.description_color || '#4b5563',
+      descriptionAlign: (product.description_align as 'right' | 'center' | 'justify') || 'right',
+      descriptionBold: product.description_bold || false,
       image: product.image || '', images: galleryImages, newImageUrl: '', newImageFrameId: 'none',
       stock: product.stock?.toString() || '', category: product.category || '',
       artist: product.artist || '', artistAr: product.artist_ar || '',
