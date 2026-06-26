@@ -1,12 +1,11 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
@@ -21,7 +20,10 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings, AlignRight, AlignCenter, AlignJustify, Bold } from 'lucide-react'
+import {
+  Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon,
+  Settings, Bold, Italic, Underline, Type, Palette, AlignRight, AlignCenter, AlignJustify, X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { DEFAULT_FRAMING, type ProductSize, type FramingOption } from '@/lib/types'
 import { PAINTING_COLORS } from '@/lib/colors'
@@ -46,24 +48,280 @@ const AVAILABLE_SIZES: ProductSize[] = [
   { id: 'xl', dimensions: '120x150cm', dimensionsAr: '١٢٠×١٥٠ سم',  priceModifier: 2000 },
 ]
 
-// ✅ خيارات تنسيق الوصف
-const DESCRIPTION_FONT_SIZES = [
-  { id: '13', label: 'صغير' },
-  { id: '15', label: 'عادي' },
-  { id: '17', label: 'متوسط' },
-  { id: '19', label: 'كبير' },
-  { id: '22', label: 'كبير جداً' },
+// ألوان النص للـ RichTextEditor
+const TEXT_COLORS = [
+  { hex: '#4b5563', label: 'رمادي (افتراضي)' },
+  { hex: '#0A1729', label: 'كحلي غامق' },
+  { hex: '#1a1a1a', label: 'أسود' },
+  { hex: '#C9A84C', label: 'ذهبي' },
+  { hex: '#6b3f1f', label: 'بني' },
+  { hex: '#7c2d12', label: 'بني محمر' },
+  { hex: '#dc2626', label: 'أحمر' },
+  { hex: '#0ea5e9', label: 'أزرق' },
+  { hex: '#16a34a', label: 'أخضر' },
+  { hex: '#9333ea', label: 'بنفسجي' },
 ]
 
-const DESCRIPTION_COLORS = [
-  { id: '#4b5563', label: 'رمادي (افتراضي)' },
-  { id: '#0A1729', label: 'كحلي غامق' },
-  { id: '#1a1a1a', label: 'أسود' },
-  { id: '#C9A84C', label: 'ذهبي' },
-  { id: '#6b3f1f', label: 'بني' },
-  { id: '#7c2d12', label: 'بني محمر' },
+const FONT_SIZES = [
+  { label: 'صغير جداً', size: '11px' },
+  { label: 'صغير',      size: '13px' },
+  { label: 'عادي',      size: '15px' },
+  { label: 'متوسط',     size: '17px' },
+  { label: 'كبير',      size: '19px' },
+  { label: 'كبير جداً', size: '22px' },
+  { label: 'ضخم',       size: '26px' },
 ]
 
+// ================================================================
+// RichTextEditor — محرر النص الغني (كلمة بكلمة)
+// ================================================================
+const RichTextEditor = ({
+  value, onChange, placeholder = 'اكتب الوصف هنا...', rows = 6,
+}: {
+  value: string
+  onChange: (html: string) => void
+  placeholder?: string
+  rows?: number
+}) => {
+  const editorRef = useRef<HTMLDivElement>(null)
+  const [showColorPicker, setShowColorPicker] = useState(false)
+  const [showSizePicker, setShowSizePicker] = useState(false)
+  const [activeColor, setActiveColor] = useState('#4b5563')
+  const [btnStates, setBtnStates] = useState({ bold: false, italic: false, underline: false })
+  const isInternalChange = useRef(false)
+
+  useEffect(() => {
+    const editor = editorRef.current
+    if (!editor) return
+    if (!isInternalChange.current && editor.innerHTML !== value) {
+      editor.innerHTML = value || ''
+    }
+    isInternalChange.current = false
+  }, [value])
+
+  const updateStates = useCallback(() => {
+    setBtnStates({
+      bold:      document.queryCommandState('bold'),
+      italic:    document.queryCommandState('italic'),
+      underline: document.queryCommandState('underline'),
+    })
+  }, [])
+
+  const triggerChange = useCallback(() => {
+    isInternalChange.current = true
+    onChange(editorRef.current?.innerHTML || '')
+  }, [onChange])
+
+  const exec = useCallback((cmd: string, val?: string) => {
+    editorRef.current?.focus()
+    document.execCommand(cmd, false, val)
+    updateStates()
+    triggerChange()
+  }, [updateStates, triggerChange])
+
+  const applyColor = useCallback((hex: string) => {
+    setActiveColor(hex)
+    editorRef.current?.focus()
+    document.execCommand('foreColor', false, hex)
+    updateStates()
+    triggerChange()
+    setShowColorPicker(false)
+  }, [updateStates, triggerChange])
+
+  const applySize = useCallback((size: string) => {
+    editorRef.current?.focus()
+    const sel = window.getSelection()
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      setShowSizePicker(false)
+      return
+    }
+    const range = sel.getRangeAt(0)
+    try {
+      const span = document.createElement('span')
+      span.style.fontSize = size
+      range.surroundContents(span)
+    } catch {
+      // لو النص المحدد بيعدي عناصر متداخلة، نطبق على كل عنصر لوحده
+      document.execCommand('fontSize', false, '3')
+      editorRef.current?.querySelectorAll('font[size="3"]').forEach(el => {
+        const s = document.createElement('span')
+        s.style.fontSize = size
+        el.replaceWith(s)
+        s.append(...Array.from(el.childNodes))
+      })
+    }
+    sel.removeAllRanges()
+    setShowSizePicker(false)
+    triggerChange()
+  }, [triggerChange])
+
+  const clearFormat = useCallback(() => {
+    editorRef.current?.focus()
+    document.execCommand('removeFormat', false, undefined)
+    updateStates()
+    triggerChange()
+  }, [updateStates, triggerChange])
+
+  const minHeight = `${rows * 1.8}rem`
+
+  const ToolBtn = ({
+    children, onClick, title: t, active,
+  }: { children: React.ReactNode; onClick: () => void; title?: string; active?: boolean }) => (
+    <button
+      type="button"
+      title={t}
+      onClick={onClick}
+      style={{
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        width: 30, height: 30, borderRadius: 6, cursor: 'pointer',
+        border: active ? '1.5px solid #C9A84C' : '1.5px solid transparent',
+        background: active ? 'rgba(201,168,76,0.12)' : 'transparent',
+        color: active ? '#0A1729' : '#555',
+        transition: 'all 0.12s',
+      }}
+    >
+      {children}
+    </button>
+  )
+
+  const Sep = () => (
+    <div style={{ width: '0.5px', height: 22, background: '#e5e7eb', margin: '0 4px' }} />
+  )
+
+  return (
+    <div style={{ position: 'relative' }}>
+      {/* Toolbar */}
+      <div style={{
+        display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center',
+        padding: '6px 8px', background: '#f9fafb',
+        border: '1.5px solid #e5e7eb', borderBottom: 'none',
+        borderRadius: '8px 8px 0 0',
+      }}>
+        {/* Bold / Italic / Underline */}
+        <ToolBtn active={btnStates.bold}      onClick={() => exec('bold')}      title="خط عريض (Ctrl+B)"><Bold size={14} /></ToolBtn>
+        <ToolBtn active={btnStates.italic}    onClick={() => exec('italic')}    title="مائل (Ctrl+I)"><Italic size={14} /></ToolBtn>
+        <ToolBtn active={btnStates.underline} onClick={() => exec('underline')} title="تسطير (Ctrl+U)"><Underline size={14} /></ToolBtn>
+
+        <Sep />
+
+        {/* لون النص */}
+        <div style={{ position: 'relative' }}>
+          <ToolBtn onClick={() => { setShowColorPicker(v => !v); setShowSizePicker(false) }} title="لون النص">
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#1a1a1a', lineHeight: 1 }}>A</span>
+              <div style={{ width: 16, height: 3, borderRadius: 2, background: activeColor }} />
+            </div>
+          </ToolBtn>
+          {showColorPicker && (
+            <div style={{
+              position: 'absolute', top: '100%', right: 0, zIndex: 50,
+              background: '#fff', border: '1.5px solid #e5e7eb', borderRadius: 8,
+              padding: 12, boxShadow: '0 4px 16px rgba(0,0,0,0.12)', minWidth: 200,
+            }}>
+              <p style={{ fontSize: 11, color: '#9ca3af', marginBottom: 8 }}>اختر لون النص:</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                {TEXT_COLORS.map(c => (
+                  <button key={c.hex} type="button" title={c.label} onClick={() => applyColor(c.hex)} style={{
+                    width: 24, height: 24, borderRadius: '50%', background: c.hex,
+                    border: activeColor === c.hex ? '2.5px solid #C9A84C' : '1.5px solid #ddd', cursor: 'pointer',
+                  }} />
+                ))}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 11, color: '#6b7280' }}>مخصص:</span>
+                <input type="color" value={activeColor}
+                  onChange={e => applyColor(e.target.value)}
+                  style={{ width: 36, height: 28, border: '1.5px solid #ddd', borderRadius: 4, cursor: 'pointer', padding: 2 }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* حجم الخط */}
+        <div style={{ position: 'relative' }}>
+          <ToolBtn onClick={() => { setShowSizePicker(v => !v); setShowColorPicker(false) }} title="حجم الخط">
+            <Type size={14} />
+          </ToolBtn>
+          {showSizePicker && (
+            <div style={{
+              position: 'absolute', top: '100%', right: 0, zIndex: 50,
+              background: '#fff', border: '1.5px solid #e5e7eb', borderRadius: 8,
+              padding: 10, boxShadow: '0 4px 16px rgba(0,0,0,0.12)', minWidth: 140,
+            }}>
+              <p style={{ fontSize: 11, color: '#9ca3af', marginBottom: 6 }}>حجم الخط:</p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {FONT_SIZES.map(f => (
+                  <button key={f.size} type="button" onClick={() => applySize(f.size)} style={{
+                    textAlign: 'right', padding: '4px 8px', borderRadius: 5, border: 'none',
+                    background: 'transparent', cursor: 'pointer', fontSize: f.size, color: '#0A1729',
+                  }}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'rgba(201,168,76,0.1)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <Sep />
+
+        {/* المحاذاة */}
+        <ToolBtn onClick={() => exec('justifyRight')}  title="محاذاة يمين"><AlignRight size={14} /></ToolBtn>
+        <ToolBtn onClick={() => exec('justifyCenter')} title="توسيط"><AlignCenter size={14} /></ToolBtn>
+        <ToolBtn onClick={() => exec('justifyFull')}   title="ضبط"><AlignJustify size={14} /></ToolBtn>
+
+        <Sep />
+
+        {/* مسح التنسيق */}
+        <button type="button" onClick={clearFormat} title="مسح كل التنسيق من النص المحدد" style={{
+          display: 'flex', alignItems: 'center', gap: 4,
+          padding: '4px 8px', borderRadius: 6,
+          border: '1.5px solid #e5e7eb', background: '#fff',
+          fontSize: 11, color: '#6b7280', cursor: 'pointer',
+        }}>
+          <X size={11} /> مسح
+        </button>
+      </div>
+
+      {/* منطقة الكتابة */}
+      <div
+        ref={editorRef}
+        contentEditable
+        suppressContentEditableWarning
+        data-placeholder={placeholder}
+        onInput={triggerChange}
+        onKeyUp={updateStates}
+        onMouseUp={updateStates}
+        onFocus={updateStates}
+        onClick={() => { setShowColorPicker(false); setShowSizePicker(false) }}
+        style={{
+          minHeight, padding: '12px 14px',
+          border: '1.5px solid #e5e7eb', borderRadius: '0 0 8px 8px',
+          background: '#fff', direction: 'rtl', textAlign: 'right',
+          fontSize: 15, lineHeight: 1.8, color: '#1a1a1a',
+          outline: 'none', overflowY: 'auto',
+        }}
+      />
+
+      <style>{`
+        [contenteditable][data-placeholder]:empty::before {
+          content: attr(data-placeholder);
+          color: #9ca3af;
+          pointer-events: none;
+          display: block;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+// ================================================================
+// Types
+// ================================================================
 type ImageEntry = {
   url: string
   frameId: string
@@ -73,16 +331,12 @@ type SupabaseProduct = {
   id: string
   title: string
   title_ar: string
-  subtitle: string | null // ✅ جديد
+  subtitle: string | null
   price: number
   old_price: number | null
   discount_percentage: number | null
   description: string
   description_ar: string
-  description_font_size: number | null // ✅ جديد
-  description_color: string | null // ✅ جديد
-  description_align: string | null // ✅ جديد
-  description_bold: boolean | null // ✅ جديد
   image: string
   stock: number
   category: string
@@ -109,16 +363,12 @@ type SupabaseProduct = {
 type ProductFormData = {
   title: string
   titleAr: string
-  subtitle: string // ✅ جديد
+  subtitle: string
   price: string
   oldPrice: string
   discountPercentage: string
   description: string
-  descriptionAr: string
-  descriptionFontSize: string // ✅ جديد
-  descriptionColor: string // ✅ جديد
-  descriptionAlign: 'right' | 'center' | 'justify' // ✅ جديد
-  descriptionBold: boolean // ✅ جديد
+  descriptionAr: string          // HTML string من RichTextEditor
   image: string
   images: ImageEntry[]
   newImageUrl: string
@@ -164,11 +414,10 @@ type AutocompleteSuggestions = {
 }
 
 // ================================================================
-// مكون إدارة الإطارات
+// FramingManager
 // ================================================================
 const FramingManager = ({
-  frames,
-  onFramesChange,
+  frames, onFramesChange,
 }: {
   frames: SupabaseFrame[]
   onFramesChange: () => void
@@ -185,19 +434,12 @@ const FramingManager = ({
     if (!newNameAr.trim()) { toast.error('اسم الإطار بالعربي مطلوب'); return }
     const price = parseFloat(newPrice) || 0
     const generatedId = (newNameEn || newNameAr)
-      .toLowerCase()
-      .replace(/\s+/g, '_')
-      .replace(/[^a-z0-9_\u0600-\u06FF]/g, '')
-
+      .toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_\u0600-\u06FF]/g, '')
     const { error } = await supabase.from('framing_options').insert([{
-      id: generatedId,
-      name_ar: newNameAr.trim(),
+      id: generatedId, name_ar: newNameAr.trim(),
       name_en: newNameEn.trim() || newNameAr.trim(),
-      price_modifier: price,
-      sort_order: frames.length,
-      is_active: true,
+      price_modifier: price, sort_order: frames.length, is_active: true,
     }])
-
     if (error) { toast.error('فشل إضافة الإطار: ' + error.message); return }
     toast.success('تم إضافة الإطار بنجاح!')
     setNewNameAr(''); setNewNameEn(''); setNewPrice('')
@@ -214,23 +456,17 @@ const FramingManager = ({
   }
 
   const openEdit = (frame: SupabaseFrame) => {
-    setEditingFrame(frame)
-    setEditNameAr(frame.name_ar)
-    setEditNameEn(frame.name_en)
-    setEditPrice(frame.price_modifier.toString())
+    setEditingFrame(frame); setEditNameAr(frame.name_ar)
+    setEditNameEn(frame.name_en); setEditPrice(frame.price_modifier.toString())
   }
 
   const handleEdit = async () => {
     if (!editingFrame || !editNameAr.trim()) { toast.error('اسم الإطار بالعربي مطلوب'); return }
-    const { error } = await supabase
-      .from('framing_options')
-      .update({
-        name_ar: editNameAr.trim(),
-        name_en: editNameEn.trim() || editNameAr.trim(),
-        price_modifier: parseFloat(editPrice) || 0,
-      })
-      .eq('id', editingFrame.id)
-
+    const { error } = await supabase.from('framing_options').update({
+      name_ar: editNameAr.trim(),
+      name_en: editNameEn.trim() || editNameAr.trim(),
+      price_modifier: parseFloat(editPrice) || 0,
+    }).eq('id', editingFrame.id)
     if (error) { toast.error('فشل تعديل الإطار: ' + error.message); return }
     toast.success('تم تعديل الإطار بنجاح!')
     setEditingFrame(null)
@@ -238,10 +474,8 @@ const FramingManager = ({
   }
 
   const toggleActive = async (frame: SupabaseFrame) => {
-    const { error } = await supabase
-      .from('framing_options')
-      .update({ is_active: !frame.is_active })
-      .eq('id', frame.id)
+    const { error } = await supabase.from('framing_options')
+      .update({ is_active: !frame.is_active }).eq('id', frame.id)
     if (error) { toast.error('فشل تغيير الحالة'); return }
     onFramesChange()
   }
@@ -264,10 +498,8 @@ const FramingManager = ({
               return (
                 <tr key={frame.id} style={{ borderBottom: '1px solid #f3f4f6', background: idx % 2 === 0 ? '#fff' : '#fafafa' }}>
                   <td style={{ padding: '8px 12px' }}>
-                    <div>
-                      <p style={{ fontSize: 13, fontWeight: 600 }}>{frame.name_ar}</p>
-                      <p style={{ fontSize: 11, color: '#9ca3af' }}>{frame.name_en}</p>
-                    </div>
+                    <p style={{ fontSize: 13, fontWeight: 600 }}>{frame.name_ar}</p>
+                    <p style={{ fontSize: 11, color: '#9ca3af' }}>{frame.name_en}</p>
                   </td>
                   <td style={{ padding: '8px 12px', fontSize: 13 }}>
                     {frame.price_modifier === 0
@@ -280,22 +512,16 @@ const FramingManager = ({
                   </td>
                   <td style={{ padding: '8px 12px' }}>
                     <div style={{ display: 'flex', gap: 4 }}>
-                      <Button variant="ghost" size="icon" onClick={() => openEdit(frame)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => openEdit(frame)}><Pencil className="h-4 w-4" /></Button>
                       {!isDefault && (
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive">
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
                           </AlertDialogTrigger>
                           <AlertDialogContent>
                             <AlertDialogHeader>
                               <AlertDialogTitle>حذف الإطار؟</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                سيتم حذف إطار &quot;{frame.name_ar}&quot; نهائياً.
-                              </AlertDialogDescription>
+                              <AlertDialogDescription>سيتم حذف إطار &quot;{frame.name_ar}&quot; نهائياً.</AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                               <AlertDialogCancel>إلغاء</AlertDialogCancel>
@@ -304,9 +530,7 @@ const FramingManager = ({
                           </AlertDialogContent>
                         </AlertDialog>
                       )}
-                      {isDefault && (
-                        <span style={{ fontSize: 10, color: '#9ca3af', padding: '4px 6px' }}>أساسي</span>
-                      )}
+                      {isDefault && <span style={{ fontSize: 10, color: '#9ca3af', padding: '4px 6px' }}>أساسي</span>}
                     </div>
                   </td>
                 </tr>
@@ -321,15 +545,15 @@ const FramingManager = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
           <div>
             <Label style={{ fontSize: 11 }}>الاسم بالعربي *</Label>
-            <Input value={newNameAr} onChange={(e) => setNewNameAr(e.target.value)} placeholder="مثال: خشب بني" className="mt-1" />
+            <Input value={newNameAr} onChange={e => setNewNameAr(e.target.value)} placeholder="مثال: خشب بني" className="mt-1" />
           </div>
           <div>
             <Label style={{ fontSize: 11 }}>الاسم بالإنجليزي</Label>
-            <Input value={newNameEn} onChange={(e) => setNewNameEn(e.target.value)} placeholder="Brown Wood" dir="ltr" className="mt-1 text-left" />
+            <Input value={newNameEn} onChange={e => setNewNameEn(e.target.value)} placeholder="Brown Wood" dir="ltr" className="mt-1 text-left" />
           </div>
           <div>
             <Label style={{ fontSize: 11 }}>السعر الإضافي (ج.م)</Label>
-            <Input type="number" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} placeholder="0" dir="ltr" className="mt-1 text-left" />
+            <Input type="number" value={newPrice} onChange={e => setNewPrice(e.target.value)} placeholder="0" dir="ltr" className="mt-1 text-left" />
           </div>
         </div>
         <Button onClick={handleAdd} disabled={!newNameAr.trim()} size="sm">
@@ -337,24 +561,13 @@ const FramingManager = ({
         </Button>
       </div>
 
-      <Dialog open={!!editingFrame} onOpenChange={(open) => { if (!open) setEditingFrame(null) }}>
+      <Dialog open={!!editingFrame} onOpenChange={open => { if (!open) setEditingFrame(null) }}>
         <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>تعديل الإطار</DialogTitle>
-          </DialogHeader>
+          <DialogHeader><DialogTitle>تعديل الإطار</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
-            <div>
-              <Label>الاسم بالعربي *</Label>
-              <Input value={editNameAr} onChange={(e) => setEditNameAr(e.target.value)} className="mt-1" />
-            </div>
-            <div>
-              <Label>الاسم بالإنجليزي</Label>
-              <Input value={editNameEn} onChange={(e) => setEditNameEn(e.target.value)} dir="ltr" className="mt-1 text-left" />
-            </div>
-            <div>
-              <Label>السعر الإضافي (ج.م)</Label>
-              <Input type="number" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} dir="ltr" className="mt-1 text-left" />
-            </div>
+            <div><Label>الاسم بالعربي *</Label><Input value={editNameAr} onChange={e => setEditNameAr(e.target.value)} className="mt-1" /></div>
+            <div><Label>الاسم بالإنجليزي</Label><Input value={editNameEn} onChange={e => setEditNameEn(e.target.value)} dir="ltr" className="mt-1 text-left" /></div>
+            <div><Label>السعر الإضافي (ج.م)</Label><Input type="number" value={editPrice} onChange={e => setEditPrice(e.target.value)} dir="ltr" className="mt-1 text-left" /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingFrame(null)}>إلغاء</Button>
@@ -452,33 +665,28 @@ const ProductForm = ({
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>اسم المنتج (عربي) *</Label>
-          <Input value={formData.titleAr} onChange={(e) => setFormData({ ...formData, titleAr: e.target.value })} placeholder="غروب الصحراء" />
+          <Input value={formData.titleAr} onChange={e => setFormData({ ...formData, titleAr: e.target.value })} placeholder="غروب الصحراء" />
         </div>
         <div className="space-y-2">
           <Label>اسم المنتج (إنجليزي)</Label>
-          <Input value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} placeholder="Desert Sunset" dir="ltr" className="text-left" />
+          <Input value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} placeholder="Desert Sunset" dir="ltr" className="text-left" />
         </div>
       </div>
 
-      {/* ✅ العنوان التعريفي / Subtitle — بعد اسم المنتج مباشرة */}
+      {/* Subtitle */}
       <div className="space-y-2">
         <Label htmlFor="subtitle">العنوان التعريفي / Subtitle</Label>
-        <Input
-          id="subtitle"
-          value={formData.subtitle}
-          onChange={(e) => setFormData({ ...formData, subtitle: e.target.value })}
-          placeholder="مثال: لوحة من مجموعة الواحات المحدودة"
-        />
-        <p className="text-xs text-muted-foreground">
-          سطر صغير يظهر تحت اسم اللوحة في الكارت وصفحة المنتج — اختياري.
-        </p>
+        <Input id="subtitle" value={formData.subtitle}
+          onChange={e => setFormData({ ...formData, subtitle: e.target.value })}
+          placeholder="مثال: لوحة من مجموعة الواحات المحدودة" />
+        <p className="text-xs text-muted-foreground">سطر صغير يظهر تحت اسم اللوحة في الكارت وصفحة المنتج — اختياري.</p>
       </div>
 
       {/* الكمية */}
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>الكمية *</Label>
-          <Input type="number" value={formData.stock} onChange={(e) => setFormData({ ...formData, stock: e.target.value })} placeholder="5" dir="ltr" className="text-left" />
+          <Input type="number" value={formData.stock} onChange={e => setFormData({ ...formData, stock: e.target.value })} placeholder="5" dir="ltr" className="text-left" />
         </div>
       </div>
 
@@ -490,22 +698,17 @@ const ProductForm = ({
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label>السعر الأصلي (قبل الخصم) *</Label>
-            <Input
-              type="number"
-              value={formData.oldPrice}
-              onChange={(e) => setFormData({ ...formData, oldPrice: e.target.value })}
-              placeholder="6000"
-              dir="ltr"
-              className="text-left"
-              list="dl-price"
-            />
+            <Input type="number" value={formData.oldPrice}
+              onChange={e => setFormData({ ...formData, oldPrice: e.target.value })}
+              placeholder="6000" dir="ltr" className="text-left" list="dl-price" />
           </div>
           <div className="space-y-2">
             <Label>نسبة الخصم %</Label>
-            <Input type="number" value={formData.discountPercentage} onChange={(e) => setFormData({ ...formData, discountPercentage: e.target.value })} placeholder="10" min="0" max="99" dir="ltr" className="text-left" />
+            <Input type="number" value={formData.discountPercentage}
+              onChange={e => setFormData({ ...formData, discountPercentage: e.target.value })}
+              placeholder="10" min="0" max="99" dir="ltr" className="text-left" />
           </div>
         </div>
-
         <div className="space-y-2">
           <Label>السعر بعد الخصم (محسوب تلقائياً)</Label>
           <div style={{
@@ -516,37 +719,21 @@ const ProductForm = ({
           }}>
             {formData.price ? (
               <>
-                <span style={{ fontSize: 22, fontWeight: 800, color: '#0A1729' }}>
-                  {Number(formData.price).toLocaleString('ar-EG')}
-                </span>
+                <span style={{ fontSize: 22, fontWeight: 800, color: '#0A1729' }}>{Number(formData.price).toLocaleString('ar-EG')}</span>
                 <span style={{ fontSize: 14, color: '#6b7280' }}>ج.م</span>
-                {formData.oldPrice && (
-                  <span style={{ fontSize: 13, color: '#9ca3af', textDecoration: 'line-through', marginRight: 'auto' }}>
-                    {Number(formData.oldPrice).toLocaleString('ar-EG')} ج.م
-                  </span>
-                )}
-                {formData.discountPercentage && (
-                  <Badge style={{ background: '#dc2626', color: '#fff' }}>خصم {formData.discountPercentage}%</Badge>
-                )}
+                {formData.oldPrice && <span style={{ fontSize: 13, color: '#9ca3af', textDecoration: 'line-through', marginRight: 'auto' }}>{Number(formData.oldPrice).toLocaleString('ar-EG')} ج.م</span>}
+                {formData.discountPercentage && <Badge style={{ background: '#dc2626', color: '#fff' }}>خصم {formData.discountPercentage}%</Badge>}
               </>
             ) : (
-              <span style={{ fontSize: 13, color: '#9ca3af' }}>
-                أدخل السعر الأصلي ونسبة الخصم لتظهر النتيجة هنا
-              </span>
+              <span style={{ fontSize: 13, color: '#9ca3af' }}>أدخل السعر الأصلي ونسبة الخصم لتظهر النتيجة هنا</span>
             )}
           </div>
           {!formData.discountPercentage && (
             <div className="mt-2">
               <Label style={{ fontSize: 11, color: '#6b7280' }}>أو أدخل السعر مباشرة (بدون خصم)</Label>
-              <Input
-                type="number"
-                value={formData.price}
-                onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                placeholder="4500"
-                dir="ltr"
-                className="text-left mt-1"
-                list="dl-price"
-              />
+              <Input type="number" value={formData.price}
+                onChange={e => setFormData({ ...formData, price: e.target.value })}
+                placeholder="4500" dir="ltr" className="text-left mt-1" list="dl-price" />
             </div>
           )}
         </div>
@@ -556,16 +743,15 @@ const ProductForm = ({
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>التصنيف *</Label>
-          <Input
-            value={formData.category}
-            onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-            placeholder="مثال: خط عربي، تجريدي..."
-            list="dl-category"
-          />
+          <Input value={formData.category}
+            onChange={e => setFormData({ ...formData, category: e.target.value })}
+            placeholder="مثال: خط عربي، تجريدي..." list="dl-category" />
         </div>
         <div className="space-y-2">
           <Label>السنة</Label>
-          <Input type="number" value={formData.year} onChange={(e) => setFormData({ ...formData, year: e.target.value })} placeholder="2024" dir="ltr" className="text-left" />
+          <Input type="number" value={formData.year}
+            onChange={e => setFormData({ ...formData, year: e.target.value })}
+            placeholder="2024" dir="ltr" className="text-left" />
         </div>
       </div>
 
@@ -574,9 +760,7 @@ const ProductForm = ({
         <Label className="flex items-center gap-2 text-base font-semibold">
           <ImageIcon className="h-4 w-4 text-primary" /> صور المنتج (Gallery)
         </Label>
-        <p className="text-xs text-muted-foreground">
-          كل صورة ليها إطار خاص بيها — لما العميل يختار الإطار هتظهر صورته المناسبة تلقائياً.
-        </p>
+        <p className="text-xs text-muted-foreground">كل صورة ليها إطار خاص بيها — لما العميل يختار الإطار هتظهر صورته المناسبة تلقائياً.</p>
 
         {formData.images.length > 0 && (
           <div className="flex flex-col gap-3 mb-2">
@@ -588,12 +772,9 @@ const ProductForm = ({
                 borderRadius: 8, padding: '8px 10px',
               }}>
                 <div style={{ position: 'relative', flexShrink: 0 }}>
-                  <img
-                    src={entry.url}
-                    alt={`صورة ${index + 1}`}
+                  <img src={entry.url} alt={`صورة ${index + 1}`}
                     style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 5, border: '2px solid #ddd' }}
-                    onError={(e) => { (e.target as HTMLImageElement).style.background = '#f0f0f0' }}
-                  />
+                    onError={e => { (e.target as HTMLImageElement).style.background = '#f0f0f0' }} />
                   {index === 0 && (
                     <span style={{ position: 'absolute', bottom: 3, right: 3, background: '#C9A84C', color: '#0A1729', fontSize: 8, fontWeight: 700, padding: '1px 4px', borderRadius: 3 }}>رئيسية</span>
                   )}
@@ -605,19 +786,13 @@ const ProductForm = ({
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                     {availableFrames.map(frame => (
-                      <button
-                        key={frame.id}
-                        type="button"
-                        onClick={() => updateImageFrame(index, frame.id)}
-                        style={{
-                          padding: '3px 10px', borderRadius: 5, fontSize: 11, cursor: 'pointer',
-                          border: entry.frameId === frame.id ? '2px solid #C9A84C' : '1.5px solid #ddd',
-                          background: entry.frameId === frame.id ? 'rgba(201,168,76,0.13)' : '#fff',
-                          fontWeight: entry.frameId === frame.id ? 700 : 400,
-                          color: entry.frameId === frame.id ? '#0A1729' : '#555',
-                          transition: 'all 0.15s',
-                        }}
-                      >
+                      <button key={frame.id} type="button" onClick={() => updateImageFrame(index, frame.id)} style={{
+                        padding: '3px 10px', borderRadius: 5, fontSize: 11, cursor: 'pointer',
+                        border: entry.frameId === frame.id ? '2px solid #C9A84C' : '1.5px solid #ddd',
+                        background: entry.frameId === frame.id ? 'rgba(201,168,76,0.13)' : '#fff',
+                        fontWeight: entry.frameId === frame.id ? 700 : 400,
+                        color: entry.frameId === frame.id ? '#0A1729' : '#555',
+                      }}>
                         {frame.nameAr}
                       </button>
                     ))}
@@ -640,21 +815,15 @@ const ProductForm = ({
         <div style={{ background: '#f9f9f9', borderRadius: 8, padding: 10, border: '1.5px dashed #ddd' }}>
           <p style={{ fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 }}>➕ أضف صورة جديدة</p>
           <div className="flex gap-2 mb-2">
-            <Input
-              value={formData.newImageUrl}
-              onChange={(e) => setFormData({ ...formData, newImageUrl: e.target.value })}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addImage() } }}
-              placeholder="https://... (رابط الصورة)"
-              dir="ltr"
-              className="text-left flex-1"
-            />
+            <Input value={formData.newImageUrl}
+              onChange={e => setFormData({ ...formData, newImageUrl: e.target.value })}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addImage() } }}
+              placeholder="https://... (رابط الصورة)" dir="ltr" className="text-left flex-1" />
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, color: '#666', flexShrink: 0 }}>إطارها:</span>
             {availableFrames.map(frame => (
-              <button
-                key={frame.id}
-                type="button"
+              <button key={frame.id} type="button"
                 onClick={() => setFormData({ ...formData, newImageFrameId: frame.id })}
                 style={{
                   padding: '3px 10px', borderRadius: 5, fontSize: 11, cursor: 'pointer',
@@ -662,9 +831,7 @@ const ProductForm = ({
                   background: formData.newImageFrameId === frame.id ? 'rgba(201,168,76,0.13)' : '#fff',
                   fontWeight: formData.newImageFrameId === frame.id ? 700 : 400,
                   color: formData.newImageFrameId === frame.id ? '#0A1729' : '#555',
-                  transition: 'all 0.15s',
-                }}
-              >
+                }}>
                 {frame.nameAr}
               </button>
             ))}
@@ -673,7 +840,6 @@ const ProductForm = ({
             </Button>
           </div>
         </div>
-
         {formData.images.length === 0 && <p className="text-xs text-destructive">أضف صورة واحدة على الأقل *</p>}
       </div>
 
@@ -682,49 +848,43 @@ const ProductForm = ({
         <Label className="flex items-center gap-2 text-base font-semibold">
           <Frame className="h-4 w-4 text-primary" /> خيارات الإطار للعميل
         </Label>
-        <p className="text-xs text-muted-foreground">
-          الإطارات دي بتتحدد تلقائياً من الصور اللي أضفتها.
-        </p>
+        <p className="text-xs text-muted-foreground">الإطارات دي بتتحدد تلقائياً من الصور اللي أضفتها.</p>
         {framesFromImages.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {framesFromImages.map(frame => (
-              <div
-                key={frame.id}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '6px 12px', borderRadius: 8,
-                  border: '1.5px solid #C9A84C',
-                  background: 'rgba(201,168,76,0.08)',
-                }}
-              >
+              <div key={frame.id} style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '6px 12px', borderRadius: 8, border: '1.5px solid #C9A84C',
+                background: 'rgba(201,168,76,0.08)',
+              }}>
                 <Frame size={13} style={{ color: '#C9A84C' }} />
                 <span style={{ fontSize: 12, fontWeight: 600, color: '#0A1729' }}>{frame.nameAr}</span>
-                {frame.priceModifier > 0 && (
-                  <span style={{ fontSize: 11, color: '#C9A84C', fontWeight: 700 }}>
-                    + {frame.priceModifier.toLocaleString('ar-EG')} ج.م
-                  </span>
-                )}
-                {frame.priceModifier === 0 && (
-                  <span style={{ fontSize: 11, color: '#6b7280' }}>مجاناً</span>
-                )}
+                {frame.priceModifier > 0
+                  ? <span style={{ fontSize: 11, color: '#C9A84C', fontWeight: 700 }}>+ {frame.priceModifier.toLocaleString('ar-EG')} ج.م</span>
+                  : <span style={{ fontSize: 11, color: '#6b7280' }}>مجاناً</span>
+                }
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground italic">
-            لم تُضَف صور بعد — أضف صور وحدد لكل صورة إطارها لتظهر الخيارات هنا تلقائياً.
-          </p>
+          <p className="text-xs text-muted-foreground italic">لم تُضَف صور بعد — أضف صور وحدد لكل صورة إطارها لتظهر الخيارات هنا تلقائياً.</p>
         )}
       </div>
 
-      {/* لون البرواز */}
+      {/* لون برواز الصورة */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
           <Frame className="h-4 w-4 text-primary" /> لون برواز الصورة (للعرض في القائمة)
         </Label>
         <div className="flex flex-wrap gap-3">
-          {FRAME_COLORS.map((fc) => (
-            <button key={fc.id} type="button" onClick={() => setFormData({ ...formData, frameColor: fc.id })} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '8px 12px', borderRadius: 8, border: formData.frameColor === fc.id ? '2px solid #C9A84C' : '2px solid transparent', background: formData.frameColor === fc.id ? 'rgba(201,168,76,0.1)' : 'transparent', cursor: 'pointer', transition: 'all 0.2s' }}>
+          {FRAME_COLORS.map(fc => (
+            <button key={fc.id} type="button" onClick={() => setFormData({ ...formData, frameColor: fc.id })} style={{
+              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+              padding: '8px 12px', borderRadius: 8,
+              border: formData.frameColor === fc.id ? '2px solid #C9A84C' : '2px solid transparent',
+              background: formData.frameColor === fc.id ? 'rgba(201,168,76,0.1)' : 'transparent',
+              cursor: 'pointer',
+            }}>
               <div style={{ width: 36, height: 36, borderRadius: 4, background: fc.id === 'none' ? '#f5f5f5' : fc.color, border: fc.border, position: 'relative', overflow: 'hidden' }}>
                 {fc.id === 'none' && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: '#ccc' }}>✕</div>}
               </div>
@@ -736,60 +896,36 @@ const ProductForm = ({
 
       {/* ألوان اللوحة */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
-        <Label className="flex items-center gap-2 text-base font-semibold">
-          🎨 ألوان اللوحة (للفلترة في المتجر)
-        </Label>
-        <p className="text-xs text-muted-foreground">
-          اختر كل الألوان الموجودة في اللوحة.
-        </p>
+        <Label className="flex items-center gap-2 text-base font-semibold">🎨 ألوان اللوحة (للفلترة في المتجر)</Label>
+        <p className="text-xs text-muted-foreground">اختر كل الألوان الموجودة في اللوحة.</p>
         <div className="flex flex-wrap gap-3">
-          {PAINTING_COLORS.map((c) => {
+          {PAINTING_COLORS.map(c => {
             const isSelected = formData.selectedColorIds.includes(c.id)
             return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => toggleColor(c.id)}
-                style={{
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-                  padding: '8px 10px', borderRadius: 8,
-                  border: isSelected ? '2px solid #C9A84C' : '2px solid transparent',
-                  background: isSelected ? 'rgba(201,168,76,0.1)' : 'transparent',
-                  cursor: 'pointer', transition: 'all 0.2s',
-                }}
-              >
+              <button key={c.id} type="button" onClick={() => toggleColor(c.id)} style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+                padding: '8px 10px', borderRadius: 8,
+                border: isSelected ? '2px solid #C9A84C' : '2px solid transparent',
+                background: isSelected ? 'rgba(201,168,76,0.1)' : 'transparent', cursor: 'pointer',
+              }}>
                 <div style={{ width: 32, height: 32, borderRadius: '50%', background: c.hex, border: '2px solid rgba(0,0,0,0.15)' }} />
                 <span style={{ fontSize: 11, color: '#555', whiteSpace: 'nowrap' }}>{c.label}</span>
               </button>
             )
           })}
         </div>
-        {formData.selectedColorIds.length === 0 && (
-          <p className="text-xs text-muted-foreground">لم يتم اختيار أي لون بعد (اختياري).</p>
-        )}
+        {formData.selectedColorIds.length === 0 && <p className="text-xs text-muted-foreground">لم يتم اختيار أي لون بعد (اختياري).</p>}
       </div>
 
       {/* اسم الفنان */}
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>اسم الفنان (عربي)</Label>
-          <Input
-            value={formData.artistAr}
-            onChange={(e) => setFormData({ ...formData, artistAr: e.target.value })}
-            placeholder="عائشه اكرامي"
-            list="dl-artist-ar"
-          />
+          <Input value={formData.artistAr} onChange={e => setFormData({ ...formData, artistAr: e.target.value })} placeholder="عائشه اكرامي" list="dl-artist-ar" />
         </div>
         <div className="space-y-2">
           <Label>اسم الفنان (إنجليزي)</Label>
-          <Input
-            value={formData.artist}
-            onChange={(e) => setFormData({ ...formData, artist: e.target.value })}
-            placeholder="Aisha Ekramy"
-            dir="ltr"
-            className="text-left"
-            list="dl-artist-en"
-          />
+          <Input value={formData.artist} onChange={e => setFormData({ ...formData, artist: e.target.value })} placeholder="Aisha Ekramy" dir="ltr" className="text-left" list="dl-artist-en" />
         </div>
       </div>
 
@@ -797,137 +933,41 @@ const ProductForm = ({
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>الحجم الأساسي</Label>
-          <Input
-            value={formData.sizeAr}
-            onChange={(e) => setFormData({ ...formData, sizeAr: e.target.value })}
-            placeholder="٨٠×١٢٠ سم"
-            list="dl-size"
-          />
+          <Input value={formData.sizeAr} onChange={e => setFormData({ ...formData, sizeAr: e.target.value })} placeholder="٨٠×١٢٠ سم" list="dl-size" />
         </div>
         <div className="space-y-2">
           <Label>الوسيط</Label>
-          <Input
-            value={formData.mediumAr}
-            onChange={(e) => setFormData({ ...formData, mediumAr: e.target.value })}
-            placeholder="زيت على قماش"
-            list="dl-medium"
-          />
+          <Input value={formData.mediumAr} onChange={e => setFormData({ ...formData, mediumAr: e.target.value })} placeholder="زيت على قماش" list="dl-medium" />
         </div>
       </div>
 
-      {/* الوصف */}
+      {/* ================================================================
+          الوصف — RichTextEditor (بدل Textarea)
+          ================================================================ */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
           الوصف (عربي)
         </Label>
+        <p className="text-xs text-muted-foreground">
+          حدد أي كلمة أو جملة وطبّق عليها اللون أو الحجم أو التنسيق — زي Word بالظبط.
+        </p>
 
-        {/* ✅ شريط تنسيق الوصف */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, background: '#f9f9f9', border: '1.5px dashed #ddd', borderRadius: 8, padding: 10 }}>
-
-          {/* حجم الخط */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 11, color: '#666' }}>الحجم:</span>
-            <select
-              value={formData.descriptionFontSize}
-              onChange={(e) => setFormData({ ...formData, descriptionFontSize: e.target.value })}
-              style={{ fontSize: 12, padding: '4px 8px', borderRadius: 5, border: '1.5px solid #ddd', background: '#fff' }}
-            >
-              {DESCRIPTION_FONT_SIZES.map(s => (
-                <option key={s.id} value={s.id}>{s.label} ({s.id}px)</option>
-              ))}
-            </select>
-          </div>
-
-          {/* لون الخط */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 11, color: '#666' }}>اللون:</span>
-            {DESCRIPTION_COLORS.map(c => (
-              <button
-                key={c.id}
-                type="button"
-                title={c.label}
-                onClick={() => setFormData({ ...formData, descriptionColor: c.id })}
-                style={{
-                  width: 22, height: 22, borderRadius: '50%', background: c.id,
-                  border: formData.descriptionColor === c.id ? '2.5px solid #C9A84C' : '1.5px solid #ddd',
-                  cursor: 'pointer', flexShrink: 0,
-                }}
-              />
-            ))}
-            <input
-              type="color"
-              value={formData.descriptionColor}
-              onChange={(e) => setFormData({ ...formData, descriptionColor: e.target.value })}
-              style={{ width: 26, height: 22, padding: 0, border: '1.5px solid #ddd', borderRadius: 5, cursor: 'pointer' }}
-              title="لون مخصص"
-            />
-          </div>
-
-          {/* المحاذاة */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ fontSize: 11, color: '#666' }}>المحاذاة:</span>
-            {[
-              { id: 'right' as const, icon: AlignRight },
-              { id: 'center' as const, icon: AlignCenter },
-              { id: 'justify' as const, icon: AlignJustify },
-            ].map(({ id, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setFormData({ ...formData, descriptionAlign: id })}
-                style={{
-                  width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  borderRadius: 5, cursor: 'pointer',
-                  border: formData.descriptionAlign === id ? '2px solid #C9A84C' : '1.5px solid #ddd',
-                  background: formData.descriptionAlign === id ? 'rgba(201,168,76,0.13)' : '#fff',
-                }}
-              >
-                <Icon size={13} style={{ color: formData.descriptionAlign === id ? '#0A1729' : '#888' }} />
-              </button>
-            ))}
-          </div>
-
-          {/* خط عريض */}
-          <button
-            type="button"
-            onClick={() => setFormData({ ...formData, descriptionBold: !formData.descriptionBold })}
-            style={{
-              width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center',
-              borderRadius: 5, cursor: 'pointer',
-              border: formData.descriptionBold ? '2px solid #C9A84C' : '1.5px solid #ddd',
-              background: formData.descriptionBold ? 'rgba(201,168,76,0.13)' : '#fff',
-            }}
-            title="خط عريض"
-          >
-            <Bold size={13} style={{ color: formData.descriptionBold ? '#0A1729' : '#888' }} />
-          </button>
-        </div>
-
-        <Textarea
+        <RichTextEditor
           value={formData.descriptionAr}
-          onChange={(e) => setFormData({ ...formData, descriptionAr: e.target.value })}
+          onChange={html => setFormData({ ...formData, descriptionAr: html })}
           placeholder="وصف اللوحة..."
-          rows={5}
+          rows={7}
         />
 
-        {/* ✅ معاينة حية — بنفس الشكل اللي هيظهر في صفحة المنتج */}
+        {/* معاينة */}
         <div>
           <Label style={{ fontSize: 11, color: '#6b7280' }}>معاينة كما ستظهر في صفحة المنتج:</Label>
-          <div style={{ background: '#fff', border: '1.5px solid #e5e7eb', borderRadius: 8, padding: 14, marginTop: 4 }}>
+          <div style={{ background: '#fff', border: '1.5px solid #e5e7eb', borderRadius: 8, padding: 14, marginTop: 4, minHeight: 48 }}>
             {formData.descriptionAr ? (
-              <p
-                style={{
-                  whiteSpace: 'pre-wrap',
-                  fontSize: `${formData.descriptionFontSize}px`,
-                  color: formData.descriptionColor,
-                  textAlign: formData.descriptionAlign,
-                  fontWeight: formData.descriptionBold ? 700 : 400,
-                  lineHeight: 1.7,
-                  margin: 0,
-                }}
-              >
-                {formData.descriptionAr}
-              </p>
+              <div
+                style={{ direction: 'rtl', lineHeight: 1.8 }}
+                dangerouslySetInnerHTML={{ __html: formData.descriptionAr }}
+              />
             ) : (
               <p style={{ fontSize: 13, color: '#9ca3af', margin: 0 }}>اكتب الوصف بالأعلى لمعاينته هنا...</p>
             )}
@@ -938,12 +978,9 @@ const ProductForm = ({
       {/* نبذة الفنان */}
       <div className="space-y-2">
         <Label>نبذة عن الفنان (عربي)</Label>
-        <Input
-          value={formData.artistBioAr}
-          onChange={(e) => setFormData({ ...formData, artistBioAr: e.target.value })}
-          placeholder="نبذة عن الفنان..."
-          list="dl-bio"
-        />
+        <Input value={formData.artistBioAr}
+          onChange={e => setFormData({ ...formData, artistBioAr: e.target.value })}
+          placeholder="نبذة عن الفنان..." list="dl-bio" />
       </div>
 
       {/* الأحجام المتاحة */}
@@ -952,8 +989,10 @@ const ProductForm = ({
           <Ruler className="h-4 w-4 text-primary" /> الأحجام المتاحة
         </Label>
         <div className="grid grid-cols-2 gap-2">
-          {AVAILABLE_SIZES.map((size) => (
-            <div key={size.id} className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer transition-colors ${formData.selectedSizeIds.includes(size.id) ? 'border-primary bg-primary/5' : 'border-border'}`} onClick={() => toggleSize(size.id)}>
+          {AVAILABLE_SIZES.map(size => (
+            <div key={size.id}
+              className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer transition-colors ${formData.selectedSizeIds.includes(size.id) ? 'border-primary bg-primary/5' : 'border-border'}`}
+              onClick={() => toggleSize(size.id)}>
               <Checkbox checked={formData.selectedSizeIds.includes(size.id)} onCheckedChange={() => toggleSize(size.id)} />
               <div className="flex-1">
                 <p className="text-sm font-medium">{size.dimensionsAr}</p>
@@ -967,26 +1006,14 @@ const ProductForm = ({
       {/* مميز + مضاف حديثاً */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <Switch
-            id="featured"
-            checked={formData.featured}
-            onCheckedChange={(checked) => setFormData({ ...formData, featured: checked })}
-          />
+          <Switch id="featured" checked={formData.featured} onCheckedChange={checked => setFormData({ ...formData, featured: checked })} />
           <Label htmlFor="featured">منتج مميز</Label>
         </div>
-
         <div className="flex items-center gap-2">
-          <Switch
-            id="isNew"
-            checked={formData.isNew}
-            onCheckedChange={(checked) => setFormData({ ...formData, isNew: checked })}
-          />
+          <Switch id="isNew" checked={formData.isNew} onCheckedChange={checked => setFormData({ ...formData, isNew: checked })} />
           <Label htmlFor="isNew" className="flex items-center gap-2">
             مضاف حديثاً
-            <span style={{
-              fontSize: 10, background: '#0A1729', color: '#C9A84C',
-              padding: '2px 7px', borderRadius: 4, fontWeight: 700, letterSpacing: 1,
-            }}>NEW</span>
+            <span style={{ fontSize: 10, background: '#0A1729', color: '#C9A84C', padding: '2px 7px', borderRadius: 4, fontWeight: 700, letterSpacing: 1 }}>NEW</span>
           </Label>
         </div>
       </div>
@@ -1008,55 +1035,35 @@ export default function AdminProductsPage() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<SupabaseProduct | null>(null)
-
   const [availableFrames, setAvailableFrames] = useState<FramingOption[]>(DEFAULT_FRAMING)
   const [supabaseFrames, setSupabaseFrames] = useState<SupabaseFrame[]>([])
   const [framingManagerOpen, setFramingManagerOpen] = useState(false)
-
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestions>({
     artists: [], artistsAr: [], categories: [], mediums: [], sizes: [], prices: [], bios: [],
   })
 
-  // ✅ subtitle + تنسيق الوصف مضافين في getInitialFormData
   const getInitialFormData = (): ProductFormData => ({
     title: '', titleAr: '', subtitle: '', price: '', oldPrice: '', discountPercentage: '',
     description: '', descriptionAr: '',
-    descriptionFontSize: '15', descriptionColor: '#4b5563', descriptionAlign: 'right', descriptionBold: false,
-    image: '', images: [],
-    newImageUrl: '', newImageFrameId: availableFrames[0]?.id || 'none',
+    image: '', images: [], newImageUrl: '', newImageFrameId: availableFrames[0]?.id || 'none',
     stock: '', category: '', artist: '', artistAr: '', artistBio: '', artistBioAr: '',
     size: '', sizeAr: '', medium: '', mediumAr: '',
-    year: new Date().getFullYear().toString(), featured: false,
-    isNew: false,
-    frameColor: 'none',
-    selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
-    selectedColorIds: [],
+    year: new Date().getFullYear().toString(), featured: false, isNew: false,
+    frameColor: 'none', selectedSizeIds: AVAILABLE_SIZES.map(s => s.id), selectedColorIds: [],
     artistInspirationAr: '', paintingStory: '', paintingStoryAr: '',
   })
 
   const [formData, setFormData] = useState<ProductFormData>(getInitialFormData())
 
   const fetchFrames = async () => {
-    const { data, error } = await supabase
-      .from('framing_options')
-      .select('*')
-      .order('sort_order', { ascending: true })
-
+    const { data, error } = await supabase.from('framing_options').select('*').order('sort_order', { ascending: true })
     if (error || !data || data.length === 0) {
-      setAvailableFrames(DEFAULT_FRAMING)
-      setSupabaseFrames([])
-      return
+      setAvailableFrames(DEFAULT_FRAMING); setSupabaseFrames([]); return
     }
-
     setSupabaseFrames(data)
-    const mapped: FramingOption[] = data
-      .filter((f: SupabaseFrame) => f.is_active)
-      .map((f: SupabaseFrame) => ({
-        id: f.id,
-        name: f.name_en || f.name_ar,
-        nameAr: f.name_ar,
-        priceModifier: f.price_modifier ?? 0,
-      }))
+    const mapped: FramingOption[] = data.filter((f: SupabaseFrame) => f.is_active).map((f: SupabaseFrame) => ({
+      id: f.id, name: f.name_en || f.name_ar, nameAr: f.name_ar, priceModifier: f.price_modifier ?? 0,
+    }))
     setAvailableFrames(mapped.length > 0 ? mapped : DEFAULT_FRAMING)
   }
 
@@ -1065,10 +1072,7 @@ export default function AdminProductsPage() {
     if (error) { toast.error('فشل تحميل المنتجات: ' + error.message); return }
     const prods = data || []
     setProducts(prods)
-
-    const unique = (arr: (string | null | undefined)[]) =>
-      [...new Set(arr.filter(Boolean) as string[])].sort()
-
+    const unique = (arr: (string | null | undefined)[]) => [...new Set(arr.filter(Boolean) as string[])].sort()
     setSuggestions({
       artists:    unique(prods.map(p => p.artist)),
       artistsAr:  unique(prods.map(p => p.artist_ar)),
@@ -1078,14 +1082,10 @@ export default function AdminProductsPage() {
       prices:     unique(prods.map(p => p.old_price?.toString() || p.price?.toString())),
       bios:       unique(prods.map(p => p.artist_bio_ar || p.artist_bio)),
     })
-
     setLoading(false)
   }
 
-  useEffect(() => {
-    fetchFrames()
-    fetchProducts()
-  }, [])
+  useEffect(() => { fetchFrames(); fetchProducts() }, [])
 
   const filteredProducts = products.filter(p =>
     p.title_ar?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1098,14 +1098,10 @@ export default function AdminProductsPage() {
 
   const resetForm = () => setFormData(getInitialFormData())
 
-  // ✅ subtitle + تنسيق الوصف مضافين في buildSupabasePayload
   const buildSupabasePayload = () => {
     const availableFrameIds = [...new Set(
-      formData.images
-        .map(img => img.frameId)
-        .filter(id => id && id !== 'none')
+      formData.images.map(img => img.frameId).filter(id => id && id !== 'none')
     )]
-
     return {
       title: formData.title || formData.titleAr,
       title_ar: formData.titleAr,
@@ -1114,29 +1110,18 @@ export default function AdminProductsPage() {
       old_price: formData.oldPrice ? parseFloat(formData.oldPrice) : null,
       discount_percentage: formData.discountPercentage ? parseFloat(formData.discountPercentage) : null,
       description: formData.description || formData.descriptionAr,
-      description_ar: formData.descriptionAr,
-      description_font_size: parseInt(formData.descriptionFontSize) || 15,
-      description_color: formData.descriptionColor || '#4b5563',
-      description_align: formData.descriptionAlign || 'right',
-      description_bold: formData.descriptionBold || false,
+      description_ar: formData.descriptionAr,   // HTML مع كل التنسيق
       image: formData.images[0]?.url || formData.image,
       stock: parseInt(formData.stock) || 0,
-      category: formData.category,
-      category_ar: formData.category,
-      artist: formData.artist || formData.artistAr,
-      artist_ar: formData.artistAr,
-      artist_bio: formData.artistBio || formData.artistBioAr,
-      artist_bio_ar: formData.artistBioAr,
+      category: formData.category, category_ar: formData.category,
+      artist: formData.artist || formData.artistAr, artist_ar: formData.artistAr,
+      artist_bio: formData.artistBio || formData.artistBioAr, artist_bio_ar: formData.artistBioAr,
       artist_inspiration_ar: formData.artistInspirationAr,
-      painting_story: formData.paintingStory,
-      painting_story_ar: formData.paintingStoryAr,
-      size: formData.size || formData.sizeAr,
-      size_ar: formData.sizeAr,
-      medium: formData.medium || formData.mediumAr,
-      medium_ar: formData.mediumAr,
+      painting_story: formData.paintingStory, painting_story_ar: formData.paintingStoryAr,
+      size: formData.size || formData.sizeAr, size_ar: formData.sizeAr,
+      medium: formData.medium || formData.mediumAr, medium_ar: formData.mediumAr,
       year: parseInt(formData.year) || new Date().getFullYear(),
-      featured: formData.featured,
-      is_new: formData.isNew,
+      featured: formData.featured, is_new: formData.isNew,
       frame_color: formData.frameColor,
       dominant_colors: formData.selectedColorIds,
       available_frame_ids: availableFrameIds,
@@ -1148,11 +1133,9 @@ export default function AdminProductsPage() {
     await supabase.from('product_images').delete().eq('product_id', productId)
     const { error } = await supabase.from('product_images').insert(
       images.map((entry, index) => ({
-        product_id: productId,
-        url: entry.url,
+        product_id: productId, url: entry.url,
         frame_id: entry.frameId === 'none' ? null : entry.frameId,
-        order: index,
-        is_primary: index === 0,
+        order: index, is_primary: index === 0,
       }))
     )
     if (error) toast.error('تم حفظ المنتج لكن فشل حفظ بعض الصور: ' + error.message)
@@ -1167,34 +1150,26 @@ export default function AdminProductsPage() {
     if (error || !data) { toast.error('فشل إضافة المنتج: ' + (error?.message || '')); return }
     await saveProductImages(data.id, formData.images)
     toast.success('تم إضافة المنتج بنجاح!')
-    setIsAddDialogOpen(false)
-    resetForm()
-    fetchProducts()
+    setIsAddDialogOpen(false); resetForm(); fetchProducts()
   }
 
   const handleEditProduct = async () => {
     if (!editingProduct || !formData.titleAr || !formData.price) {
-      toast.error('من فضلك املأ الحقول المطلوبة')
-      return
+      toast.error('من فضلك املأ الحقول المطلوبة'); return
     }
     const { error } = await supabase.from('products').update(buildSupabasePayload()).eq('id', editingProduct.id)
     if (error) { toast.error('فشل تحديث المنتج: ' + error.message); return }
     if (formData.images.length > 0) await saveProductImages(editingProduct.id, formData.images)
     toast.success('تم تحديث المنتج بنجاح!')
-    setIsEditDialogOpen(false)
-    setEditingProduct(null)
-    resetForm()
-    fetchProducts()
+    setIsEditDialogOpen(false); setEditingProduct(null); resetForm(); fetchProducts()
   }
 
   const handleDeleteProduct = async (id: string) => {
     const { error } = await supabase.from('products').delete().eq('id', id)
     if (error) { toast.error('فشل حذف المنتج: ' + error.message); return }
-    toast.success('تم حذف المنتج بنجاح!')
-    fetchProducts()
+    toast.success('تم حذف المنتج بنجاح!'); fetchProducts()
   }
 
-  // ✅ subtitle + تنسيق الوصف مضافين في openEditDialog
   const openEditDialog = async (product: SupabaseProduct) => {
     setEditingProduct(product)
     const { data: imgs } = await supabase
@@ -1207,11 +1182,8 @@ export default function AdminProductsPage() {
       subtitle: product.subtitle || '',
       price: product.price?.toString() || '', oldPrice: product.old_price?.toString() || '',
       discountPercentage: product.discount_percentage?.toString() || '',
-      description: product.description || '', descriptionAr: product.description_ar || '',
-      descriptionFontSize: product.description_font_size?.toString() || '15',
-      descriptionColor: product.description_color || '#4b5563',
-      descriptionAlign: (product.description_align as 'right' | 'center' | 'justify') || 'right',
-      descriptionBold: product.description_bold || false,
+      description: product.description || '',
+      descriptionAr: product.description_ar || '',   // HTML يُحمَّل مباشرة في RichTextEditor
       image: product.image || '', images: galleryImages, newImageUrl: '', newImageFrameId: 'none',
       stock: product.stock?.toString() || '', category: product.category || '',
       artist: product.artist || '', artistAr: product.artist_ar || '',
@@ -1219,8 +1191,7 @@ export default function AdminProductsPage() {
       size: product.size || '', sizeAr: product.size_ar || '',
       medium: product.medium || '', mediumAr: product.medium_ar || '',
       year: product.year?.toString() || new Date().getFullYear().toString(),
-      featured: product.featured || false,
-      isNew: product.is_new || false,
+      featured: product.featured || false, isNew: product.is_new || false,
       frameColor: product.frame_color || 'none',
       selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
       selectedColorIds: product.dominant_colors || [],
@@ -1254,22 +1225,15 @@ export default function AdminProductsPage() {
                 <DialogTitle className="flex items-center gap-2">
                   <Frame className="h-5 w-5 text-primary" /> إدارة خيارات الإطار
                 </DialogTitle>
-                <DialogDescription>
-                  أضف أو عدّل أو احذف أنواع الإطارات — التغييرات هتظهر فوراً في صفحة الشوب
-                </DialogDescription>
+                <DialogDescription>أضف أو عدّل أو احذف أنواع الإطارات — التغييرات هتظهر فوراً في صفحة الشوب</DialogDescription>
               </DialogHeader>
-              <FramingManager
-                frames={supabaseFrames}
-                onFramesChange={async () => { await fetchFrames() }}
-              />
+              <FramingManager frames={supabaseFrames} onFramesChange={async () => { await fetchFrames() }} />
             </DialogContent>
           </Dialog>
 
           <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
             <DialogTrigger asChild>
-              <Button onClick={resetForm}>
-                <Plus className="ml-2 h-4 w-4" /> إضافة منتج جديد
-              </Button>
+              <Button onClick={resetForm}><Plus className="ml-2 h-4 w-4" /> إضافة منتج جديد</Button>
             </DialogTrigger>
             <DialogContent className="max-w-2xl">
               <DialogHeader>
@@ -1277,12 +1241,9 @@ export default function AdminProductsPage() {
                 <DialogDescription>أدخل بيانات المنتج الجديد</DialogDescription>
               </DialogHeader>
               <ProductForm
-                formData={formData}
-                setFormData={setFormData}
-                onSubmit={handleAddProduct}
-                submitLabel="إضافة المنتج"
-                availableFrames={availableFrames}
-                suggestions={suggestions}
+                formData={formData} setFormData={setFormData}
+                onSubmit={handleAddProduct} submitLabel="إضافة المنتج"
+                availableFrames={availableFrames} suggestions={suggestions}
               />
             </DialogContent>
           </Dialog>
@@ -1293,16 +1254,14 @@ export default function AdminProductsPage() {
         <CardContent className="pt-6">
           <div className="relative">
             <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input placeholder="ابحث عن منتج..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pr-10" />
+            <Input placeholder="ابحث عن منتج..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pr-10" />
           </div>
         </CardContent>
       </Card>
 
       <Card className="border-primary/10">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Package className="h-5 w-5 text-primary" /> قائمة المنتجات
-          </CardTitle>
+          <CardTitle className="flex items-center gap-2"><Package className="h-5 w-5 text-primary" /> قائمة المنتجات</CardTitle>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -1326,7 +1285,7 @@ export default function AdminProductsPage() {
                   {filteredProducts.length === 0 ? (
                     <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">لا توجد منتجات</TableCell></TableRow>
                   ) : (
-                    filteredProducts.map((product) => {
+                    filteredProducts.map(product => {
                       const hasDiscount = !!product.old_price && product.old_price > product.price
                       return (
                         <TableRow key={product.id}>
@@ -1338,14 +1297,9 @@ export default function AdminProductsPage() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <div>
-                              <p className="font-medium">{product.title_ar}</p>
-                              {/* ✅ عرض الـ subtitle في الجدول لو موجود */}
-                              {product.subtitle && (
-                                <p className="text-xs text-muted-foreground italic">{product.subtitle}</p>
-                              )}
-                              <p className="text-sm text-muted-foreground">{product.artist_ar}</p>
-                            </div>
+                            <p className="font-medium">{product.title_ar}</p>
+                            {product.subtitle && <p className="text-xs text-muted-foreground italic">{product.subtitle}</p>}
+                            <p className="text-sm text-muted-foreground">{product.artist_ar}</p>
                           </TableCell>
                           <TableCell>{product.category || product.category_ar}</TableCell>
                           <TableCell>
@@ -1370,9 +1324,7 @@ export default function AdminProductsPage() {
                           <TableCell>
                             <div className="flex flex-col gap-1">
                               {product.featured && <Badge className="bg-primary text-primary-foreground w-fit">مميز</Badge>}
-                              {product.is_new && (
-                                <Badge style={{ background: '#0A1729', color: '#C9A84C', border: '1px solid #C9A84C' }} className="w-fit">جديد</Badge>
-                              )}
+                              {product.is_new && <Badge style={{ background: '#0A1729', color: '#C9A84C', border: '1px solid #C9A84C' }} className="w-fit">جديد</Badge>}
                               {product.stock <= 0 && <Badge variant="destructive" className="w-fit">نفذ</Badge>}
                               {product.stock > 0 && product.stock <= 2 && <Badge className="bg-orange-500 text-white w-fit">قليل</Badge>}
                               {product.stock > 2 && !product.featured && !product.is_new && <Badge variant="outline" className="w-fit">متوفر</Badge>}
@@ -1416,12 +1368,9 @@ export default function AdminProductsPage() {
             <DialogDescription>قم بتعديل بيانات المنتج</DialogDescription>
           </DialogHeader>
           <ProductForm
-            formData={formData}
-            setFormData={setFormData}
-            onSubmit={handleEditProduct}
-            submitLabel="حفظ التغييرات"
-            availableFrames={availableFrames}
-            suggestions={suggestions}
+            formData={formData} setFormData={setFormData}
+            onSubmit={handleEditProduct} submitLabel="حفظ التغييرات"
+            availableFrames={availableFrames} suggestions={suggestions}
           />
         </DialogContent>
       </Dialog>
