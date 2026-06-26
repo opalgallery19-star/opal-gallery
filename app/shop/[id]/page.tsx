@@ -865,8 +865,19 @@ export default function ProductDetailPage() {
                       <span className="text-sm font-medium">قصة اللوحة</span>
                     </div>
                     <h2 className="text-2xl md:text-3xl font-bold font-serif text-balance">{product.titleAr}</h2>
-                    <p className="text-muted-foreground leading-relaxed text-lg">{product.paintingStoryAr || product.descriptionAr}</p>
-                    <Separator />
+<p
+  style={{
+    whiteSpace: 'pre-wrap',
+    fontSize: `${product.description_font_size || 15}px`,
+    color: product.description_color || '#4b5563',
+    textAlign: (product.description_align as any) || 'right',
+    fontWeight: product.description_bold ? 700 : 400,
+    lineHeight: 1.7,
+    margin: 0,
+  }}
+>
+  {product.paintingStoryAr || product.descriptionAr}
+</p>                    <Separator />
                     <div className="flex items-start gap-4">
                       <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
                         <Palette className="h-8 w-8 text-primary" />
