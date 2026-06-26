@@ -152,7 +152,7 @@ export function Header() {
         {/* مساحة فاضية تدفع الأيقونات لليسار على الموبايل */}
         <div className="flex-1 md:hidden" />
 
-        {/* ── الأيقونات: على الموبايل بس بحث + سلة + قائمة، باقي الحاجات جوه القائمة ── */}
+        {/* ── الأيقونات: على الموبايل بس بحث + سلة + دخول/حساب + قائمة، باقي الحاجات جوه القائمة ── */}
         <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0">
 
           {/* زر البحث على الموبايل */}
@@ -218,12 +218,12 @@ export function Header() {
             )}
           </Button>
 
-          {/* حساب المستخدم — ديسكتوب/تابلت، على الموبايل بيتنقل لجوه القائمة */}
+          {/* حساب المستخدم — يظهر دايمًا (ديسكتوب وموبايل) جمب السلة */}
           {isAuthenticated ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="hidden sm:inline-flex h-10 w-10" style={{ color: 'rgba(234, 227, 206, 0.85)' }}>
-                  <User className="h-[20px] w-[20px]" />
+                <Button variant="ghost" size="icon" className="inline-flex h-9 w-9 sm:h-10 sm:w-10" style={{ color: 'rgba(234, 227, 206, 0.85)' }}>
+                  <User className="h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
@@ -245,14 +245,14 @@ export function Header() {
             <Button
               asChild
               size="sm"
-              className="hidden sm:inline-flex h-9 px-4"
-              style={{ background: '#C9A84C', color: '#1A1209', border: 'none', fontWeight: 600, fontSize: 13 }}
+              className="inline-flex h-9 px-2.5 sm:px-4 text-xs sm:text-[13px]"
+              style={{ background: '#C9A84C', color: '#1A1209', border: 'none', fontWeight: 600 }}
             >
               <Link href="/signin">دخول</Link>
             </Button>
           )}
 
-          {/* قائمة موبايل — بتفتح كل الحاجات التانية (لغة، مفضلة، حساب) */}
+          {/* قائمة موبايل — بتفتح كل الحاجات التانية (لغة، مفضلة) */}
           <Button
             variant="ghost"
             size="icon"
@@ -339,7 +339,7 @@ export function Header() {
               <Globe className="h-4 w-4" /> تغيير اللغة
             </button>
 
-            {isAuthenticated ? (
+            {isAuthenticated && (
               <>
                 <Link
                   href="/profile"
@@ -366,15 +366,6 @@ export function Header() {
                   <LogOut className="h-4 w-4" /> خروج
                 </button>
               </>
-            ) : (
-              <Link
-                href="/signin"
-                onClick={() => setMobileMenuOpen(false)}
-                className="mt-4 flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold"
-                style={{ background: '#C9A84C', color: '#1A1209' }}
-              >
-                دخول
-              </Link>
             )}
           </nav>
         </SheetContent>
