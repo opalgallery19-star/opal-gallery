@@ -25,7 +25,7 @@ serve(async (req) => {
     }
 
     const itemsList = (order.items || [])
-      .map((item: any) => `- ${item.productTitle} × ${item.quantity} (${item.price} ج.م)`)
+.map((item: any) => `- ${item.title} × ${item.quantity} (${item.price} ج.م)`)
       .join('\n')
 
     const totalFormatted = new Intl.NumberFormat('ar-EG', {
@@ -79,20 +79,26 @@ serve(async (req) => {
     // ملاحظة: استخدمنا نص عادي بدون parse_mode عشان بيانات العميل
     // ممكن تحتوي على رموز زي * _ [ ] بتكسر تنسيق Markdown وتفشل الإرسال بالكامل
     try {
-      const telegramText = [
-        `🎨 طلب جديد في Opal Gallery`,
-        ``,
-        `👤 العميل: ${order.customer_name}`,
-        `📧 البريد: ${order.customer_email}`,
-        `💳 الدفع: ${order.payment_method}`,
-        `📍 العنوان: ${order.shipping_address || 'غير محدد'}`,
-        ``,
-        `🖼️ المنتجات:`,
-        itemsList || '—',
-        ``,
-        `💰 الإجمالي: ${totalFormatted}`,
-      ].join('\n')
-
+    const telegramText = [
+  `🎨 طلب جديد في Opal Gallery`,
+  ``,
+  `👤 العميل: ${order.customer_name}`,
+  `📧 البريد: ${order.customer_email}`,
+  `💳 الدفع: ${order.payment_method}`,
+  ``,
+  `📍 تفاصيل العنوان:`,
+  `   • الشارع: ${order.shipping_address?.street || '—'}`,
+  `   • المبنى: ${order.shipping_address?.buildingNumber || '—'}`,
+  `   • الطابق: ${order.shipping_address?.floor || '—'}`,
+  `   • أقرب معلم: ${order.shipping_address?.landmark || '—'}`,
+  `   • المحافظة: ${order.shipping_address?.governorate || '—'}`,
+  `   • الرمز البريدي: ${order.shipping_address?.postalCode || '—'}`,
+  ``,
+  `🖼️ المنتجات:`,
+  itemsList || '—',
+  ``,
+  `💰 الإجمالي: ${totalFormatted}`,
+].join('\n')
       const telegramResponse = await fetch(
         `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
         {
