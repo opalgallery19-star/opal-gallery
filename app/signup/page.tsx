@@ -19,8 +19,7 @@ export default function SignUpPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [confirmed, setConfirmed] = useState(false) // ✅ شاشة "تحقق من إيميلك"
-  const [emailExists, setEmailExists] = useState(false) // ✅ شاشة "الحساب موجود بالفعل"
+  const [emailExists, setEmailExists] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -41,21 +40,17 @@ export default function SignUpPage() {
     const result = await signUp(email, password, name)
 
     if (result.success) {
-      if (result.needsConfirmation) {
-        setConfirmed(true)
-      } else {
-        toast.success('تم إنشاء الحساب بنجاح')
-        router.push('/')
-      }
+      // ✅ روح للصفحة الرئيسية مباشرة بدون تأكيد إيميل
+      toast.success('تم إنشاء الحساب بنجاح')
+      router.push('/')
     } else if (result.error?.includes('مسجل مسبقاً')) {
-      // ✅ الحساب موجود قبل كده — شاشة مخصصة بدل toast عابر
       setEmailExists(true)
     } else {
       toast.error(result.error || 'حدث خطأ في إنشاء الحساب')
     }
   }
 
-  // ✅ شاشة "الحساب موجود بالفعل"
+  // شاشة "الحساب موجود بالفعل"
   if (emailExists) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
@@ -75,39 +70,6 @@ export default function SignUpPage() {
             </Button>
             <Button variant="outline" className="w-full" onClick={() => setEmailExists(false)}>
               استخدام إيميل تاني
-            </Button>
-          </CardFooter>
-        </Card>
-      </div>
-    )
-  }
-
-  // ✅ شاشة "تحقق من إيميلك"
-  if (confirmed) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <Card className="w-full max-w-md border-primary/20 text-center">
-          <CardHeader className="space-y-4">
-            <div className="text-5xl">📧</div>
-            <CardTitle className="text-2xl font-bold">تحقق من بريدك الإلكتروني</CardTitle>
-            <CardDescription className="text-base leading-relaxed">
-              أرسلنا رابط تأكيد إلى
-              <span className="font-bold text-primary block mt-1">{email}</span>
-              افتح الإيميل واضغط على الرابط لتفعيل حسابك
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              لم يصلك الإيميل؟ تحقق من مجلد الـ Spam
-            </p>
-          </CardContent>
-          <CardFooter className="flex flex-col gap-3">
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={() => router.push('/signin')}
-            >
-              العودة لتسجيل الدخول
             </Button>
           </CardFooter>
         </Card>
