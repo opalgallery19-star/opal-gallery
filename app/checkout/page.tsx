@@ -289,7 +289,7 @@ export default function CheckoutPage() {
         })),
         customer: {
           id: user.id,
-          name: user.name,
+          name: shippingData.fullName,
           email: user.email,
           phone: shippingData.phone,
         },
