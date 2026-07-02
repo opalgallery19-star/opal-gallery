@@ -59,7 +59,9 @@ const DESCRIPTION_COLORS = [
 
 // ✅ إعدادات رفع الصور
 const IMAGES_BUCKET = 'products' // اسم الـ Bucket في Supabase Storage
-const MAX_IMAGE_SIZE_MB = 8
+const MAX_IMAGE_SIZE_MB = 25
+const COMPRESS_MAX_DIMENSION = 2000 // أقصى عرض/ارتفاع للصورة بعد الضغط (بكسل)
+const COMPRESS_QUALITY = 0.82 // جودة ضغط JPEG (من 0 إلى 1)
 
 type ImageEntry = {
   url: string
@@ -610,7 +612,53 @@ const ProductForm = ({
     setFormData({ ...formData, images: newImages, image: newImages[0].url, newImageUrl: '', newImageFrameId: 'none' })
   }
 
-  // ✅ جديد — رفع صورة من الجهاز مباشرة إلى Supabase Storage
+  // ✅ جديد — ضغط الصورة قبل الرفع (بيقلل الحجم بشكل كبير من غير ما الجودة تتأثر بشكل ملحوظ)
+  const compressImage = (file: File): Promise<Blob> => {
+    return new Promise((resolve, reject) => {
+      const img = document.createElement('img')
+      const objectUrl = URL.createObjectURL(file)
+
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl)
+
+        let { width, height } = img
+        if (width > COMPRESS_MAX_DIMENSION || height > COMPRESS_MAX_DIMENSION) {
+          if (width > height) {
+            height = Math.round((height * COMPRESS_MAX_DIMENSION) / width)
+            width = COMPRESS_MAX_DIMENSION
+          } else {
+            width = Math.round((width * COMPRESS_MAX_DIMENSION) / height)
+            height = COMPRESS_MAX_DIMENSION
+          }
+        }
+
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        if (!ctx) { reject(new Error('تعذر إنشاء Canvas للضغط')); return }
+        ctx.drawImage(img, 0, 0, width, height)
+
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) { reject(new Error('فشل ضغط الصورة')); return }
+            resolve(blob)
+          },
+          'image/jpeg',
+          COMPRESS_QUALITY
+        )
+      }
+
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl)
+        reject(new Error('تعذر قراءة الصورة'))
+      }
+
+      img.src = objectUrl
+    })
+  }
+
+  // ✅ جديد — رفع صورة من الجهاز مباشرة إلى Supabase Storage (مع ضغط تلقائي)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -629,12 +677,20 @@ const ProductForm = ({
 
     setUploading(true)
     try {
-      const fileExt = file.name.split('.').pop() || 'jpg'
-      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`
+      // ضغط الصورة قبل الرفع (يقلل الحجم بشكل كبير خصوصاً للصور اللي منزلة من الموبايل)
+      let uploadBlob: Blob = file
+      try {
+        uploadBlob = await compressImage(file)
+      } catch {
+        // لو الضغط فشل لأي سبب، نرفع الملف الأصلي زي ما هو بدل ما نوقف العملية
+        uploadBlob = file
+      }
+
+      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
 
       const { error: uploadError } = await supabase.storage
         .from(IMAGES_BUCKET)
-        .upload(fileName, file, { cacheControl: '3600', upsert: false })
+        .upload(fileName, uploadBlob, { cacheControl: '3600', upsert: false, contentType: 'image/jpeg' })
 
       if (uploadError) {
         toast.error('فشل رفع الصورة: ' + uploadError.message)
@@ -647,7 +703,10 @@ const ProductForm = ({
       const newEntry: ImageEntry = { url: publicUrl, frameId: formData.newImageFrameId || 'none' }
       const newImages = [...formData.images, newEntry]
       setFormData({ ...formData, images: newImages, image: newImages[0].url })
-      toast.success('تم رفع الصورة وإضافتها بنجاح!')
+
+      const originalMB = (file.size / (1024 * 1024)).toFixed(1)
+      const compressedMB = (uploadBlob.size / (1024 * 1024)).toFixed(1)
+      toast.success(`تم رفع الصورة بنجاح! (${originalMB} ميجا → ${compressedMB} ميجا)`)
     } catch (err: any) {
       toast.error('حدث خطأ أثناء الرفع: ' + (err?.message || 'غير معروف'))
     } finally {
