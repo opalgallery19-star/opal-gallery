@@ -23,7 +23,7 @@ import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings, AlignRight, AlignCenter, AlignJustify, Bold } from 'lucide-react'
 import { toast } from 'sonner'
-import { DEFAULT_FRAMING, type ProductSize, type FramingOption } from '@/lib/types'
+import { DEFAULT_FRAMING, type FramingOption } from '@/lib/types'
 import { PAINTING_COLORS } from '@/lib/colors'
 
 // ================================================================
@@ -37,13 +37,6 @@ const FRAME_COLORS = [
   { id: 'silver', label: 'فضي',          color: '#b0b8c1',     border: '2px solid #b0b8c1' },
   { id: 'brown',  label: 'بني خشبي',    color: '#6b3f1f',     border: '2px solid #6b3f1f' },
   { id: 'navy',   label: 'كحلي',         color: '#0A1729',     border: '2px solid #0A1729' },
-]
-
-const AVAILABLE_SIZES: ProductSize[] = [
-  { id: 'sm', dimensions: '50x70cm',   dimensionsAr: '٥٠×٧٠ سم',    priceModifier: 0 },
-  { id: 'md', dimensions: '70x100cm',  dimensionsAr: '٧٠×١٠٠ سم',   priceModifier: 500 },
-  { id: 'lg', dimensions: '100x120cm', dimensionsAr: '١٠٠×١٢٠ سم',  priceModifier: 1200 },
-  { id: 'xl', dimensions: '120x150cm', dimensionsAr: '١٢٠×١٥٠ سم',  priceModifier: 2000 },
 ]
 
 // ✅ خيارات تنسيق الوصف
@@ -73,16 +66,16 @@ type SupabaseProduct = {
   id: string
   title: string
   title_ar: string
-  subtitle: string | null // ✅ جديد
+  subtitle: string | null
   price: number
   old_price: number | null
   discount_percentage: number | null
   description: string
   description_ar: string
-  description_font_size: number | null // ✅ جديد
-  description_color: string | null // ✅ جديد
-  description_align: string | null // ✅ جديد
-  description_bold: boolean | null // ✅ جديد
+  description_font_size: number | null
+  description_color: string | null
+  description_align: string | null
+  description_bold: boolean | null
   image: string
   stock: number
   category: string
@@ -104,21 +97,22 @@ type SupabaseProduct = {
   created_at: string
   dominant_colors: string[]
   frame_color: string
+  available_size_ids: string[] | null // ✅ جديد
 }
 
 type ProductFormData = {
   title: string
   titleAr: string
-  subtitle: string // ✅ جديد
+  subtitle: string
   price: string
   oldPrice: string
   discountPercentage: string
   description: string
   descriptionAr: string
-  descriptionFontSize: string // ✅ جديد
-  descriptionColor: string // ✅ جديد
-  descriptionAlign: 'right' | 'center' | 'justify' // ✅ جديد
-  descriptionBold: boolean // ✅ جديد
+  descriptionFontSize: string
+  descriptionColor: string
+  descriptionAlign: 'right' | 'center' | 'justify'
+  descriptionBold: boolean
   image: string
   images: ImageEntry[]
   newImageUrl: string
@@ -148,6 +142,16 @@ type SupabaseFrame = {
   id: string
   name_ar: string
   name_en: string
+  price_modifier: number
+  sort_order: number
+  is_active: boolean
+}
+
+// ✅ جديد — نوع الحجم من Supabase
+type SupabaseSize = {
+  id: string
+  dimensions_ar: string
+  dimensions_en: string | null
   price_modifier: number
   sort_order: number
   is_active: boolean
@@ -367,16 +371,210 @@ const FramingManager = ({
 }
 
 // ================================================================
+// ✅ مكون إدارة الأحجام (جديد — نفس نمط FramingManager)
+// ================================================================
+const SizesManager = ({
+  sizes,
+  onSizesChange,
+}: {
+  sizes: SupabaseSize[]
+  onSizesChange: () => void
+}) => {
+  const [newDimAr, setNewDimAr] = useState('')
+  const [newDimEn, setNewDimEn] = useState('')
+  const [newPrice, setNewPrice] = useState('')
+  const [editingSize, setEditingSize] = useState<SupabaseSize | null>(null)
+  const [editDimAr, setEditDimAr] = useState('')
+  const [editDimEn, setEditDimEn] = useState('')
+  const [editPrice, setEditPrice] = useState('')
+
+  const handleAdd = async () => {
+    if (!newDimAr.trim()) { toast.error('حجم اللوحة بالعربي مطلوب'); return }
+    const price = parseFloat(newPrice) || 0
+    const generatedId = (newDimEn || newDimAr)
+      .toLowerCase()
+      .replace(/\s+/g, '_')
+      .replace(/[^a-z0-9_\u0600-\u06FF]/g, '')
+
+    const { error } = await supabase.from('size_options').insert([{
+      id: generatedId,
+      dimensions_ar: newDimAr.trim(),
+      dimensions_en: newDimEn.trim() || newDimAr.trim(),
+      price_modifier: price,
+      sort_order: sizes.length,
+      is_active: true,
+    }])
+
+    if (error) { toast.error('فشل إضافة الحجم: ' + error.message); return }
+    toast.success('تم إضافة الحجم بنجاح!')
+    setNewDimAr(''); setNewDimEn(''); setNewPrice('')
+    onSizesChange()
+  }
+
+  const handleDelete = async (id: string) => {
+    const { error } = await supabase.from('size_options').delete().eq('id', id)
+    if (error) { toast.error('فشل حذف الحجم: ' + error.message); return }
+    toast.success('تم حذف الحجم')
+    onSizesChange()
+  }
+
+  const openEdit = (size: SupabaseSize) => {
+    setEditingSize(size)
+    setEditDimAr(size.dimensions_ar)
+    setEditDimEn(size.dimensions_en || '')
+    setEditPrice(size.price_modifier.toString())
+  }
+
+  const handleEdit = async () => {
+    if (!editingSize || !editDimAr.trim()) { toast.error('حجم اللوحة بالعربي مطلوب'); return }
+    const { error } = await supabase
+      .from('size_options')
+      .update({
+        dimensions_ar: editDimAr.trim(),
+        dimensions_en: editDimEn.trim() || editDimAr.trim(),
+        price_modifier: parseFloat(editPrice) || 0,
+      })
+      .eq('id', editingSize.id)
+
+    if (error) { toast.error('فشل تعديل الحجم: ' + error.message); return }
+    toast.success('تم تعديل الحجم بنجاح!')
+    setEditingSize(null)
+    onSizesChange()
+  }
+
+  const toggleActive = async (size: SupabaseSize) => {
+    const { error } = await supabase
+      .from('size_options')
+      .update({ is_active: !size.is_active })
+      .eq('id', size.id)
+    if (error) { toast.error('فشل تغيير الحالة'); return }
+    onSizesChange()
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="border rounded-lg overflow-hidden">
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
+              <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, color: '#6b7280', fontWeight: 600 }}>الحجم</th>
+              <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, color: '#6b7280', fontWeight: 600 }}>السعر الإضافي</th>
+              <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, color: '#6b7280', fontWeight: 600 }}>مُفعّل</th>
+              <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, color: '#6b7280', fontWeight: 600 }}>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sizes.map((size, idx) => (
+              <tr key={size.id} style={{ borderBottom: '1px solid #f3f4f6', background: idx % 2 === 0 ? '#fff' : '#fafafa' }}>
+                <td style={{ padding: '8px 12px' }}>
+                  <div>
+                    <p style={{ fontSize: 13, fontWeight: 600 }}>{size.dimensions_ar}</p>
+                    <p style={{ fontSize: 11, color: '#9ca3af' }}>{size.dimensions_en}</p>
+                  </div>
+                </td>
+                <td style={{ padding: '8px 12px', fontSize: 13 }}>
+                  {size.price_modifier === 0
+                    ? <span style={{ color: '#6b7280' }}>مجاناً</span>
+                    : <span style={{ color: '#C9A84C', fontWeight: 700 }}>+ {size.price_modifier.toLocaleString('ar-EG')} ج.م</span>
+                  }
+                </td>
+                <td style={{ padding: '8px 12px' }}>
+                  <Switch checked={size.is_active} onCheckedChange={() => toggleActive(size)} />
+                </td>
+                <td style={{ padding: '8px 12px' }}>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <Button variant="ghost" size="icon" onClick={() => openEdit(size)}>
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive">
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>حذف الحجم؟</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            سيتم حذف حجم &quot;{size.dimensions_ar}&quot; نهائياً.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>إلغاء</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => handleDelete(size.id)} className="bg-destructive text-destructive-foreground">حذف</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div style={{ background: '#f0f9ff', border: '1.5px dashed #93c5fd', borderRadius: 8, padding: 14 }}>
+        <p style={{ fontSize: 13, fontWeight: 700, color: '#0A1729', marginBottom: 10 }}>➕ إضافة حجم جديد</p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+          <div>
+            <Label style={{ fontSize: 11 }}>الحجم بالعربي *</Label>
+            <Input value={newDimAr} onChange={(e) => setNewDimAr(e.target.value)} placeholder="مثال: ٨٠×١٢٠ سم" className="mt-1" />
+          </div>
+          <div>
+            <Label style={{ fontSize: 11 }}>الحجم بالإنجليزي</Label>
+            <Input value={newDimEn} onChange={(e) => setNewDimEn(e.target.value)} placeholder="80x120cm" dir="ltr" className="mt-1 text-left" />
+          </div>
+          <div>
+            <Label style={{ fontSize: 11 }}>السعر الإضافي (ج.م)</Label>
+            <Input type="number" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} placeholder="0" dir="ltr" className="mt-1 text-left" />
+          </div>
+        </div>
+        <Button onClick={handleAdd} disabled={!newDimAr.trim()} size="sm">
+          <Plus className="h-4 w-4 ml-1" /> إضافة الحجم
+        </Button>
+      </div>
+
+      <Dialog open={!!editingSize} onOpenChange={(open) => { if (!open) setEditingSize(null) }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>تعديل الحجم</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <Label>الحجم بالعربي *</Label>
+              <Input value={editDimAr} onChange={(e) => setEditDimAr(e.target.value)} className="mt-1" />
+            </div>
+            <div>
+              <Label>الحجم بالإنجليزي</Label>
+              <Input value={editDimEn} onChange={(e) => setEditDimEn(e.target.value)} dir="ltr" className="mt-1 text-left" />
+            </div>
+            <div>
+              <Label>السعر الإضافي (ج.م)</Label>
+              <Input type="number" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} dir="ltr" className="mt-1 text-left" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingSize(null)}>إلغاء</Button>
+            <Button onClick={handleEdit}>حفظ التغييرات</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+// ================================================================
 // ProductForm
 // ================================================================
 const ProductForm = ({
-  formData, setFormData, onSubmit, submitLabel, availableFrames, suggestions,
+  formData, setFormData, onSubmit, submitLabel, availableFrames, availableSizes, suggestions,
 }: {
   formData: ProductFormData
   setFormData: (data: ProductFormData) => void
   onSubmit: () => void
   submitLabel: string
   availableFrames: FramingOption[]
+  availableSizes: SupabaseSize[] // ✅ جديد
   suggestions: AutocompleteSuggestions
 }) => {
   const toggleSize = (id: string) => {
@@ -460,7 +658,7 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* ✅ العنوان التعريفي / Subtitle — بعد اسم المنتج مباشرة */}
+      {/* العنوان التعريفي / Subtitle */}
       <div className="space-y-2">
         <Label htmlFor="subtitle">العنوان التعريفي / Subtitle</Label>
         <Input
@@ -821,7 +1019,7 @@ const ProductForm = ({
           الوصف (عربي)
         </Label>
 
-        {/* ✅ شريط تنسيق الوصف */}
+        {/* شريط تنسيق الوصف */}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, background: '#f9f9f9', border: '1.5px dashed #ddd', borderRadius: 8, padding: 10 }}>
 
           {/* حجم الخط */}
@@ -910,7 +1108,7 @@ const ProductForm = ({
           rows={5}
         />
 
-        {/* ✅ معاينة حية — بنفس الشكل اللي هيظهر في صفحة المنتج */}
+        {/* معاينة حية */}
         <div>
           <Label style={{ fontSize: 11, color: '#6b7280' }}>معاينة كما ستظهر في صفحة المنتج:</Label>
           <div style={{ background: '#fff', border: '1.5px solid #e5e7eb', borderRadius: 8, padding: 14, marginTop: 4 }}>
@@ -946,22 +1144,40 @@ const ProductForm = ({
         />
       </div>
 
-      {/* الأحجام المتاحة */}
+      {/* ✅ الأحجام المتاحة — أصبحت اختيارية وقابلة للإدارة من Supabase */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
         <Label className="flex items-center gap-2 text-base font-semibold">
-          <Ruler className="h-4 w-4 text-primary" /> الأحجام المتاحة
+          <Ruler className="h-4 w-4 text-primary" /> الأحجام المتاحة (اختياري)
         </Label>
-        <div className="grid grid-cols-2 gap-2">
-          {AVAILABLE_SIZES.map((size) => (
-            <div key={size.id} className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer transition-colors ${formData.selectedSizeIds.includes(size.id) ? 'border-primary bg-primary/5' : 'border-border'}`} onClick={() => toggleSize(size.id)}>
-              <Checkbox checked={formData.selectedSizeIds.includes(size.id)} onCheckedChange={() => toggleSize(size.id)} />
-              <div className="flex-1">
-                <p className="text-sm font-medium">{size.dimensionsAr}</p>
-                <p className="text-xs text-muted-foreground">{size.priceModifier === 0 ? 'السعر الأساسي' : `+ ${size.priceModifier.toLocaleString('ar-EG')} ج.م`}</p>
+        <p className="text-xs text-muted-foreground">
+          اختياري — حدد الأحجام اللي هتكون متاحة للعميل يختار منها لهذه اللوحة، أو سيبها فاضية لو مفيش خيارات حجم.
+        </p>
+        {availableSizes.length > 0 ? (
+          <div className="grid grid-cols-2 gap-2">
+            {availableSizes.map((size) => (
+              <div
+                key={size.id}
+                className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer transition-colors ${formData.selectedSizeIds.includes(size.id) ? 'border-primary bg-primary/5' : 'border-border'}`}
+                onClick={() => toggleSize(size.id)}
+              >
+                <Checkbox checked={formData.selectedSizeIds.includes(size.id)} onCheckedChange={() => toggleSize(size.id)} />
+                <div className="flex-1">
+                  <p className="text-sm font-medium">{size.dimensions_ar}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {size.price_modifier === 0 ? 'السعر الأساسي' : `+ ${size.price_modifier.toLocaleString('ar-EG')} ج.م`}
+                  </p>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground italic">
+            لا توجد أحجام مضافة بعد — استخدم زر &quot;إدارة الأحجام&quot; بالأعلى لإضافة أحجام.
+          </p>
+        )}
+        {availableSizes.length > 0 && formData.selectedSizeIds.length === 0 && (
+          <p className="text-xs text-muted-foreground">لم يتم اختيار أي حجم بعد (اختياري تماماً).</p>
+        )}
       </div>
 
       {/* مميز + مضاف حديثاً */}
@@ -1013,11 +1229,15 @@ export default function AdminProductsPage() {
   const [supabaseFrames, setSupabaseFrames] = useState<SupabaseFrame[]>([])
   const [framingManagerOpen, setFramingManagerOpen] = useState(false)
 
+  // ✅ جديد — حالة الأحجام
+  const [availableSizes, setAvailableSizes] = useState<SupabaseSize[]>([])
+  const [sizesManagerOpen, setSizesManagerOpen] = useState(false)
+
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestions>({
     artists: [], artistsAr: [], categories: [], mediums: [], sizes: [], prices: [], bios: [],
   })
 
-  // ✅ subtitle + تنسيق الوصف مضافين في getInitialFormData
+  // ✅ selectedSizeIds بقت فاضية بشكل افتراضي (اختياري تماماً)
   const getInitialFormData = (): ProductFormData => ({
     title: '', titleAr: '', subtitle: '', price: '', oldPrice: '', discountPercentage: '',
     description: '', descriptionAr: '',
@@ -1029,7 +1249,7 @@ export default function AdminProductsPage() {
     year: new Date().getFullYear().toString(), featured: false,
     isNew: false,
     frameColor: 'none',
-    selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
+    selectedSizeIds: [], // ✅ فاضية افتراضياً — مش إجباري
     selectedColorIds: [],
     artistInspirationAr: '', paintingStory: '', paintingStoryAr: '',
   })
@@ -1060,6 +1280,21 @@ export default function AdminProductsPage() {
     setAvailableFrames(mapped.length > 0 ? mapped : DEFAULT_FRAMING)
   }
 
+  // ✅ جديد — جلب الأحجام من Supabase
+  const fetchSizes = async () => {
+    const { data, error } = await supabase
+      .from('size_options')
+      .select('*')
+      .order('sort_order', { ascending: true })
+
+    if (error || !data) {
+      setAvailableSizes([])
+      return
+    }
+
+    setAvailableSizes(data.filter((s: SupabaseSize) => s.is_active))
+  }
+
   const fetchProducts = async () => {
     const { data, error } = await supabase.from('products').select('*').order('created_at', { ascending: false })
     if (error) { toast.error('فشل تحميل المنتجات: ' + error.message); return }
@@ -1084,6 +1319,7 @@ export default function AdminProductsPage() {
 
   useEffect(() => {
     fetchFrames()
+    fetchSizes() // ✅ جديد
     fetchProducts()
   }, [])
 
@@ -1098,7 +1334,6 @@ export default function AdminProductsPage() {
 
   const resetForm = () => setFormData(getInitialFormData())
 
-  // ✅ subtitle + تنسيق الوصف مضافين في buildSupabasePayload
   const buildSupabasePayload = () => {
     const availableFrameIds = [...new Set(
       formData.images
@@ -1140,6 +1375,7 @@ export default function AdminProductsPage() {
       frame_color: formData.frameColor,
       dominant_colors: formData.selectedColorIds,
       available_frame_ids: availableFrameIds,
+      available_size_ids: formData.selectedSizeIds, // ✅ جديد — يتحفظ زي ما هو (ممكن تكون فاضية)
     }
   }
 
@@ -1194,7 +1430,6 @@ export default function AdminProductsPage() {
     fetchProducts()
   }
 
-  // ✅ subtitle + تنسيق الوصف مضافين في openEditDialog
   const openEditDialog = async (product: SupabaseProduct) => {
     setEditingProduct(product)
     const { data: imgs } = await supabase
@@ -1222,7 +1457,7 @@ export default function AdminProductsPage() {
       featured: product.featured || false,
       isNew: product.is_new || false,
       frameColor: product.frame_color || 'none',
-      selectedSizeIds: AVAILABLE_SIZES.map(s => s.id),
+      selectedSizeIds: product.available_size_ids || [], // ✅ جديد — بيجيب المحفوظ فعلياً بدل الكل
       selectedColorIds: product.dominant_colors || [],
       artistInspirationAr: product.artist_inspiration_ar || '',
       paintingStory: product.painting_story || '',
@@ -1265,6 +1500,30 @@ export default function AdminProductsPage() {
             </DialogContent>
           </Dialog>
 
+          {/* ✅ جديد — زر إدارة الأحجام */}
+          <Dialog open={sizesManagerOpen} onOpenChange={setSizesManagerOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Ruler className="ml-2 h-4 w-4" />
+                إدارة الأحجام ({availableSizes.length})
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Ruler className="h-5 w-5 text-primary" /> إدارة خيارات الحجم
+                </DialogTitle>
+                <DialogDescription>
+                  أضف أو عدّل أو احذف أحجام اللوحات — التغييرات هتظهر فوراً في صفحة الشوب
+                </DialogDescription>
+              </DialogHeader>
+              <SizesManager
+                sizes={availableSizes}
+                onSizesChange={async () => { await fetchSizes() }}
+              />
+            </DialogContent>
+          </Dialog>
+
           <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
             <DialogTrigger asChild>
               <Button onClick={resetForm}>
@@ -1282,6 +1541,7 @@ export default function AdminProductsPage() {
                 onSubmit={handleAddProduct}
                 submitLabel="إضافة المنتج"
                 availableFrames={availableFrames}
+                availableSizes={availableSizes}
                 suggestions={suggestions}
               />
             </DialogContent>
@@ -1340,7 +1600,6 @@ export default function AdminProductsPage() {
                           <TableCell>
                             <div>
                               <p className="font-medium">{product.title_ar}</p>
-                              {/* ✅ عرض الـ subtitle في الجدول لو موجود */}
                               {product.subtitle && (
                                 <p className="text-xs text-muted-foreground italic">{product.subtitle}</p>
                               )}
@@ -1421,6 +1680,7 @@ export default function AdminProductsPage() {
             onSubmit={handleEditProduct}
             submitLabel="حفظ التغييرات"
             availableFrames={availableFrames}
+            availableSizes={availableSizes}
             suggestions={suggestions}
           />
         </DialogContent>
