@@ -49,6 +49,15 @@ type SupabaseReview = {
   comment: string
   created_at: string
 }
+// ✅ جديد — نوع الحجم القادم من جدول size_options في Supabase
+type SupabaseSize = {
+  id: string
+  dimensions_ar: string
+  dimensions_en: string | null
+  price_modifier: number
+  sort_order: number
+  is_active: boolean
+}
 // ================================================================
 // Constants
 // ================================================================
@@ -70,6 +79,8 @@ const WALL_COLORS = [
   { id: 'blush'      as WallColor, nameAr: 'وردي فاتح',  color: '#E8C4B8' },
   { id: 'beige'      as WallColor, nameAr: 'بيج',        color: '#C8B99A' },
 ]
+// ✅ حجم افتراضي بدون أي تكلفة إضافية — يُستخدم لو المنتج مفيهوش أحجام محددة
+const NO_SIZE: ProductSize = { id: 'no-size', dimensions: '', dimensionsAr: '', priceModifier: 0 }
 // ================================================================
 // Main Component
 // ================================================================
@@ -84,7 +95,9 @@ export default function ProductDetailPage() {
   const [notFoundState, setNotFoundState] = useState(false)
   const [productImages, setProductImages] = useState<ProductImageEntry[]>([])
   const [framingOptions, setFramingOptions] = useState<FramingOption[]>(DEFAULT_FRAMING)
-  const [selectedSize, setSelectedSize] = useState<ProductSize>(DEFAULT_SIZES[0])
+  // ✅ الأحجام بقت جاية ديناميكياً من Supabase حسب المنتج، ومش لازم يكون فيه حجم مختار
+  const [availableSizes, setAvailableSizes] = useState<ProductSize[]>([])
+  const [selectedSize, setSelectedSize] = useState<ProductSize>(NO_SIZE)
   const [selectedFrame, setSelectedFrame] = useState<FramingOption>(DEFAULT_FRAMING[0])
   const [lightingMode, setLightingMode] = useState<LightingMode>('natural')
   const [wallColor, setWallColor] = useState<WallColor>('cream')
@@ -117,7 +130,7 @@ export default function ProductDetailPage() {
   const containerRef = useRef<HTMLDivElement>(null)
 
   // ================================================================
-  // Fetch Product + Frames + Reviews
+  // Fetch Product + Frames + Sizes + Reviews
   // ================================================================
   useEffect(() => {
     const fetchProduct = async () => {
@@ -135,7 +148,7 @@ export default function ProductDetailPage() {
       const mapped = {
         ...data,
         titleAr: data.title_ar || '',
-        subtitle: data.subtitle || '', // ✅ جديد
+        subtitle: data.subtitle || '',
         descriptionAr: data.description_ar || '',
         artistAr: data.artist_ar || '',
         artistBioAr: data.artist_bio_ar || '',
@@ -179,6 +192,36 @@ export default function ProductDetailPage() {
         setFramingOptions(mappedFrames)
         setSelectedFrame(mappedFrames[0])
       }
+
+      // ✅ جديد — جلب الأحجام المتاحة لهذا المنتج تحديداً من size_options
+      const sizeIds: string[] = data.available_size_ids || []
+      if (sizeIds.length > 0) {
+        const { data: sizeData } = await supabase
+          .from('size_options')
+          .select('*')
+          .in('id', sizeIds)
+          .eq('is_active', true)
+          .order('sort_order', { ascending: true })
+        if (sizeData && sizeData.length > 0) {
+          const mappedSizes: ProductSize[] = sizeData.map((s: SupabaseSize) => ({
+            id: s.id,
+            dimensions: s.dimensions_en || s.dimensions_ar,
+            dimensionsAr: s.dimensions_ar,
+            priceModifier: s.price_modifier ?? 0,
+          }))
+          setAvailableSizes(mappedSizes)
+          setSelectedSize(mappedSizes[0])
+        } else {
+          // الأحجام المحفوظة لم تعد موجودة/مفعّلة — منتج بدون خيارات حجم
+          setAvailableSizes([])
+          setSelectedSize(NO_SIZE)
+        }
+      } else {
+        // المنتج مالوش أحجام محددة أصلاً — اختياري
+        setAvailableSizes([])
+        setSelectedSize(NO_SIZE)
+      }
+
       const { data: related } = await supabase
         .from('products')
         .select('*')
@@ -189,7 +232,7 @@ export default function ProductDetailPage() {
         setRelatedProducts(related.map(p => ({
           ...p,
           titleAr: p.title_ar || '',
-          subtitle: p.subtitle || '', // ✅ جديد (يفيد كارت المنتجات المشابهة)
+          subtitle: p.subtitle || '',
           descriptionAr: p.description_ar || '',
           artistAr: p.artist_ar || '',
           categoryAr: p.category_ar || '',
@@ -247,7 +290,7 @@ export default function ProductDetailPage() {
   const displayImage = getDisplayImage()
 
   const calculatePrice = () =>
-    product.price + selectedSize.priceModifier + selectedFrame.priceModifier
+    product.price + (selectedSize?.priceModifier || 0) + selectedFrame.priceModifier
   const formatPrice = (price: number) => `${price.toLocaleString('ar-EG')} ج.م`
 
   const handleAddToCart = () => {
@@ -722,7 +765,7 @@ export default function ProductDetailPage() {
                 <p className="text-muted-foreground mb-2">{product.categoryAr}</p>
                 <h1 className="text-3xl md:text-4xl font-bold font-serif mb-2 text-balance">{product.titleAr}</h1>
 
-                {/* ✅ Subtitle — يظهر فقط لو موجود */}
+                {/* Subtitle — يظهر فقط لو موجود */}
                 {product.subtitle && (
                   <p
                     className="text-XL font-medium mb-4"
@@ -758,27 +801,29 @@ export default function ProductDetailPage() {
               </div>
               <Separator />
 
-              {/* اختيار الحجم */}
-              <div>
-                <Label className="text-base font-semibold mb-3 flex items-center gap-2">
-                  <Ruler className="h-4 w-4 text-primary" />اختر الحجم
-                </Label>
-                <RadioGroup
-                  value={selectedSize.id}
-                  onValueChange={(v) => { const s = DEFAULT_SIZES.find(s => s.id === v); if (s) setSelectedSize(s) }}
-                  className="grid grid-cols-2 gap-2"
-                >
-                  {DEFAULT_SIZES.map((size) => (
-                    <Label key={size.id} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${selectedSize.id === size.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}>
-                      <div className="flex items-center gap-2">
-                        <RadioGroupItem value={size.id} />
-                        <span>{size.dimensionsAr}</span>
-                      </div>
-                      {size.priceModifier > 0 && <span className="text-sm text-primary">+{formatPrice(size.priceModifier)}</span>}
-                    </Label>
-                  ))}
-                </RadioGroup>
-              </div>
+              {/* ✅ اختيار الحجم — يظهر فقط لو المنتج له أحجام متاحة */}
+              {availableSizes.length > 0 && (
+                <div>
+                  <Label className="text-base font-semibold mb-3 flex items-center gap-2">
+                    <Ruler className="h-4 w-4 text-primary" />اختر الحجم
+                  </Label>
+                  <RadioGroup
+                    value={selectedSize.id}
+                    onValueChange={(v) => { const s = availableSizes.find(s => s.id === v); if (s) setSelectedSize(s) }}
+                    className="grid grid-cols-2 gap-2"
+                  >
+                    {availableSizes.map((size) => (
+                      <Label key={size.id} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${selectedSize.id === size.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}>
+                        <div className="flex items-center gap-2">
+                          <RadioGroupItem value={size.id} />
+                          <span>{size.dimensionsAr}</span>
+                        </div>
+                        {size.priceModifier > 0 && <span className="text-sm text-primary">+{formatPrice(size.priceModifier)}</span>}
+                      </Label>
+                    ))}
+                  </RadioGroup>
+                </div>
+              )}
 
               {/* اختيار الإطار */}
               <div>
