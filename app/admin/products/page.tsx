@@ -21,7 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings, AlignRight, AlignCenter, AlignJustify, Bold } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings, AlignRight, AlignCenter, AlignJustify, Bold, Upload, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { DEFAULT_FRAMING, type FramingOption } from '@/lib/types'
 import { PAINTING_COLORS } from '@/lib/colors'
@@ -56,6 +56,10 @@ const DESCRIPTION_COLORS = [
   { id: '#6b3f1f', label: 'بني' },
   { id: '#7c2d12', label: 'بني محمر' },
 ]
+
+// ✅ إعدادات رفع الصور
+const IMAGES_BUCKET = 'products' // اسم الـ Bucket في Supabase Storage
+const MAX_IMAGE_SIZE_MB = 8
 
 type ImageEntry = {
   url: string
@@ -577,6 +581,9 @@ const ProductForm = ({
   availableSizes: SupabaseSize[] // ✅ جديد
   suggestions: AutocompleteSuggestions
 }) => {
+  // ✅ جديد — حالة رفع الصورة
+  const [uploading, setUploading] = useState(false)
+
   const toggleSize = (id: string) => {
     setFormData({
       ...formData,
@@ -601,6 +608,52 @@ const ProductForm = ({
     const newEntry: ImageEntry = { url, frameId: formData.newImageFrameId || 'none' }
     const newImages = [...formData.images, newEntry]
     setFormData({ ...formData, images: newImages, image: newImages[0].url, newImageUrl: '', newImageFrameId: 'none' })
+  }
+
+  // ✅ جديد — رفع صورة من الجهاز مباشرة إلى Supabase Storage
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      toast.error('من فضلك اختر ملف صورة فقط')
+      e.target.value = ''
+      return
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+      toast.error(`حجم الصورة كبير جداً — الحد الأقصى ${MAX_IMAGE_SIZE_MB} ميجا`)
+      e.target.value = ''
+      return
+    }
+
+    setUploading(true)
+    try {
+      const fileExt = file.name.split('.').pop() || 'jpg'
+      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`
+
+      const { error: uploadError } = await supabase.storage
+        .from(IMAGES_BUCKET)
+        .upload(fileName, file, { cacheControl: '3600', upsert: false })
+
+      if (uploadError) {
+        toast.error('فشل رفع الصورة: ' + uploadError.message)
+        return
+      }
+
+      const { data: urlData } = supabase.storage.from(IMAGES_BUCKET).getPublicUrl(fileName)
+      const publicUrl = urlData.publicUrl
+
+      const newEntry: ImageEntry = { url: publicUrl, frameId: formData.newImageFrameId || 'none' }
+      const newImages = [...formData.images, newEntry]
+      setFormData({ ...formData, images: newImages, image: newImages[0].url })
+      toast.success('تم رفع الصورة وإضافتها بنجاح!')
+    } catch (err: any) {
+      toast.error('حدث خطأ أثناء الرفع: ' + (err?.message || 'غير معروف'))
+    } finally {
+      setUploading(false)
+      e.target.value = ''
+    }
   }
 
   const removeImage = (index: number) => {
@@ -837,6 +890,42 @@ const ProductForm = ({
 
         <div style={{ background: '#f9f9f9', borderRadius: 8, padding: 10, border: '1.5px dashed #ddd' }}>
           <p style={{ fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 }}>➕ أضف صورة جديدة</p>
+
+          {/* ✅ جديد — رفع صورة من الجهاز مباشرة */}
+          <div className="flex items-center gap-2 mb-3 flex-wrap">
+            <input
+              type="file"
+              id="product-image-upload"
+              accept="image/*"
+              onChange={handleFileUpload}
+              disabled={uploading}
+              style={{ display: 'none' }}
+            />
+            <label
+              htmlFor="product-image-upload"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '8px 16px', borderRadius: 6,
+                cursor: uploading ? 'not-allowed' : 'pointer',
+                background: uploading ? '#e5e7eb' : '#0A1729',
+                color: uploading ? '#9ca3af' : '#C9A84C',
+                fontSize: 13, fontWeight: 600,
+                transition: 'opacity 0.15s',
+              }}
+            >
+              {uploading ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" /> جاري الرفع...
+                </>
+              ) : (
+                <>
+                  <Upload size={14} /> رفع صورة من الجهاز
+                </>
+              )}
+            </label>
+            <span style={{ fontSize: 11, color: '#9ca3af' }}>أو الصق رابط جاهز في الخانة تحت</span>
+          </div>
+
           <div className="flex gap-2 mb-2">
             <Input
               value={formData.newImageUrl}
