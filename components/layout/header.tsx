@@ -38,6 +38,7 @@ export function Header() {
   const navLinks = [
     { href: '/',      label: 'الرئيسية', icon: Home },
     { href: '/shop',  label: 'المتجر',   icon: ShoppingBag },
+    { href: '/blog',  label: 'المجلة الفنية', icon: BookOpen }, // أضف هذا الرابط
     { href: '/about', label: 'من نحن',   icon: Info },
   ]
 
