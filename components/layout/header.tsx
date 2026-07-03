@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Globe, Menu, Heart } from 'lucide-react'
+import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Globe, Menu, Heart, BookOpen } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
 export function Header() {
@@ -18,6 +18,7 @@ export function Header() {
   const [searchQuery, setSearchQuery] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [wishlistOpen, setWishlistOpen] = useState(false)
+  const [removingId, setRemovingId] = useState<string | null>(null)
   const pathname = usePathname()
   const router = useRouter()
   const { user, isAuthenticated, signOut, isAdmin } = useAuthStore()
@@ -38,7 +39,7 @@ export function Header() {
   const navLinks = [
     { href: '/',      label: 'الرئيسية', icon: Home },
     { href: '/shop',  label: 'المتجر',   icon: ShoppingBag },
-    { href: '/blog',  label: 'المجلة الفنية', icon: BookOpen }, // أضف هذا الرابط
+    { href: '/blog',  label: 'المجلة الفنية', icon: BookOpen },
     { href: '/about', label: 'من نحن',   icon: Info },
   ]
 
@@ -55,6 +56,22 @@ export function Header() {
       return
     }
     setWishlistOpen(true)
+  }
+
+  // ملاحظة: افترضت وجود endpoint بصيغة DELETE على /api/wishlist/[id].
+  // لو عندك فانكشن حذف جاهزة (مثلاً من useWishlistItems أو مكتبة تانية)
+  // استبدل الجسم هنا باستدعائها بدل الـ fetch.
+  const handleRemoveFromWishlist = async (id: string) => {
+    try {
+      setRemovingId(id)
+      const res = await fetch(`/api/wishlist/${id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error('فشل حذف المنتج من المفضلة')
+      await refetchWishlist()
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setRemovingId(null)
+    }
   }
 
   if (!isMounted) return null
@@ -313,7 +330,7 @@ export function Header() {
               )
             })}
 
-            {/* ✅ المفضلة — نُقلت هنا من الشريط الأساسي لتفادي ضيق المساحة */}
+            {/* المفضلة — نُقلت هنا من الشريط الأساسي لتفادي ضيق المساحة */}
             <button
               onClick={() => { setMobileMenuOpen(false); handleWishlistClick() }}
               className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg text-sm font-medium"
@@ -332,7 +349,7 @@ export function Header() {
               )}
             </button>
 
-            {/* ✅ تغيير اللغة — نُقل هنا أيضاً */}
+            {/* تغيير اللغة — نُقل هنا أيضاً */}
             <button
               className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium"
               style={{ color: '#0D1F3C' }}
@@ -490,8 +507,10 @@ export function Header() {
                       onClick={async (e) => {
                         e.preventDefault()
                         e.stopPropagation()
+                        await handleRemoveFromWishlist(item.id)
                       }}
-                      className="flex-shrink-0 text-gray-400 hover:text-red-500 transition-colors"
+                      disabled={removingId === item.id}
+                      className="flex-shrink-0 text-gray-400 hover:text-red-500 transition-colors disabled:opacity-40"
                       aria-label="حذف من المفضلة"
                     >
                       <X className="h-5 w-5" />
