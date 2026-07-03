@@ -9,8 +9,20 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        // امنع جوجل من فهرسة صفحات الأدمن — مش لازم تظهر في نتائج البحث
-        disallow: ['/admin', '/admin/'],
+        // امنع جوجل من فهرسة الصفحات دي — كلها إما إدارية أو خاصة بالمستخدم
+        // ومفيش أي فايدة إنها تظهر في نتائج البحث (وبعضها فيه بيانات حساسة)
+        disallow: [
+          '/admin',
+          '/admin/',
+          '/api',
+          '/api/',
+          '/auth',
+          '/auth/',
+          '/signin',
+          '/signup',
+          '/checkout',
+          '/profile',
+        ],
       },
     ],
     sitemap: `${BASE_URL}/sitemap.xml`,
