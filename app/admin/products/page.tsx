@@ -658,57 +658,85 @@ const ProductForm = ({
     })
   }
 
-  // ✅ جديد — رفع صورة من الجهاز مباشرة إلى Supabase Storage (مع ضغط تلقائي)
+  // ✅ معدّل — رفع أكتر من صورة من الجهاز مرة واحدة إلى Supabase Storage (مع ضغط تلقائي لكل صورة)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+    const fileList = e.target.files
+    if (!fileList || fileList.length === 0) return
 
-    if (!file.type.startsWith('image/')) {
-      toast.error('من فضلك اختر ملف صورة فقط')
-      e.target.value = ''
-      return
+    const files = Array.from(fileList)
+
+    // فلترة الملفات الصالحة (نوع صورة + حجم مقبول) مع إعلام المستخدم بأي ملف مرفوض
+    const validFiles: File[] = []
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) {
+        toast.error(`"${file.name}" مش ملف صورة — تم تجاهله`)
+        continue
+      }
+      if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+        toast.error(`"${file.name}" حجمه أكبر من ${MAX_IMAGE_SIZE_MB} ميجا — تم تجاهله`)
+        continue
+      }
+      validFiles.push(file)
     }
 
-    if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
-      toast.error(`حجم الصورة كبير جداً — الحد الأقصى ${MAX_IMAGE_SIZE_MB} ميجا`)
+    if (validFiles.length === 0) {
       e.target.value = ''
       return
     }
 
     setUploading(true)
+    const newEntries: ImageEntry[] = []
+    let successCount = 0
+    let failCount = 0
+
     try {
-      // ضغط الصورة قبل الرفع (يقلل الحجم بشكل كبير خصوصاً للصور اللي منزلة من الموبايل)
-      let uploadBlob: Blob = file
-      try {
-        uploadBlob = await compressImage(file)
-      } catch {
-        // لو الضغط فشل لأي سبب، نرفع الملف الأصلي زي ما هو بدل ما نوقف العملية
-        uploadBlob = file
+      for (const file of validFiles) {
+        try {
+          // ضغط الصورة قبل الرفع (يقلل الحجم بشكل كبير خصوصاً للصور اللي منزلة من الموبايل)
+          let uploadBlob: Blob = file
+          try {
+            uploadBlob = await compressImage(file)
+          } catch {
+            // لو الضغط فشل لأي سبب، نرفع الملف الأصلي زي ما هو بدل ما نوقف العملية
+            uploadBlob = file
+          }
+
+          const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
+
+          const { error: uploadError } = await supabase.storage
+            .from(IMAGES_BUCKET)
+            .upload(fileName, uploadBlob, { cacheControl: '3600', upsert: false, contentType: 'image/jpeg' })
+
+          if (uploadError) {
+            failCount++
+            continue
+          }
+
+          const { data: urlData } = supabase.storage.from(IMAGES_BUCKET).getPublicUrl(fileName)
+          const publicUrl = urlData.publicUrl
+
+          newEntries.push({ url: publicUrl, frameId: formData.newImageFrameId || 'none' })
+          successCount++
+        } catch {
+          failCount++
+        }
       }
 
-      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
-
-      const { error: uploadError } = await supabase.storage
-        .from(IMAGES_BUCKET)
-        .upload(fileName, uploadBlob, { cacheControl: '3600', upsert: false, contentType: 'image/jpeg' })
-
-      if (uploadError) {
-        toast.error('فشل رفع الصورة: ' + uploadError.message)
-        return
+      if (newEntries.length > 0) {
+        const newImages = [...formData.images, ...newEntries]
+        setFormData({ ...formData, images: newImages, image: newImages[0].url })
       }
 
-      const { data: urlData } = supabase.storage.from(IMAGES_BUCKET).getPublicUrl(fileName)
-      const publicUrl = urlData.publicUrl
-
-      const newEntry: ImageEntry = { url: publicUrl, frameId: formData.newImageFrameId || 'none' }
-      const newImages = [...formData.images, newEntry]
-      setFormData({ ...formData, images: newImages, image: newImages[0].url })
-
-      const originalMB = (file.size / (1024 * 1024)).toFixed(1)
-      const compressedMB = (uploadBlob.size / (1024 * 1024)).toFixed(1)
-      toast.success(`تم رفع الصورة بنجاح! (${originalMB} ميجا → ${compressedMB} ميجا)`)
-    } catch (err: any) {
-      toast.error('حدث خطأ أثناء الرفع: ' + (err?.message || 'غير معروف'))
+      if (successCount > 0) {
+        toast.success(
+          successCount === 1
+            ? 'تم رفع الصورة بنجاح!'
+            : `تم رفع ${successCount} صور بنجاح!`
+        )
+      }
+      if (failCount > 0) {
+        toast.error(`فشل رفع ${failCount} من الصور`)
+      }
     } finally {
       setUploading(false)
       e.target.value = ''
@@ -950,12 +978,13 @@ const ProductForm = ({
         <div style={{ background: '#f9f9f9', borderRadius: 8, padding: 10, border: '1.5px dashed #ddd' }}>
           <p style={{ fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 }}>➕ أضف صورة جديدة</p>
 
-          {/* ✅ جديد — رفع صورة من الجهاز مباشرة */}
+          {/* ✅ رفع أكتر من صورة من الجهاز مرة واحدة */}
           <div className="flex items-center gap-2 mb-3 flex-wrap">
             <input
               type="file"
               id="product-image-upload"
               accept="image/*"
+              multiple
               onChange={handleFileUpload}
               disabled={uploading}
               style={{ display: 'none' }}
@@ -978,11 +1007,11 @@ const ProductForm = ({
                 </>
               ) : (
                 <>
-                  <Upload size={14} /> رفع صورة من الجهاز
+                  <Upload size={14} /> رفع صور من الجهاز
                 </>
               )}
             </label>
-            <span style={{ fontSize: 11, color: '#9ca3af' }}>أو الصق رابط جاهز في الخانة تحت</span>
+            <span style={{ fontSize: 11, color: '#9ca3af' }}>تقدر تختار أكتر من صورة مرة واحدة — أو الصق رابط جاهز في الخانة تحت</span>
           </div>
 
           <div className="flex gap-2 mb-2">
