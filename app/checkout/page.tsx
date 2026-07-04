@@ -65,6 +65,9 @@ type DetailedShippingData = {
   postalCode: string
 }
 
+// ✅ رقم الواتساب الموحّد للتواصل وتأكيد الطلبات
+const WHATSAPP_PHONE = '201027482706'
+
 export default function CheckoutPage() {
   const router = useRouter()
   const { user, isAuthenticated, isLoading: authLoading } = useAuthStore()
@@ -470,9 +473,13 @@ export default function CheckoutPage() {
                     <Separator />
                     <div className="flex justify-between items-center">
                       <span className="flex items-center gap-2">
-                        {paymentMethod === 'mobile_wallet' && <Smartphone className="h-4 w-4" />}
+                        {(paymentMethod === 'mobile_wallet' || paymentMethod === 'instapay') && <Smartphone className="h-4 w-4" />}
                         {paymentMethod === 'cod' && <Banknote className="h-4 w-4" />}
-                        {paymentMethod === 'mobile_wallet' ? 'محفظة إلكترونية' : 'الدفع عند الاستلام'}
+                        {paymentMethod === 'mobile_wallet'
+                          ? 'محفظة إلكترونية'
+                          : paymentMethod === 'instapay'
+                            ? 'إنستاباي'
+                            : 'الدفع عند الاستلام'}
                       </span>
                       <span className="text-muted-foreground">طريقة الدفع</span>
                     </div>
@@ -717,15 +724,46 @@ export default function CheckoutPage() {
                             {paymentMethod === 'mobile_wallet' && (
                               <div className="mt-4 p-4 bg-muted rounded-lg space-y-4">
                                 <p className="text-sm">يرجى تحويل المبلغ الإجمالي إلى الرقم التالي:</p>
-                                <div className="bg-white p-3 rounded font-mono font-bold text-center border text-lg">01027482706</div>
+                                <div className="bg-white p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">01027482706</div>
                                 <p className="text-xs text-muted-foreground">بعد إتمام التحويل، يرجى إرسال صورة الإيصال عبر واتساب لتوثيق طلبك.</p>
                                 <Button
                                   className="w-full bg-green-600 hover:bg-green-700 mt-2"
                                   onClick={() => {
                                     const itemsList = items.map(item => `• ${item.product.titleAr} (${item.quantity} × ${formatPrice(item.product.price)})`).join('\n')
                                     const message = `مرحباً، أرغب في تأكيد طلبي الجديد.\n\nتفاصيل الطلب:\n${itemsList}\n\nالمجموع الفرعي: ${formatPrice(subtotal)}\nمصاريف الشحن (${shippingData.city}): ${formatPrice(shippingCost ?? 0)}${appliedPromo ? `\nخصم كوبون (${appliedPromo.code}): - ${formatPrice(discountAmount)}` : ''}\nرسوم سحب المحفظة: ${formatPrice(walletFee)}\nالإجمالي: ${formatPrice(grandTotal)}\n\nبيانات الشحن:\nالعنوان: ${buildFullAddressText()}\nالمحافظة: ${shippingData.city}\nرقم الهاتف: ${shippingData.phone}\n\nيرجى توثيق عملية التحويل.`
-                                    const whatsappUrl = `whatsapp://send?phone=201558065460&text=${encodeURIComponent(message)}`
-                                    const webUrl = `https://wa.me/201558065460?text=${encodeURIComponent(message)}`
+                                    const whatsappUrl = `whatsapp://send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(message)}`
+                                    const webUrl = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(message)}`
+                                    window.location.href = whatsappUrl
+                                    setTimeout(() => window.open(webUrl, '_blank'), 1000)
+                                  }}
+                                >
+                                  إرسال تفاصيل الطلب عبر واتساب
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className={`rounded-lg border-2 p-4 cursor-pointer ${paymentMethod === 'instapay' ? 'border-primary bg-primary/5' : 'border-border'}`} onClick={() => setPaymentMethod('instapay')}>
+                            <div className="flex items-center gap-3 mb-2">
+                              <RadioGroupItem value="instapay" id="instapay" />
+                              <Label htmlFor="instapay" className="cursor-pointer font-bold">
+                                إنستاباي (InstaPay)
+                              </Label>
+                            </div>
+                            {paymentMethod === 'instapay' && (
+                              <div className="mt-4 p-4 bg-muted rounded-lg space-y-4">
+                                <p className="text-sm">يرجى تحويل المبلغ الإجمالي عبر إنستاباي إلى الحساب التالي:</p>
+                                <div className="bg-white p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">
+                                  zeyad — 01027482706
+                                </div>
+                                <p className="text-xs text-muted-foreground">بعد إتمام التحويل، يرجى إرسال صورة الإيصال عبر واتساب لتوثيق طلبك.</p>
+                                <Button
+                                  className="w-full bg-green-600 hover:bg-green-700 mt-2"
+                                  onClick={() => {
+                                    const itemsList = items.map(item => `• ${item.product.titleAr} (${item.quantity} × ${formatPrice(item.product.price)})`).join('\n')
+                                    const message = `مرحباً، أرغب في تأكيد طلبي الجديد (إنستاباي).\n\nتفاصيل الطلب:\n${itemsList}\n\nالمجموع الفرعي: ${formatPrice(subtotal)}\nمصاريف الشحن (${shippingData.city}): ${formatPrice(shippingCost ?? 0)}${appliedPromo ? `\nخصم كوبون (${appliedPromo.code}): - ${formatPrice(discountAmount)}` : ''}\nالإجمالي: ${formatPrice(grandTotal)}\n\nبيانات الشحن:\nالعنوان: ${buildFullAddressText()}\nالمحافظة: ${shippingData.city}\nرقم الهاتف: ${shippingData.phone}\n\nيرجى توثيق عملية التحويل.`
+                                    const whatsappUrl = `whatsapp://send?phone=${WHATSAPP_PHONE}&text=${encodeURIComponent(message)}`
+                                    const webUrl = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(message)}`
                                     window.location.href = whatsappUrl
                                     setTimeout(() => window.open(webUrl, '_blank'), 1000)
                                   }}
@@ -833,6 +871,9 @@ export default function CheckoutPage() {
                         <div className="bg-muted p-4 rounded-lg text-sm flex items-center gap-3">
                           {paymentMethod === 'mobile_wallet' && (
                             <><div className="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center"><Smartphone className="h-5 w-5 text-white" /></div><div><p className="font-medium">محفظة إلكترونية</p></div></>
+                          )}
+                          {paymentMethod === 'instapay' && (
+                            <><div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center"><Smartphone className="h-5 w-5 text-white" /></div><div><p className="font-medium">إنستاباي</p></div></>
                           )}
                           {paymentMethod === 'cod' && (
                             <><div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-500 to-amber-600 flex items-center justify-center"><Banknote className="h-5 w-5 text-white" /></div><div><p className="font-medium">الدفع عند الاستلام</p><p className="text-muted-foreground">سيتم الدفع نقداً عند التوصيل</p></div></>
