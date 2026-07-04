@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
-export type PaymentMethod = 'card' | 'mobile_wallet' | 'cod'
+export type PaymentMethod = 'cod' | 'mobile_wallet' | 'instapay'
 
 // ✅ شكل العنوان المفصّل الجديد (بدل النص الواحد القديم)
 export interface DetailedAddress {
@@ -40,6 +40,11 @@ export interface PaymentRequest {
   mobileWallet?: {
     provider: 'vodafone_cash' | 'etisalat_cash' | 'orange_cash'
     phoneNumber: string
+  }
+
+  // ✅ بيانات إنستاباي (اختيارية) — لو حبيت تبعت رقم/يوزر العميل مستقبلاً
+  instapay?: {
+    accountIdentifier?: string
   }
 
   customer: {
@@ -172,7 +177,7 @@ export async function POST(request: NextRequest) {
     // STEP 2: Payment Method Specific Validation
     // ================================================================
 
-    if (body.method === 'card' && body.cardDetails) {
+    if (body.method === ('card' as PaymentMethod) && body.cardDetails) {
       const { number, expiryMonth, expiryYear, cvv, holderName } = body.cardDetails
 
       if (!isValidCardNumber(number)) {
@@ -223,6 +228,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // ✅ إنستاباي: مفيش تحقق إضافي مطلوب حالياً (التأكيد بيتم يدوياً عبر واتساب)
+    // ممكن تضيف هنا تحقق مستقبلي لو حبيت تربط API إنستاباي فعلي
+
     // ================================================================
     // STEP 3: Simulate payment processing delay
     // ================================================================
@@ -231,7 +239,7 @@ export async function POST(request: NextRequest) {
     // ================================================================
     // STEP 4: Mock Payment Response Logic (test card patterns)
     // ================================================================
-    if (body.method === 'card' && body.cardDetails) {
+    if (body.method === ('card' as PaymentMethod) && body.cardDetails) {
       const cardNumber = body.cardDetails.number.replace(/\D/g, '')
 
       if (cardNumber.endsWith('0000')) {
