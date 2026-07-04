@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Globe, Menu, Heart, BookOpen, Palette } from 'lucide-react'
+import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Globe, Menu, Heart, BookOpen, Palette, FileText } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
 export function Header() {
@@ -254,6 +254,9 @@ export function Header() {
                 <DropdownMenuItem asChild>
                   <Link href="/custom-order"><Palette className="ml-2 h-4 w-4" /> اطلب لوحتك الخاصة</Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/my-custom-orders"><FileText className="ml-2 h-4 w-4" /> طلبات لوحاتي الخاصة</Link>
+                </DropdownMenuItem>
                 {isAdmin() && (
                   <DropdownMenuItem asChild>
                     <Link href="/admin"><LayoutDashboard className="ml-2 h-4 w-4" /> لوحة التحكم</Link>
@@ -372,6 +375,14 @@ export function Header() {
                   style={{ color: '#0D1F3C' }}
                 >
                   <Package className="h-4 w-4" /> طلباتي
+                </Link>
+                <Link
+                  href="/my-custom-orders"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium"
+                  style={{ color: '#0D1F3C' }}
+                >
+                  <FileText className="h-4 w-4" /> طلبات لوحاتي الخاصة
                 </Link>
                 {isAdmin() && (
                   <Link
