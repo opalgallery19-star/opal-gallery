@@ -1,238 +1,368 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect } from 'react'
 import Image from 'next/image'
-import { useAuthStore } from '@/lib/store'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui/table'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Palette, Upload, X, Phone, User, FileText, ImageIcon } from 'lucide-react'
+import { Separator } from '@/components/ui/separator'
+import { Search, Palette, Eye, Phone, User, FileText, Download } from 'lucide-react'
 import { toast } from 'sonner'
 
-export default function CustomOrderPage() {
-  const router = useRouter()
-  const { user, isAuthenticated } = useAuthStore()
-  const [isMounted, setIsMounted] = useState(false)
+// ================================================================
+// حالات طلب اللوحة الخاصة
+// ================================================================
+type CustomOrderStatus = 'pending' | 'contacted' | 'in_progress' | 'completed' | 'cancelled'
 
-  const [customerName, setCustomerName] = useState('')
-  const [customerPhone, setCustomerPhone] = useState('')
-  const [description, setDescription] = useState('')
-  const [imageFile, setImageFile] = useState<File | null>(null)
-  const [imagePreview, setImagePreview] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+const CUSTOM_ORDER_STATUS_AR: Record<CustomOrderStatus, string> = {
+  pending: 'قيد المراجعة',
+  contacted: 'تم التواصل',
+  in_progress: 'جاري التنفيذ',
+  completed: 'تم التنفيذ',
+  cancelled: 'ملغي',
+}
+
+const CUSTOM_ORDER_STATUS_COLORS: Record<CustomOrderStatus, string> = {
+  pending: 'bg-yellow-100 text-yellow-800 hover:bg-yellow-100',
+  contacted: 'bg-blue-100 text-blue-800 hover:bg-blue-100',
+  in_progress: 'bg-purple-100 text-purple-800 hover:bg-purple-100',
+  completed: 'bg-green-100 text-green-800 hover:bg-green-100',
+  cancelled: 'bg-red-100 text-red-800 hover:bg-red-100',
+}
+
+type CustomOrder = {
+  id: number
+  user_id: string
+  customer_name: string
+  customer_phone: string
+  description: string
+  reference_image_url: string | null
+  status: CustomOrderStatus
+  created_at: string
+}
+
+export default function AdminCustomOrdersPage() {
+  const [orders, setOrders] = useState<CustomOrder[]>([])
+  const [loading, setLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<CustomOrderStatus | 'all'>('all')
+  const [selectedOrder, setSelectedOrder] = useState<CustomOrder | null>(null)
+  const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false)
+
+  const fetchOrders = async () => {
+    const { data, error } = await supabase
+      .from('custom_orders')
+      .select('*')
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      console.error('Failed to fetch custom orders:', error)
+      toast.error('فشل تحميل طلبات اللوحات الخاصة: ' + error.message)
+      setLoading(false)
+      return
+    }
+
+    setOrders(data || [])
+    setLoading(false)
+  }
 
   useEffect(() => {
-    setIsMounted(true)
+    fetchOrders()
+
+    // ✅ realtime subscribe على أي طلب جديد
+    const channel = supabase
+      .channel('custom_orders_admin_changes')
+      .on(
+        'postgres_changes' as any,
+        { event: '*', schema: 'public', table: 'custom_orders' },
+        () => {
+          fetchOrders()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
   }, [])
 
-  // ✅ لازم يكون مسجل دخول عشان يطلب لوحة خاصة
-  useEffect(() => {
-    if (isMounted && !isAuthenticated) {
-      router.push('/signin?redirect=/custom-order')
-    }
-  }, [isMounted, isAuthenticated, router])
+  const filteredOrders = orders.filter((order) => {
+    const matchesSearch =
+      order.customer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      order.customer_phone?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      String(order.id).toLowerCase().includes(searchQuery.toLowerCase())
+    const matchesStatus = statusFilter === 'all' || order.status === statusFilter
+    return matchesSearch && matchesStatus
+  })
 
-  if (!isMounted || !isAuthenticated) return null
+  const formatDate = (dateString: string) =>
+    new Intl.DateTimeFormat('ar-EG', {
+      year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    }).format(new Date(dateString))
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+  const handleStatusChange = async (orderId: number, newStatus: CustomOrderStatus) => {
+    const { error } = await supabase
+      .from('custom_orders')
+      .update({ status: newStatus })
+      .eq('id', orderId)
 
-    if (!file.type.startsWith('image/')) {
-      toast.error('لازم ترفع صورة صالحة')
+    if (error) {
+      toast.error('فشل تحديث حالة الطلب: ' + error.message)
       return
     }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('حجم الصورة أكبر من المسموح (10MB)')
-      return
-    }
 
-    setImageFile(file)
-    setImagePreview(URL.createObjectURL(file))
+    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o))
+    toast.success(`تم تحديث حالة الطلب إلى "${CUSTOM_ORDER_STATUS_AR[newStatus]}"`)
   }
 
-  const removeImage = () => {
-    setImageFile(null)
-    setImagePreview(null)
-    if (fileInputRef.current) fileInputRef.current.value = ''
+  const openOrderDetails = (order: CustomOrder) => {
+    setSelectedOrder(order)
+    setIsDetailDialogOpen(true)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-
-    if (!customerName.trim() || !customerPhone.trim() || !description.trim()) {
-      toast.error('من فضلك اكمل كل الحقول المطلوبة')
-      return
-    }
-    if (!imageFile) {
-      toast.error('من فضلك ارفع صورة مرجعية أو إلهام للوحة')
-      return
-    }
-    if (!user) return
-
-    setIsSubmitting(true)
-
+  // ✅ تحميل الصورة المرجعية على الجهاز (بدل ما تفتح في تاب جديد بس)
+  const handleDownloadImage = async (url: string, orderId: number) => {
     try {
-      // 1) رفع الصورة في Supabase Storage
-      const fileExt = imageFile.name.split('.').pop()
-      const filePath = `${user.id}/${Date.now()}.${fileExt}`
-
-      const { error: uploadError } = await supabase.storage
-        .from('custom-orders')
-        .upload(filePath, imageFile)
-
-      if (uploadError) throw uploadError
-
-      const { data: publicUrlData } = supabase.storage
-        .from('custom-orders')
-        .getPublicUrl(filePath)
-
-      // 2) تسجيل الطلب في الجدول
-      const { error: insertError } = await supabase
-        .from('custom_orders')
-        .insert({
-          user_id: user.id,
-          customer_name: customerName.trim(),
-          customer_phone: customerPhone.trim(),
-          description: description.trim(),
-          reference_image_url: publicUrlData.publicUrl,
-          status: 'pending',
-        })
-
-      if (insertError) throw insertError
-
-      toast.success('تم إرسال طلبك بنجاح، هيتم التواصل معاك قريبًا 🎨')
-      setCustomerName('')
-      setCustomerPhone('')
-      setDescription('')
-      removeImage()
-    } catch (error: any) {
-      console.error('Failed to submit custom order:', error)
-      toast.error('حصل خطأ أثناء إرسال الطلب: ' + error.message)
-    } finally {
-      setIsSubmitting(false)
+      const response = await fetch(url)
+      const blob = await response.blob()
+      const blobUrl = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = blobUrl
+      const ext = url.split('.').pop()?.split('?')[0] || 'jpg'
+      link.download = `custom-order-${orderId}-reference.${ext}`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(blobUrl)
+    } catch (error) {
+      console.error('Failed to download image:', error)
+      toast.error('فشل تحميل الصورة')
     }
   }
+
+  const statusOptions: { value: CustomOrderStatus; label: string }[] = [
+    { value: 'pending', label: CUSTOM_ORDER_STATUS_AR.pending },
+    { value: 'contacted', label: CUSTOM_ORDER_STATUS_AR.contacted },
+    { value: 'in_progress', label: CUSTOM_ORDER_STATUS_AR.in_progress },
+    { value: 'completed', label: CUSTOM_ORDER_STATUS_AR.completed },
+    { value: 'cancelled', label: CUSTOM_ORDER_STATUS_AR.cancelled },
+  ]
 
   return (
-    <div dir="rtl" className="min-h-screen py-10 px-4" style={{ background: '#F7F4EC' }}>
-      <div className="max-w-2xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div
-            className="inline-flex items-center justify-center w-16 h-16 rounded-full mb-4"
-            style={{ background: 'rgba(201,168,76,0.12)', border: '1.5px solid rgba(201,168,76,0.4)' }}
-          >
-            <Palette className="h-7 w-7" style={{ color: '#C9A84C' }} />
-          </div>
-          <h1 className="text-3xl font-bold font-serif" style={{ color: '#0D1F3C' }}>
-            اطلب لوحتك الخاصة
-          </h1>
-          <p className="text-muted-foreground mt-2">
-            عايز لوحة بتصميم خاص مختلف عن اللي في المتجر؟ ابعتلنا التفاصيل وصورة إلهام، وفنانينا هيتواصلوا معاك.
-          </p>
-        </div>
-
-        <Card className="border-primary/10 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-lg">تفاصيل الطلب</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2">
-                    <User className="h-4 w-4" /> الاسم بالكامل
-                  </Label>
-                  <Input
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="اسمك بالكامل"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2">
-                    <Phone className="h-4 w-4" /> رقم التليفون
-                  </Label>
-                  <Input
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="01xxxxxxxxx"
-                    dir="ltr"
-                    className="text-left"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label className="flex items-center gap-2">
-                  <FileText className="h-4 w-4" /> وصف اللوحة المطلوبة
-                </Label>
-                <Textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="اكتب تفاصيل اللوحة اللي عايزها: المقاس، الألوان، الفكرة، هتحطها فين..."
-                  rows={5}
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label className="flex items-center gap-2">
-                  <ImageIcon className="h-4 w-4" /> صورة مرجعية / إلهام
-                </Label>
-
-                {imagePreview ? (
-                  <div className="relative w-full h-56 rounded-lg overflow-hidden border">
-                    <Image src={imagePreview} alt="معاينة الصورة" fill className="object-cover" />
-                    <button
-                      type="button"
-                      onClick={removeImage}
-                      className="absolute top-2 left-2 bg-black/60 text-white rounded-full p-1.5 hover:bg-black/80"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="w-full h-40 rounded-lg border-2 border-dashed flex flex-col items-center justify-center gap-2 text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors"
-                  >
-                    <Upload className="h-6 w-6" />
-                    <span className="text-sm">اضغط لرفع صورة</span>
-                  </button>
-                )}
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageChange}
-                  className="hidden"
-                />
-              </div>
-
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full gap-2 h-12 text-base"
-                style={{ background: '#C9A84C', color: '#1A1209', border: 'none' }}
-              >
-                <Palette className="h-4 w-4" />
-                {isSubmitting ? 'جاري إرسال الطلب...' : 'إرسال الطلب'}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold font-serif">طلبات اللوحات الخاصة</h1>
+        <p className="text-muted-foreground">{orders.length} طلب إجمالي</p>
       </div>
+
+      {/* Filters */}
+      <Card className="border-primary/10">
+        <CardContent className="pt-6">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="ابحث بالاسم أو رقم التليفون أو رقم الطلب..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pr-10"
+              />
+            </div>
+            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as CustomOrderStatus | 'all')}>
+              <SelectTrigger className="w-48">
+                <SelectValue placeholder="فلترة حسب الحالة" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">جميع الحالات</SelectItem>
+                {statusOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Orders Table */}
+      <Card className="border-primary/10">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Palette className="h-5 w-5 text-primary" />
+            قائمة الطلبات
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <p className="text-center py-8 text-muted-foreground">جاري تحميل الطلبات...</p>
+          ) : orders.length === 0 ? (
+            <div className="text-center py-12">
+              <Palette className="h-16 w-16 text-muted-foreground/50 mx-auto mb-4" />
+              <p className="text-lg font-medium mb-2">لا توجد طلبات لوحات خاصة بعد</p>
+            </div>
+          ) : (
+            <div className="rounded-md border overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>رقم الطلب</TableHead>
+                    <TableHead>العميل</TableHead>
+                    <TableHead>الصورة المرجعية</TableHead>
+                    <TableHead>الوصف</TableHead>
+                    <TableHead>التاريخ</TableHead>
+                    <TableHead>الحالة</TableHead>
+                    <TableHead className="w-20">الإجراءات</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredOrders.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                        لا توجد طلبات تطابق البحث
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredOrders.map((order) => (
+                      <TableRow key={order.id}>
+                        <TableCell className="font-mono text-sm">
+                          #{String(order.id).slice(-8)}
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <p className="font-medium">{order.customer_name}</p>
+                            <p className="text-sm text-muted-foreground" dir="ltr">{order.customer_phone}</p>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {order.reference_image_url ? (
+                            <div className="relative w-12 h-12 rounded-md overflow-hidden border">
+                              <Image src={order.reference_image_url} alt="صورة مرجعية" fill className="object-cover" />
+                            </div>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="max-w-xs">
+                          <p className="text-sm truncate">{order.description}</p>
+                        </TableCell>
+                        <TableCell className="text-sm">{formatDate(order.created_at)}</TableCell>
+                        <TableCell>
+                          <Select value={order.status} onValueChange={(value) => handleStatusChange(order.id, value as CustomOrderStatus)}>
+                            <SelectTrigger className="w-40">
+                              <SelectValue>
+                                <Badge className={CUSTOM_ORDER_STATUS_COLORS[order.status]}>{CUSTOM_ORDER_STATUS_AR[order.status]}</Badge>
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {statusOptions.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  <Badge className={CUSTOM_ORDER_STATUS_COLORS[option.value]}>{option.label}</Badge>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          <Button variant="ghost" size="icon" onClick={() => openOrderDetails(order)}>
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Order Details Dialog */}
+      <Dialog open={isDetailDialogOpen} onOpenChange={setIsDetailDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Palette className="h-5 w-5 text-primary" />
+              تفاصيل طلب اللوحة الخاصة
+            </DialogTitle>
+            <DialogDescription>رقم الطلب: #{selectedOrder ? String(selectedOrder.id).slice(-8) : ''}</DialogDescription>
+          </DialogHeader>
+
+          {selectedOrder && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">حالة الطلب</span>
+                <Badge className={CUSTOM_ORDER_STATUS_COLORS[selectedOrder.status]}>
+                  {CUSTOM_ORDER_STATUS_AR[selectedOrder.status]}
+                </Badge>
+              </div>
+
+              <Separator />
+
+              <div>
+                <h3 className="font-medium mb-3 flex items-center gap-2">
+                  <User className="h-4 w-4" />معلومات العميل
+                </h3>
+                <div className="bg-muted/50 rounded-lg p-4 space-y-2">
+                  <p className="font-medium">{selectedOrder.customer_name}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-2">
+                    <Phone className="h-3 w-3" />
+                    <span dir="ltr">{selectedOrder.customer_phone}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="font-medium mb-3 flex items-center gap-2">
+                  <FileText className="h-4 w-4" />وصف اللوحة المطلوبة
+                </h3>
+                <div className="bg-muted/50 rounded-lg p-4 text-sm whitespace-pre-line">
+                  {selectedOrder.description}
+                </div>
+              </div>
+
+              {selectedOrder.reference_image_url && (
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-medium">الصورة المرجعية</h3>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-2"
+                      onClick={() => handleDownloadImage(selectedOrder.reference_image_url as string, selectedOrder.id)}
+                    >
+                      <Download className="h-4 w-4" />
+                      تحميل الصورة
+                    </Button>
+                  </div>
+                  <div className="relative w-full h-72 rounded-lg overflow-hidden border">
+                    <Image
+                      src={selectedOrder.reference_image_url}
+                      alt="صورة مرجعية"
+                      fill
+                      className="object-contain bg-muted/30"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <p className="text-xs text-muted-foreground text-center">
+                تم استلام الطلب في {formatDate(selectedOrder.created_at)}
+              </p>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
