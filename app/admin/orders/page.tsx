@@ -51,13 +51,23 @@ type SupabaseOrderItem = {
   selectedFrame?: string
 }
 
+// ✅ نوع بيانات العنوان — بيدعم الشكل الجديد (من صفحة الـ checkout الحالية)
+//    والشكل القديم مع بعض، عشان الطلبات القديمة والجديدة تتعرض صح
 type SupabaseShippingAddress = {
-  fullName: string
-  phone: string
-  address: string
-  city: string
-  country: string
-  postalCode: string
+  // الحقول الجديدة
+  street?: string
+  buildingNumber?: string
+  floor?: string
+  landmark?: string
+  governorate?: string
+  fullAddressText?: string
+  // الحقول القديمة
+  fullName?: string
+  phone?: string
+  address?: string
+  city?: string
+  country?: string
+  postalCode?: string
 }
 
 type SupabaseOrder = {
@@ -68,10 +78,10 @@ type SupabaseOrder = {
   items: SupabaseOrderItem[]
   total_amount: number
   status: OrderStatus
-  // ✅ shipping_address متخزن كـ text في الداتابيز
-  //    بعض الأوردرات القديمة متخزنة كنص عادي (plain text)
-  //    وبعضها (الأحدث) متخزن كـ JSON.stringify لـ object
-  shipping_address: string
+  // ✅ shipping_address عمود من نوع jsonb في الداتابيز.
+  //    Supabase بيرجّعه أوتوماتيك كـ object جاهز (مش نص)،
+  //    لكن ممكن كمان يكون نص عادي (طلبات قديمة جداً) أو null
+  shipping_address: string | Record<string, any> | null
   payment_method: string
   transaction_id: string | null
   payment_proof: string | null
@@ -112,15 +122,25 @@ type ParsedShippingAddress =
   | { kind: 'plain'; text: string }
   | null
 
-const parseShippingAddress = (raw: string | null | undefined): ParsedShippingAddress => {
-  if (!raw || !raw.trim()) return null
+const parseShippingAddress = (raw: string | Record<string, any> | null | undefined): ParsedShippingAddress => {
+  if (raw === null || raw === undefined) return null
+
+  // ✅ لو العمود من نوع jsonb، Supabase بيرجّعه أوتوماتيك كـ object جاهز
+  //    (مش نص) — لازم نتعامل معاه مباشرة وميتحطش .trim() عليه
+  if (typeof raw === 'object') {
+    if (Object.keys(raw).length === 0) return null
+    return { kind: 'structured', data: raw as SupabaseShippingAddress }
+  }
+
+  // من هنا وطالع، raw مضمون إنه string
+  if (!raw.trim()) return null
+
   try {
-    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
-    // تأكد إنه object فيه بيانات structured مش نص أو رقم اتلف بالغلط داخل JSON
+    const parsed = JSON.parse(raw)
     if (parsed && typeof parsed === 'object') {
       return { kind: 'structured', data: parsed }
     }
-    return { kind: 'plain', text: String(raw) }
+    return { kind: 'plain', text: raw }
   } catch {
     // مش JSON صحيح → يبقى نص عادي قديم، اعرضه كما هو
     return { kind: 'plain', text: raw }
@@ -574,16 +594,44 @@ export default function AdminOrdersPage() {
                 <div className="bg-muted/50 rounded-lg p-4 space-y-1 text-sm">
                   {selectedShippingAddress?.kind === 'structured' ? (
                     <>
-                      <p className="font-medium">{selectedShippingAddress.data.fullName}</p>
-                      <p>{selectedShippingAddress.data.address}</p>
-                      <p>{selectedShippingAddress.data.city}، {selectedShippingAddress.data.country}</p>
+                      {(selectedShippingAddress.data.fullName || selectedOrder.customer_name) && (
+                        <p className="font-medium">
+                          {selectedShippingAddress.data.fullName || selectedOrder.customer_name}
+                        </p>
+                      )}
+
+                      {/* ✅ الشكل الجديد: عنوان مفصّل بحقول منفصلة */}
+                      {selectedShippingAddress.data.fullAddressText ? (
+                        <p>{selectedShippingAddress.data.fullAddressText}</p>
+                      ) : selectedShippingAddress.data.address ? (
+                        // الشكل القديم: نص عنوان واحد
+                        <p>{selectedShippingAddress.data.address}</p>
+                      ) : (
+                        <>
+                          {selectedShippingAddress.data.street && <p>شارع: {selectedShippingAddress.data.street}</p>}
+                          {selectedShippingAddress.data.buildingNumber && <p>المبنى: {selectedShippingAddress.data.buildingNumber}</p>}
+                          {selectedShippingAddress.data.floor && <p>الطابق: {selectedShippingAddress.data.floor}</p>}
+                          {selectedShippingAddress.data.landmark && <p>أقرب معلم: {selectedShippingAddress.data.landmark}</p>}
+                        </>
+                      )}
+
+                      {(selectedShippingAddress.data.governorate || selectedShippingAddress.data.city) && (
+                        <p>
+                          {selectedShippingAddress.data.governorate || selectedShippingAddress.data.city}
+                          {selectedShippingAddress.data.country ? `، ${selectedShippingAddress.data.country}` : ''}
+                        </p>
+                      )}
+
                       {selectedShippingAddress.data.postalCode && (
                         <p className="text-muted-foreground">{selectedShippingAddress.data.postalCode}</p>
                       )}
-                      <p className="flex items-center gap-2">
-                        <Phone className="h-3 w-3" />
-                        <span dir="ltr">{selectedShippingAddress.data.phone}</span>
-                      </p>
+
+                      {selectedShippingAddress.data.phone && (
+                        <p className="flex items-center gap-2">
+                          <Phone className="h-3 w-3" />
+                          <span dir="ltr">{selectedShippingAddress.data.phone}</span>
+                        </p>
+                      )}
                     </>
                   ) : selectedShippingAddress?.kind === 'plain' ? (
                     // ✅ عنوان قديم متخزن كنص عادي (مش JSON) — اعرضه كما هو بدل رسالة الخطأ
