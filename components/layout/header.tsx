@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Globe, Menu, Heart, BookOpen } from 'lucide-react'
+import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Globe, Menu, Heart, BookOpen, Palette } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
 export function Header() {
@@ -36,11 +36,14 @@ export function Header() {
     return new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP' }).format(price)
   }
 
+  // ✅ ضفنا لينك "اطلب لوحتك الخاصة" هنا — بيظهر تلقائيًا في الديسكتوب (nav)
+  //    وفي قائمة الموبايل (Sheet) لأن الاتنين بيستخدموا نفس الـ array
   const navLinks = [
-    { href: '/',      label: 'الرئيسية', icon: Home },
-    { href: '/shop',  label: 'المتجر',   icon: ShoppingBag },
-    { href: '/blog',  label: 'المجلة الفنية', icon: BookOpen },
-    { href: '/about', label: 'من نحن',   icon: Info },
+    { href: '/',             label: 'الرئيسية',        icon: Home },
+    { href: '/shop',         label: 'المتجر',          icon: ShoppingBag },
+    { href: '/custom-order', label: 'اطلب لوحتك الخاصة', icon: Palette },
+    { href: '/blog',         label: 'المجلة الفنية',    icon: BookOpen },
+    { href: '/about',        label: 'من نحن',          icon: Info },
   ]
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -247,6 +250,9 @@ export function Header() {
               <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuItem asChild>
                   <Link href="/profile"><Package className="ml-2 h-4 w-4" /> طلباتي</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/custom-order"><Palette className="ml-2 h-4 w-4" /> اطلب لوحتك الخاصة</Link>
                 </DropdownMenuItem>
                 {isAdmin() && (
                   <DropdownMenuItem asChild>
