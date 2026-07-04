@@ -20,7 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import {
   Search, ShoppingCart, Eye, Package, MapPin, Phone, User,
-  Truck, Plus, Trash2, CheckCircle2, Circle,
+  Truck, Plus, Trash2, CheckCircle2, Circle, Printer,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ORDER_STATUS_AR, ORDER_STATUS_COLORS, type OrderStatus } from '@/lib/types'
@@ -102,6 +102,13 @@ const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 6
 // عشان مايحصلش كراش في next/image لما src تبقى undefined
 const FALLBACK_IMAGE =
   'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMTAwIDEwMCI+PHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIGZpbGw9IiNlNWU3ZWIiLz48cGF0aCBkPSJNMzAgNzBMNDUgNTBMNTUgNjBMNzAgNDBMNzUgNzBaIiBmaWxsPSIjOWNhM2FmIi8+PGNpcmNsZSBjeD0iMzUiIGN5PSIzNSIgcj0iOCIgZmlsbD0iIzljYTNhZiIvPjwvc3ZnPg=='
+
+// ✅ ترجمة طريقة الدفع لعرضها في ورقة الطباعة
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  cod: 'الدفع عند الاستلام',
+  mobile_wallet: 'محفظة إلكترونية',
+  instapay: 'إنستاباي',
+}
 
 // ✅ هيلبرز آمنة لقراءة اسم وصورة المنتج مهما كان اسم الحقل المخزّن
 const getItemTitle = (item: SupabaseOrderItem): string =>
@@ -277,6 +284,130 @@ export default function AdminOrdersPage() {
 
     setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o))
     toast.success(`تم تحديث حالة الطلب إلى "${ORDER_STATUS_AR[newStatus]}"`)
+  }
+
+  // ================================================================
+  // ✅ طباعة تفاصيل الطلب — بتفتح نافذة منفصلة بتصميم بسيط
+  //    وتشغّل نافذة الطباعة تلقائياً، عشان يتلزق على الطرد وقت الشحن
+  // ================================================================
+  const handlePrintOrder = (order: SupabaseOrder) => {
+    const parsed = parseShippingAddress(order.shipping_address)
+
+    const addressRows: string[] = []
+    if (parsed?.kind === 'structured') {
+      const d = parsed.data
+      const name = d.fullName || order.customer_name
+      if (name) addressRows.push(`<div class="row"><span class="label">الاسم</span><span class="value">${name}</span></div>`)
+
+      if (d.street || d.buildingNumber || d.floor || d.landmark) {
+        if (d.street) addressRows.push(`<div class="row"><span class="label">الشارع</span><span class="value">${d.street}</span></div>`)
+        if (d.buildingNumber) addressRows.push(`<div class="row"><span class="label">اسم / رقم المبنى</span><span class="value">${d.buildingNumber}</span></div>`)
+        if (d.floor) addressRows.push(`<div class="row"><span class="label">الطابق</span><span class="value">${d.floor}</span></div>`)
+        if (d.landmark) addressRows.push(`<div class="row"><span class="label">أقرب معلم</span><span class="value">${d.landmark}</span></div>`)
+      } else if (d.address) {
+        addressRows.push(`<div class="row"><span class="label">العنوان</span><span class="value">${d.address}</span></div>`)
+      }
+
+      const gov = d.governorate || d.city
+      if (gov) addressRows.push(`<div class="row"><span class="label">المحافظة</span><span class="value">${gov}</span></div>`)
+      if (d.country) addressRows.push(`<div class="row"><span class="label">الدولة</span><span class="value">${d.country}</span></div>`)
+      if (d.postalCode) addressRows.push(`<div class="row"><span class="label">الرمز البريدي</span><span class="value">${d.postalCode}</span></div>`)
+      if (d.phone) addressRows.push(`<div class="row"><span class="label">رقم الهاتف</span><span class="value" dir="ltr">${d.phone}</span></div>`)
+    } else if (parsed?.kind === 'plain') {
+      addressRows.push(`<div class="row"><span class="value">${parsed.text}</span></div>`)
+    } else {
+      addressRows.push(`<div class="row"><span class="value">لا يوجد عنوان شحن مسجل لهذا الطلب</span></div>`)
+    }
+
+    const itemsRows = (order.items || []).map(item => `
+      <tr>
+        <td>${getItemTitle(item)}</td>
+        <td>${item.quantity}</td>
+        <td>${formatPrice(item.price)}</td>
+        <td>${formatPrice(item.price * item.quantity)}</td>
+      </tr>
+    `).join('')
+
+    const paymentLabel = PAYMENT_METHOD_LABELS[order.payment_method] || order.payment_method
+
+    const html = `
+      <!DOCTYPE html>
+      <html lang="ar" dir="rtl">
+      <head>
+        <meta charset="UTF-8" />
+        <title>طلب #${String(order.id).slice(-8)}</title>
+        <style>
+          * { box-sizing: border-box; }
+          body {
+            font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
+            padding: 24px;
+            color: #111;
+            direction: rtl;
+          }
+          h1 { font-size: 22px; margin: 0 0 4px; }
+          .muted { color: #666; font-size: 12px; margin-bottom: 24px; }
+          .section { margin-bottom: 22px; }
+          .section-title {
+            font-size: 14px; font-weight: bold; margin-bottom: 8px;
+            border-bottom: 2px solid #C9A84C; padding-bottom: 4px;
+          }
+          .row {
+            display: flex; justify-content: space-between;
+            padding: 5px 0; font-size: 13px; border-bottom: 1px dashed #eee;
+          }
+          .label { color: #666; }
+          .value { font-weight: 600; }
+          table { width: 100%; border-collapse: collapse; font-size: 13px; }
+          th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+          th { background: #f5f5f0; }
+          .total { text-align: left; font-size: 17px; font-weight: bold; margin-top: 14px; }
+          @media print {
+            body { padding: 10mm; }
+          }
+        </style>
+      </head>
+      <body>
+        <h1>طلب #${String(order.id).slice(-8)}</h1>
+        <p class="muted">${formatDate(order.created_at)} — طريقة الدفع: ${paymentLabel}</p>
+
+        <div class="section">
+          <div class="section-title">معلومات العميل</div>
+          <div class="row"><span class="label">الاسم</span><span class="value">${order.customer_name}</span></div>
+          <div class="row"><span class="label">البريد الإلكتروني</span><span class="value" dir="ltr">${order.customer_email}</span></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">عنوان الشحن</div>
+          ${addressRows.join('')}
+        </div>
+
+        <div class="section">
+          <div class="section-title">المنتجات</div>
+          <table>
+            <thead>
+              <tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>
+            </thead>
+            <tbody>
+              ${itemsRows}
+            </tbody>
+          </table>
+          <p class="total">الإجمالي الكلي: ${formatPrice(order.total_amount)}</p>
+        </div>
+      </body>
+      </html>
+    `
+
+    const printWindow = window.open('', '_blank', 'width=800,height=900')
+    if (!printWindow) {
+      toast.error('يرجى السماح بالنوافذ المنبثقة (Pop-ups) لطباعة الطلب')
+      return
+    }
+    printWindow.document.write(html)
+    printWindow.document.close()
+    printWindow.focus()
+    setTimeout(() => {
+      printWindow.print()
+    }, 300)
   }
 
   const openOrderDetails = (order: SupabaseOrder) => {
