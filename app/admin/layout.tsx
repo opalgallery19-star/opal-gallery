@@ -42,6 +42,7 @@ import {
   BarChart3,
   Truck, 
   Star,
+  Brush,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { OrderNotificationsBell } from '@/components/order-notifications-bell'
@@ -61,6 +62,12 @@ const adminMenuItems = [
     title: 'إدارة الطلبات',
     href: '/admin/orders',
     icon: ShoppingCart,
+  },
+  // ✅ عنصر جديد: طلبات اللوحات الخاصة
+  {
+    title: 'طلبات اللوحات الخاصة',
+    href: '/admin/custom-orders',
+    icon: Brush,
   },
 
   { href: '/admin/promo-codes', title: 'كوبونات الخصم', icon: Tag },
