@@ -17,17 +17,22 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
-import { Search, Palette, Eye, Phone, User, FileText, Download } from 'lucide-react'
+import {
+  Search, Palette, Eye, Phone, User, FileText, Download,
+  CheckCircle2, XCircle, MessageCircle, Send,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 // ================================================================
 // حالات طلب اللوحة الخاصة
 // ================================================================
-type CustomOrderStatus = 'pending' | 'contacted' | 'in_progress' | 'completed' | 'cancelled'
+// ✅ ضفنا accepted/rejected عشان العميل والأدمن يعرفوا الطلب اتقبل ولا لا
+type CustomOrderStatus = 'pending' | 'accepted' | 'rejected' | 'in_progress' | 'completed' | 'cancelled'
 
 const CUSTOM_ORDER_STATUS_AR: Record<CustomOrderStatus, string> = {
   pending: 'قيد المراجعة',
-  contacted: 'تم التواصل',
+  accepted: 'تم القبول',
+  rejected: 'مرفوض',
   in_progress: 'جاري التنفيذ',
   completed: 'تم التنفيذ',
   cancelled: 'ملغي',
@@ -35,11 +40,31 @@ const CUSTOM_ORDER_STATUS_AR: Record<CustomOrderStatus, string> = {
 
 const CUSTOM_ORDER_STATUS_COLORS: Record<CustomOrderStatus, string> = {
   pending: 'bg-yellow-100 text-yellow-800 hover:bg-yellow-100',
-  contacted: 'bg-blue-100 text-blue-800 hover:bg-blue-100',
+  accepted: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100',
+  rejected: 'bg-red-100 text-red-800 hover:bg-red-100',
   in_progress: 'bg-purple-100 text-purple-800 hover:bg-purple-100',
   completed: 'bg-green-100 text-green-800 hover:bg-green-100',
-  cancelled: 'bg-red-100 text-red-800 hover:bg-red-100',
+  cancelled: 'bg-gray-100 text-gray-800 hover:bg-gray-100',
 }
+
+// ================================================================
+// ✅ helpers لروابط التواصل — بنحول الرقم المصري المحلي (01xxxxxxxxx)
+//    لصيغة دولية (20xxxxxxxxxx) عشان واتساب/تلجرام يفتحوا صحيح.
+//    ملاحظة مهمة: مفيش طريقة مجانية موثوقة نتحقق بيها برمجيًا إن الرقم
+//    فعليًا مسجل على واتساب أو تلجرام من غير API مدفوع من نفس الشركات،
+//    فالحل العملي إننا نعرض 3 أزرار (واتساب + تلجرام + مكالمة) مع بعض
+//    وخلي العميل/الأدمن يستخدم اللي يناسبه.
+// ================================================================
+const toInternationalEgyptNumber = (phone: string) => {
+  const digitsOnly = phone.replace(/\D/g, '')
+  if (digitsOnly.startsWith('20')) return digitsOnly
+  if (digitsOnly.startsWith('0')) return `20${digitsOnly.slice(1)}`
+  return digitsOnly
+}
+
+const getWhatsAppLink = (phone: string) => `https://wa.me/${toInternationalEgyptNumber(phone)}`
+const getTelegramLink = (phone: string) => `https://t.me/+${toInternationalEgyptNumber(phone)}`
+const getCallLink = (phone: string) => `tel:${phone}`
 
 type CustomOrder = {
   id: number
@@ -153,11 +178,16 @@ export default function AdminCustomOrdersPage() {
 
   const statusOptions: { value: CustomOrderStatus; label: string }[] = [
     { value: 'pending', label: CUSTOM_ORDER_STATUS_AR.pending },
-    { value: 'contacted', label: CUSTOM_ORDER_STATUS_AR.contacted },
+    { value: 'accepted', label: CUSTOM_ORDER_STATUS_AR.accepted },
+    { value: 'rejected', label: CUSTOM_ORDER_STATUS_AR.rejected },
     { value: 'in_progress', label: CUSTOM_ORDER_STATUS_AR.in_progress },
     { value: 'completed', label: CUSTOM_ORDER_STATUS_AR.completed },
     { value: 'cancelled', label: CUSTOM_ORDER_STATUS_AR.cancelled },
   ]
+
+  // ✅ زراير القبول/الرفض السريعة — بتظهر بس لما الطلب لسه "قيد المراجعة"
+  const handleQuickAccept = (orderId: number) => handleStatusChange(orderId, 'accepted')
+  const handleQuickReject = (orderId: number) => handleStatusChange(orderId, 'rejected')
 
   return (
     <div className="space-y-6">
@@ -240,7 +270,34 @@ export default function AdminCustomOrdersPage() {
                         <TableCell>
                           <div>
                             <p className="font-medium">{order.customer_name}</p>
-                            <p className="text-sm text-muted-foreground" dir="ltr">{order.customer_phone}</p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <p className="text-sm text-muted-foreground" dir="ltr">{order.customer_phone}</p>
+                              <a
+                                href={getWhatsAppLink(order.customer_phone)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="واتساب"
+                                className="text-green-600 hover:text-green-700"
+                              >
+                                <MessageCircle className="h-4 w-4" />
+                              </a>
+                              <a
+                                href={getTelegramLink(order.customer_phone)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="تلجرام"
+                                className="text-blue-500 hover:text-blue-600"
+                              >
+                                <Send className="h-4 w-4" />
+                              </a>
+                              <a
+                                href={getCallLink(order.customer_phone)}
+                                title="مكالمة"
+                                className="text-muted-foreground hover:text-primary"
+                              >
+                                <Phone className="h-4 w-4" />
+                              </a>
+                            </div>
                           </div>
                         </TableCell>
                         <TableCell>
@@ -273,9 +330,33 @@ export default function AdminCustomOrdersPage() {
                           </Select>
                         </TableCell>
                         <TableCell>
-                          <Button variant="ghost" size="icon" onClick={() => openOrderDetails(order)}>
-                            <Eye className="h-4 w-4" />
-                          </Button>
+                          <div className="flex items-center gap-1">
+                            {order.status === 'pending' && (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handleQuickAccept(order.id)}
+                                  className="text-emerald-600 hover:text-emerald-700"
+                                  title="قبول الطلب"
+                                >
+                                  <CheckCircle2 className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handleQuickReject(order.id)}
+                                  className="text-red-500 hover:text-red-600"
+                                  title="رفض الطلب"
+                                >
+                                  <XCircle className="h-4 w-4" />
+                                </Button>
+                              </>
+                            )}
+                            <Button variant="ghost" size="icon" onClick={() => openOrderDetails(order)}>
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))
@@ -307,18 +388,56 @@ export default function AdminCustomOrdersPage() {
                 </Badge>
               </div>
 
+              {/* ✅ قبول/رفض سريع من نفس الديالوج لو الطلب لسه قيد المراجعة */}
+              {selectedOrder.status === 'pending' && (
+                <div className="flex gap-2">
+                  <Button
+                    className="flex-1 gap-2 bg-emerald-600 hover:bg-emerald-700"
+                    onClick={() => { handleQuickAccept(selectedOrder.id); setSelectedOrder({ ...selectedOrder, status: 'accepted' }) }}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    قبول الطلب
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1 gap-2 text-red-600 border-red-200 hover:bg-red-50"
+                    onClick={() => { handleQuickReject(selectedOrder.id); setSelectedOrder({ ...selectedOrder, status: 'rejected' }) }}
+                  >
+                    <XCircle className="h-4 w-4" />
+                    رفض الطلب
+                  </Button>
+                </div>
+              )}
+
               <Separator />
 
               <div>
                 <h3 className="font-medium mb-3 flex items-center gap-2">
                   <User className="h-4 w-4" />معلومات العميل
                 </h3>
-                <div className="bg-muted/50 rounded-lg p-4 space-y-2">
+                <div className="bg-muted/50 rounded-lg p-4 space-y-3">
                   <p className="font-medium">{selectedOrder.customer_name}</p>
                   <p className="text-sm text-muted-foreground flex items-center gap-2">
                     <Phone className="h-3 w-3" />
                     <span dir="ltr">{selectedOrder.customer_phone}</span>
                   </p>
+                  <div className="flex items-center gap-2">
+                    <a href={getWhatsAppLink(selectedOrder.customer_phone)} target="_blank" rel="noopener noreferrer">
+                      <Button variant="outline" size="sm" className="gap-1.5 text-green-700 border-green-200 hover:bg-green-50">
+                        <MessageCircle className="h-3.5 w-3.5" /> واتساب
+                      </Button>
+                    </a>
+                    <a href={getTelegramLink(selectedOrder.customer_phone)} target="_blank" rel="noopener noreferrer">
+                      <Button variant="outline" size="sm" className="gap-1.5 text-blue-700 border-blue-200 hover:bg-blue-50">
+                        <Send className="h-3.5 w-3.5" /> تلجرام
+                      </Button>
+                    </a>
+                    <a href={getCallLink(selectedOrder.customer_phone)}>
+                      <Button variant="outline" size="sm" className="gap-1.5">
+                        <Phone className="h-3.5 w-3.5" /> اتصال
+                      </Button>
+                    </a>
+                  </div>
                 </div>
               </div>
 
