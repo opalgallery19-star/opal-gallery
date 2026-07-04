@@ -591,46 +591,86 @@ export default function AdminOrdersPage() {
                 <h3 className="font-medium mb-3 flex items-center gap-2">
                   <MapPin className="h-4 w-4" />عنوان الشحن
                 </h3>
-                <div className="bg-muted/50 rounded-lg p-4 space-y-1 text-sm">
+                <div className="bg-muted/50 rounded-lg p-4 space-y-3 text-sm">
                   {selectedShippingAddress?.kind === 'structured' ? (
                     <>
                       {(selectedShippingAddress.data.fullName || selectedOrder.customer_name) && (
-                        <p className="font-medium">
-                          {selectedShippingAddress.data.fullName || selectedOrder.customer_name}
-                        </p>
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-0.5">الاسم</p>
+                          <p className="font-medium">
+                            {selectedShippingAddress.data.fullName || selectedOrder.customer_name}
+                          </p>
+                        </div>
                       )}
 
-                      {/* ✅ الشكل الجديد: عنوان مفصّل بحقول منفصلة */}
-                      {selectedShippingAddress.data.fullAddressText ? (
-                        <p>{selectedShippingAddress.data.fullAddressText}</p>
+                      {/* ✅ الشكل الجديد: عنوان مفصّل — كل حقل في سطر لوحده */}
+                      {(selectedShippingAddress.data.street ||
+                        selectedShippingAddress.data.buildingNumber ||
+                        selectedShippingAddress.data.floor ||
+                        selectedShippingAddress.data.landmark) ? (
+                        <>
+                          {selectedShippingAddress.data.street && (
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-0.5">الشارع</p>
+                              <p>{selectedShippingAddress.data.street}</p>
+                            </div>
+                          )}
+                          {selectedShippingAddress.data.buildingNumber && (
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-0.5">اسم / رقم المبنى</p>
+                              <p>{selectedShippingAddress.data.buildingNumber}</p>
+                            </div>
+                          )}
+                          {selectedShippingAddress.data.floor && (
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-0.5">الطابق</p>
+                              <p>{selectedShippingAddress.data.floor}</p>
+                            </div>
+                          )}
+                          {selectedShippingAddress.data.landmark && (
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-0.5">أقرب معلم</p>
+                              <p>{selectedShippingAddress.data.landmark}</p>
+                            </div>
+                          )}
+                        </>
                       ) : selectedShippingAddress.data.address ? (
                         // الشكل القديم: نص عنوان واحد
-                        <p>{selectedShippingAddress.data.address}</p>
-                      ) : (
-                        <>
-                          {selectedShippingAddress.data.street && <p>شارع: {selectedShippingAddress.data.street}</p>}
-                          {selectedShippingAddress.data.buildingNumber && <p>المبنى: {selectedShippingAddress.data.buildingNumber}</p>}
-                          {selectedShippingAddress.data.floor && <p>الطابق: {selectedShippingAddress.data.floor}</p>}
-                          {selectedShippingAddress.data.landmark && <p>أقرب معلم: {selectedShippingAddress.data.landmark}</p>}
-                        </>
-                      )}
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-0.5">العنوان</p>
+                          <p>{selectedShippingAddress.data.address}</p>
+                        </div>
+                      ) : null}
 
                       {(selectedShippingAddress.data.governorate || selectedShippingAddress.data.city) && (
-                        <p>
-                          {selectedShippingAddress.data.governorate || selectedShippingAddress.data.city}
-                          {selectedShippingAddress.data.country ? `، ${selectedShippingAddress.data.country}` : ''}
-                        </p>
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-0.5">المحافظة</p>
+                          <p>{selectedShippingAddress.data.governorate || selectedShippingAddress.data.city}</p>
+                        </div>
+                      )}
+
+                      {selectedShippingAddress.data.country && (
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-0.5">الدولة</p>
+                          <p>{selectedShippingAddress.data.country}</p>
+                        </div>
                       )}
 
                       {selectedShippingAddress.data.postalCode && (
-                        <p className="text-muted-foreground">{selectedShippingAddress.data.postalCode}</p>
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-0.5">الرمز البريدي</p>
+                          <p>{selectedShippingAddress.data.postalCode}</p>
+                        </div>
                       )}
 
                       {selectedShippingAddress.data.phone && (
-                        <p className="flex items-center gap-2">
-                          <Phone className="h-3 w-3" />
-                          <span dir="ltr">{selectedShippingAddress.data.phone}</span>
-                        </p>
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-0.5">رقم الهاتف</p>
+                          <p className="flex items-center gap-2">
+                            <Phone className="h-3 w-3" />
+                            <span dir="ltr">{selectedShippingAddress.data.phone}</span>
+                          </p>
+                        </div>
                       )}
                     </>
                   ) : selectedShippingAddress?.kind === 'plain' ? (
