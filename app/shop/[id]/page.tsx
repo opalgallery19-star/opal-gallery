@@ -1,11 +1,12 @@
 'use client'
+
 // ================================================================
 // Imports
 // ================================================================
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useCartStore, useWaitlistStore, useAuthStore } from '@/lib/store'
+import { useCartStore, useAuthStore } from '@/lib/store'
 import { DEFAULT_SIZES, DEFAULT_FRAMING, type ProductSize, type FramingOption } from '@/lib/types'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
@@ -87,7 +88,6 @@ const NO_SIZE: ProductSize = { id: 'no-size', dimensions: '', dimensionsAr: '', 
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { addItem, openCart } = useCartStore()
-  const { addToWaitlist } = useWaitlistStore()
   const { user, isAuthenticated } = useAuthStore()
   const [product, setProduct] = useState<any>(null)
   const [relatedProducts, setRelatedProducts] = useState<any[]>([])
@@ -104,6 +104,8 @@ export default function ProductDetailPage() {
   const [wallVisualizerOpen, setWallVisualizerOpen] = useState(false)
   const [waitlistEmail, setWaitlistEmail] = useState('')
   const [waitlistPhone, setWaitlistPhone] = useState('')
+  // ✅ جديد — حالة إرسال طلب "أبلغني عند التوفر" لمنع الضغط المتكرر
+  const [submittingWaitlist, setSubmittingWaitlist] = useState(false)
 
   const [productReviews, setProductReviews] = useState<SupabaseReview[]>([])
   const [reviewRating, setReviewRating] = useState(5)
@@ -312,12 +314,27 @@ export default function ProductDetailPage() {
     } catch {}
   }
 
-  const handleWaitlistSubmit = (e: React.FormEvent) => {
+  // ✅ جديد — بيسجل الطلب في جدول waitlist بـ Supabase بدل الـ local store
+  // ده اللي بيخلي إشعار الأدمن (الجرس) يشتغل realtime لحظة ما حد يسجل
+  const handleWaitlistSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!waitlistEmail) { toast.error('الرجاء إدخال البريد الإلكتروني'); return }
-    addToWaitlist(product.id, product.titleAr, waitlistEmail, waitlistPhone || undefined)
+    if (!waitlistEmail.trim()) { toast.error('الرجاء إدخال البريد الإلكتروني'); return }
+    setSubmittingWaitlist(true)
+    const { error } = await supabase.from('waitlist').insert({
+      product_id: product.id,
+      product_title: product.titleAr,
+      email: waitlistEmail.trim(),
+      phone: waitlistPhone.trim() || null,
+    })
+    setSubmittingWaitlist(false)
+    if (error) {
+      console.error('Failed to submit waitlist request:', error)
+      toast.error('حصل خطأ أثناء التسجيل، حاول تاني')
+      return
+    }
     toast.success('تم تسجيلك في قائمة الانتظار!')
-    setWaitlistEmail(''); setWaitlistPhone('')
+    setWaitlistEmail('')
+    setWaitlistPhone('')
   }
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
@@ -891,7 +908,9 @@ export default function ProductDetailPage() {
                     <form onSubmit={handleWaitlistSubmit} className="space-y-3">
                       <Input type="email" placeholder="البريد الإلكتروني" value={waitlistEmail} onChange={(e) => setWaitlistEmail(e.target.value)} required className="text-right" dir="rtl" />
                       <Input type="tel" placeholder="رقم الهاتف (اختياري)" value={waitlistPhone} onChange={(e) => setWaitlistPhone(e.target.value)} className="text-right" dir="rtl" />
-                      <Button type="submit" className="w-full">تسجيل في قائمة الانتظار</Button>
+                      <Button type="submit" className="w-full" disabled={submittingWaitlist}>
+                        {submittingWaitlist ? 'جاري التسجيل...' : 'تسجيل في قائمة الانتظار'}
+                      </Button>
                     </form>
                   </CardContent>
                 </Card>
