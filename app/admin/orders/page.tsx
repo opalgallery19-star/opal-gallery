@@ -674,6 +674,15 @@ export default function AdminOrdersPage() {
                             >
                               <Truck className="h-4 w-4" />
                             </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handlePrintOrder(order)}
+                              className="text-primary hover:text-primary"
+                              title="طباعة الطلب"
+                            >
+                              <Printer className="h-4 w-4" />
+                            </Button>
                           </div>
                         </TableCell>
                       </TableRow>
@@ -865,14 +874,23 @@ export default function AdminOrdersPage() {
                 </>
               )}
 
-              <Button
-                className="w-full gap-2"
-                variant="outline"
-                onClick={() => { setIsDetailDialogOpen(false); openTrackingDialog(selectedOrder) }}
-              >
-                <Truck className="h-4 w-4" />
-                {trackingData[String(selectedOrder.id)] ? 'تعديل تفاصيل الشحن' : 'إضافة تفاصيل الشحن'}
-              </Button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button
+                  className="flex-1 gap-2"
+                  variant="outline"
+                  onClick={() => { setIsDetailDialogOpen(false); openTrackingDialog(selectedOrder) }}
+                >
+                  <Truck className="h-4 w-4" />
+                  {trackingData[String(selectedOrder.id)] ? 'تعديل تفاصيل الشحن' : 'إضافة تفاصيل الشحن'}
+                </Button>
+                <Button
+                  className="flex-1 gap-2"
+                  onClick={() => handlePrintOrder(selectedOrder)}
+                >
+                  <Printer className="h-4 w-4" />
+                  طباعة الطلب
+                </Button>
+              </div>
             </div>
           )}
         </DialogContent>
