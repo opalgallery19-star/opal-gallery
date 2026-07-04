@@ -32,12 +32,21 @@ import type { ShippingTracking, ShippingEvent } from '@/lib/types'
 //     total_amount, items, shipping_address, customer_name,
 //     customer_email, user_id, payment_proof)
 // ================================================================
+
+// ✅ نوع عنصر الطلب — بيدعم الشكلين مع بعض:
+//    - الشكل الجديد (من صفحة الـ checkout الحالية): title / image
+//    - الشكل القديم المتوقع سابقاً: productTitle / productImage
+//    عشان الطلبات القديمة والجديدة تتعرض صح مهما كان مصدرها
 type SupabaseOrderItem = {
   productId: string
-  productTitle: string
-  productImage: string
   quantity: number
   price: number
+  // الأسماء الفعلية اللي بتتبعت من صفحة الـ checkout
+  title?: string
+  image?: string
+  // أسماء بديلة قديمة (لو موجودة في طلبات قديمة)
+  productTitle?: string
+  productImage?: string
   selectedSize?: string
   selectedFrame?: string
 }
@@ -78,6 +87,18 @@ const DEFAULT_EVENTS: Omit<ShippingEvent, 'id' | 'date'>[] = [
 ]
 
 const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 6)}`
+
+// ✅ صورة بديلة (SVG بسيط) تُستخدم لو مفيش صورة للمنتج خالص
+// عشان مايحصلش كراش في next/image لما src تبقى undefined
+const FALLBACK_IMAGE =
+  'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMTAwIDEwMCI+PHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIGZpbGw9IiNlNWU3ZWIiLz48cGF0aCBkPSJNMzAgNzBMNDUgNTBMNTUgNjBMNzAgNDBMNzUgNzBaIiBmaWxsPSIjOWNhM2FmIi8+PGNpcmNsZSBjeD0iMzUiIGN5PSIzNSIgcj0iOCIgZmlsbD0iIzljYTNhZiIvPjwvc3ZnPg=='
+
+// ✅ هيلبرز آمنة لقراءة اسم وصورة المنتج مهما كان اسم الحقل المخزّن
+const getItemTitle = (item: SupabaseOrderItem): string =>
+  item.productTitle || item.title || 'منتج'
+
+const getItemImage = (item: SupabaseOrderItem): string =>
+  item.productImage || item.image || FALLBACK_IMAGE
 
 // ================================================================
 // ✅ helper آمن لفك تشفير عنوان الشحن (متخزن كـ string في الداتابيز)
@@ -461,13 +482,13 @@ export default function AdminOrdersPage() {
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <div className="flex -space-x-2 rtl:space-x-reverse">
-                              {order.items.slice(0, 3).map((item, index) => (
-                                <div key={index} className="relative w-8 h-8 rounded-full overflow-hidden border-2 border-background">
-                                  <Image src={item.productImage} alt={item.productTitle} fill className="object-cover" />
+                              {(order.items || []).slice(0, 3).map((item, index) => (
+                                <div key={index} className="relative w-8 h-8 rounded-full overflow-hidden border-2 border-background bg-muted">
+                                  <Image src={getItemImage(item)} alt={getItemTitle(item)} fill className="object-cover" unoptimized />
                                 </div>
                               ))}
                             </div>
-                            <span className="text-sm text-muted-foreground">{order.items.length} منتج</span>
+                            <span className="text-sm text-muted-foreground">{(order.items || []).length} منتج</span>
                           </div>
                         </TableCell>
                         <TableCell className="font-bold">{formatPrice(order.total_amount)}</TableCell>
@@ -575,16 +596,16 @@ export default function AdminOrdersPage() {
 
               <div>
                 <h3 className="font-medium mb-3 flex items-center gap-2">
-                  <Package className="h-4 w-4" />المنتجات ({selectedOrder.items.length})
+                  <Package className="h-4 w-4" />المنتجات ({(selectedOrder.items || []).length})
                 </h3>
                 <div className="space-y-3">
-                  {selectedOrder.items.map((item, index) => (
+                  {(selectedOrder.items || []).map((item, index) => (
                     <div key={index} className="flex items-center gap-4 bg-muted/50 rounded-lg p-3">
-                      <div className="relative w-16 h-16 rounded-md overflow-hidden flex-shrink-0">
-                        <Image src={item.productImage} alt={item.productTitle} fill className="object-cover" />
+                      <div className="relative w-16 h-16 rounded-md overflow-hidden flex-shrink-0 bg-muted">
+                        <Image src={getItemImage(item)} alt={getItemTitle(item)} fill className="object-cover" unoptimized />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium truncate">{item.productTitle}</p>
+                        <p className="font-medium truncate">{getItemTitle(item)}</p>
                         <p className="text-sm text-muted-foreground">{item.quantity} × {formatPrice(item.price)}</p>
                       </div>
                       <p className="font-bold">{formatPrice(item.price * item.quantity)}</p>
