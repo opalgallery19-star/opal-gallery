@@ -13,7 +13,6 @@ import {
 } from './mock-data'
 import { LOYALTY_TIERS } from './types'
 
-const ADMIN_EMAIL = 'zeyadekramy4@gmail.com'
 const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
 
 const calculateLoyaltyTier = (points: number): LoyaltyTier => {
@@ -21,6 +20,19 @@ const calculateLoyaltyTier = (points: number): LoyaltyTier => {
   if (points >= LOYALTY_TIERS.gold.minPoints) return 'gold'
   if (points >= LOYALTY_TIERS.silver.minPoints) return 'silver'
   return 'bronze'
+}
+
+// ✅ هيلبر جديد: بيجيب is_admin من جدول profiles مباشرة من الداتابيز
+// ده مصدر الحقيقة الوحيد لصلاحية الأدمن، بدل الاعتماد على إيميل ثابت في الكود
+const fetchIsAdminFromProfile = async (userId: string): Promise<boolean> => {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('is_admin')
+    .eq('id', userId)
+    .single()
+
+  if (error || !data) return false
+  return data.is_admin === true
 }
 
 // ============================================
@@ -202,11 +214,14 @@ export const useAuthStore = create<AuthStore>()(
         const { data, error } = await supabase.auth.signInWithPassword({ email, password })
 
         if (data?.user) {
+          // ✅ نجيب is_admin الحقيقي من جدول profiles بدل مقارنة الإيميل
+          const isAdminFlag = await fetchIsAdminFromProfile(data.user.id)
+
           const supaUser: User = {
             id: data.user.id,
             email: data.user.email!,
             name: data.user.user_metadata?.full_name || email.split('@')[0],
-            role: email.toLowerCase() === ADMIN_EMAIL ? 'admin' : 'customer',
+            role: isAdminFlag ? 'admin' : 'customer',
             createdAt: data.user.created_at,
             loyaltyPoints: 0,
             loyaltyTier: 'bronze',
@@ -275,11 +290,15 @@ export const useAuthStore = create<AuthStore>()(
 
         // ✅ لو مش محتاج تأكيد (dev mode)، سجّل دخوله فوراً
         if (data.user) {
+          // ✅ حساب جديد لسه مالوش صف في profiles ممكن يكون هيتعمل بـ trigger،
+          // فمن المنطقي إنه مش أدمن بشكل افتراضي دايماً
+          const isAdminFlag = await fetchIsAdminFromProfile(data.user.id)
+
           const newUser: User = {
             id: data.user.id,
             email: data.user.email!,
             name,
-            role: email.toLowerCase() === ADMIN_EMAIL ? 'admin' : 'customer',
+            role: isAdminFlag ? 'admin' : 'customer',
             createdAt: data.user.created_at,
             loyaltyPoints: 100,
             loyaltyTier: 'bronze',
@@ -302,9 +321,12 @@ export const useAuthStore = create<AuthStore>()(
         useCartStore.getState().setOwner(null)
       },
 
+      // ✅ isAdmin بقت بتقرا role اللي اتحسب فعلياً من profiles.is_admin
+      // (اتحدد وقت signIn / syncWithSupabase / hydrateFromSupabase)
+      // بدل ما تقارن الإيميل بقيمة ثابتة في الكود
       isAdmin: () => {
         const { user } = get()
-        return user?.email.toLowerCase() === ADMIN_EMAIL
+        return user?.role === 'admin'
       },
 
       addLoyaltyPoints: (userId, amount) => {
@@ -330,11 +352,14 @@ export const useAuthStore = create<AuthStore>()(
       syncWithSupabase: async () => {
         const { data: { user } } = await supabase.auth.getUser()
         if (user) {
+          // ✅ نجيب is_admin الحقيقي من جدول profiles
+          const isAdminFlag = await fetchIsAdminFromProfile(user.id)
+
           const syncedUser: User = {
             id: user.id,
             email: user.email!,
             name: user.user_metadata?.full_name || user.user_metadata?.name || user.email!.split('@')[0],
-            role: user.email?.toLowerCase() === ADMIN_EMAIL ? 'admin' : 'customer',
+            role: isAdminFlag ? 'admin' : 'customer',
             createdAt: user.created_at,
             loyaltyPoints: 0,
             loyaltyTier: 'bronze',
@@ -351,11 +376,14 @@ export const useAuthStore = create<AuthStore>()(
         try {
           const { data: { session } } = await supabase.auth.getSession()
           if (session?.user) {
+            // ✅ نجيب is_admin الحقيقي من جدول profiles
+            const isAdminFlag = await fetchIsAdminFromProfile(session.user.id)
+
             const sessionUser: User = {
               id: session.user.id,
               email: session.user.email!,
               name: session.user.user_metadata?.full_name || session.user.user_metadata?.name || session.user.email!.split('@')[0],
-              role: session.user.email?.toLowerCase() === ADMIN_EMAIL ? 'admin' : 'customer',
+              role: isAdminFlag ? 'admin' : 'customer',
               createdAt: session.user.created_at,
               loyaltyPoints: get().user?.loyaltyPoints ?? 0,
               loyaltyTier: get().user?.loyaltyTier ?? 'bronze',
