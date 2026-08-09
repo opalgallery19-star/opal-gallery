@@ -122,6 +122,8 @@ export default function ProductDetailPage() {
 
   const [paintingPos, setPaintingPos] = useState({ x: 50, y: 12 })
   const [paintingSize, setPaintingSize] = useState(180)
+  // ✅ نسبة أبعاد اللوحة الحقيقية (عرض/ارتفاع) زي ما هي متخزنة في Supabase
+  const [paintingAspect, setPaintingAspect] = useState(4 / 5)
 
   const isDragging = useRef(false)
   const dragStart = useRef({ mouseX: 0, mouseY: 0, paintingX: 0, paintingY: 0 })
@@ -258,6 +260,26 @@ export default function ProductDetailPage() {
     }
     fetchProduct()
   }, [id])
+
+  // ================================================================
+  // ✅ حساب نسبة أبعاد صورة اللوحة الحقيقية (من Supabase) لعرضها
+  // بنفس نسبتها الأصلية في معاينة الحائط، بدل نسبة ثابتة 4:5
+  // (بيتحسب من نفس منطق getDisplayImage عشان الـ hook يفضل شغال
+  // قبل أي return مبكر في الكومبوننت)
+  // ================================================================
+  useEffect(() => {
+    if (!product) return
+    const match = productImages.find(img => img.frameId === selectedFrame.id)
+    const imgUrl = match?.url || productImages[0]?.url || product.image
+    if (!imgUrl) return
+    const img = new window.Image()
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setPaintingAspect(img.naturalWidth / img.naturalHeight)
+      }
+    }
+    img.src = imgUrl
+  }, [product, productImages, selectedFrame])
 
   // ================================================================
   // Loading / Not Found
@@ -703,7 +725,10 @@ export default function ProductDetailPage() {
                           backgroundColor: 'rgba(0,0,0,0.5)',
                           borderRadius: '4px', zIndex: 0,
                         }} />
-                        <div className="relative aspect-[4/5] rounded-sm overflow-hidden" style={{ zIndex: 1 }}>
+                        <div
+                          className="relative rounded-sm overflow-hidden"
+                          style={{ zIndex: 1, aspectRatio: paintingAspect }}
+                        >
                           <img
                             src={displayImage}
                             alt={product.titleAr}
@@ -711,7 +736,7 @@ export default function ProductDetailPage() {
                             style={{
                               position: 'absolute', top: 0, left: 0,
                               width: '100%', height: '100%',
-                              objectFit: 'cover',
+                              objectFit: 'contain',
                               filter: currentLighting?.filter,
                               pointerEvents: 'none',
                             }}
