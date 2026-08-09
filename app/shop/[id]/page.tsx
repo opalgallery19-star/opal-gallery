@@ -269,7 +269,8 @@ export default function ProductDetailPage() {
   // ================================================================
   useEffect(() => {
     if (!product) return
-    const match = productImages.find(img => img.frameId === selectedFrame.id)
+    // ✅ معاينة الحائط دايمًا بتاخد صورة "بدون إطار" بس، مش صورة الإطار المختار
+    const match = productImages.find(img => img.frameId === 'none')
     const imgUrl = match?.url || productImages[0]?.url || product.image
     if (!imgUrl) return
     const img = new window.Image()
@@ -312,6 +313,14 @@ export default function ProductDetailPage() {
     return productImages[0]?.url || product.image
   }
   const displayImage = getDisplayImage()
+
+  // ✅ صورة معاينة الحائط: دايمًا صورة "بدون إطار" فقط، بغض النظر عن الإطار المختار
+  const getWallPreviewImage = () => {
+    const match = productImages.find(img => img.frameId === 'none')
+    if (match) return match.url
+    return productImages[0]?.url || product.image
+  }
+  const wallPreviewImage = getWallPreviewImage()
 
   const calculatePrice = () =>
     product.price + (selectedSize?.priceModifier || 0) + selectedFrame.priceModifier
@@ -730,7 +739,7 @@ export default function ProductDetailPage() {
                           style={{ zIndex: 1, aspectRatio: paintingAspect }}
                         >
                           <img
-                            src={displayImage}
+                            src={wallPreviewImage}
                             alt={product.titleAr}
                             draggable={false}
                             style={{
