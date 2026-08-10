@@ -194,7 +194,11 @@ export default function ProductDetailPage() {
           priceModifier: f.price_modifier ?? 0,
         }))
         setFramingOptions(mappedFrames)
-        setSelectedFrame(mappedFrames[0])
+        // ✅ الإطار المختار افتراضيًا لازم يطابق الصورة "الرئيسية" (أول صورة)
+        // اللي محددها الأدمن، مش أول إطار بالترتيب في framing_options
+        const primaryFrameId = dedupedImages[0]?.frameId
+        const primaryFrameMatch = mappedFrames.find(f => f.id === primaryFrameId)
+        setSelectedFrame(primaryFrameMatch || mappedFrames[0])
       }
 
       // ✅ جديد — جلب الأحجام المتاحة لهذا المنتج تحديداً من size_options
