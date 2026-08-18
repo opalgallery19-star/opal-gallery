@@ -25,8 +25,8 @@ export const metadata: Metadata = {
   authors: [{ name: 'opal gallery' }],
   generator: 'Next.js',
   icons: {
-    icon: '/logo.png',
-    apple: '/logo.png',
+  icon: '/app-icon.png',
+  apple: '/app-icon.png',
   },
   other: {
     google: 'notranslate',
