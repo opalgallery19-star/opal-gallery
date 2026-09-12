@@ -35,7 +35,10 @@ export async function generateMetadata(): Promise<Metadata> {
     generator: 'Next.js',
     manifest: '/manifest.json',
     icons: {
-      icon: '/app-icon.png',
+      icon: [
+        { url: '/favicon.ico', sizes: 'any' },
+        { url: '/app-icon.png', type: 'image/png' },
+      ],
       apple: '/icon-192.png',
     },
     appleWebApp: {
