@@ -187,9 +187,9 @@ export default function CheckoutPage() {
     new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP' }).format(price)
 
   const validateShipping = () => {
-    const { fullName, phone, street, buildingNumber, floor, landmark, city, postalCode } = shippingData
+    const { fullName, phone, street, buildingNumber, floor, landmark, city } = shippingData
 
-    if (!fullName || !phone || !city || !postalCode) {
+    if (!fullName || !phone || !city) {
       toast.error('يرجى ملء جميع حقول الشحن'); return false
     }
 
@@ -682,16 +682,6 @@ export default function CheckoutPage() {
                         )}
                       </div>
 
-                      <div className="grid sm:grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label htmlFor="country">الدولة</Label>
-                          <Input id="country" value={shippingData.country} onChange={e => setShippingData({ ...shippingData, country: e.target.value })} placeholder="مصر" />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="postalCode">الرمز البريدي</Label>
-                          <Input id="postalCode" value={shippingData.postalCode} onChange={e => setShippingData({ ...shippingData, postalCode: e.target.value })} placeholder="12345" dir="ltr" className="text-left" />
-                        </div>
-                      </div>
                     </CardContent>
                   </Card>
                 )}
@@ -852,7 +842,7 @@ export default function CheckoutPage() {
                               <p>المبنى: {shippingData.buildingNumber}</p>
                               <p>الطابق: {shippingData.floor}</p>
                               <p>أقرب معلم: {shippingData.landmark}</p>
-                              <p>{shippingData.city}، {shippingData.country} {shippingData.postalCode}</p>
+                              <p>{shippingData.city}</p>
                               <p dir="ltr" className="text-left">{shippingData.phone}</p>
                               {/* ✅ سعر الشحن في صفحة المراجعة */}
                               <div style={{ marginTop: 8, padding: '6px 10px', background: 'rgba(201,168,76,0.08)', borderRadius: 6, display: 'flex', justifyContent: 'space-between' }}>
