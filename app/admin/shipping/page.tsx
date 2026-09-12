@@ -93,7 +93,7 @@ export default function AdminShippingPage() {
       </div>
 
       {/* إحصائيات سريعة */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="border-primary/10 text-center">
           <CardContent className="pt-4 pb-4">
             <p className="text-2xl font-bold text-primary">{rates.length}</p>
@@ -125,8 +125,8 @@ export default function AdminShippingPage() {
           {loading ? (
             <p className="text-center py-8 text-muted-foreground">جاري التحميل...</p>
           ) : (
-            <div className="rounded-lg border overflow-hidden">
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <div className="rounded-lg border overflow-x-auto">
+              <table style={{ width: '100%', minWidth: 480, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
                     <th style={{ padding: '10px 16px', textAlign: 'right', fontSize: 13, color: '#374151', fontWeight: 600 }}>المحافظة</th>
@@ -223,8 +223,8 @@ export default function AdminShippingPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 160 }}>
+          <div className="flex flex-col sm:flex-row gap-3 sm:items-end sm:flex-wrap">
+            <div className="w-full sm:flex-1 sm:min-w-[160px]">
               <Label style={{ fontSize: 12 }}>اسم المحافظة / المنطقة</Label>
               <Input
                 value={newGov}
@@ -233,7 +233,7 @@ export default function AdminShippingPage() {
                 className="mt-1"
               />
             </div>
-            <div style={{ width: 140 }}>
+            <div className="w-full sm:w-[140px]">
               <Label style={{ fontSize: 12 }}>سعر الشحن (ج.م)</Label>
               <Input
                 type="number"
@@ -245,7 +245,7 @@ export default function AdminShippingPage() {
                 className="mt-1 text-left"
               />
             </div>
-            <Button onClick={handleAddNew} disabled={!newGov.trim() || !newPrice}>
+            <Button onClick={handleAddNew} disabled={!newGov.trim() || !newPrice} className="w-full sm:w-auto">
               <Plus className="h-4 w-4 ml-1" /> إضافة
             </Button>
           </div>
