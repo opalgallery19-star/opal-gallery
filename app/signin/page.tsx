@@ -10,6 +10,7 @@ import { Loader2, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
+import { DEVELOPER_EMAIL } from '@/lib/dev-config'
 
 export default function SignInPage() {
   const router = useRouter()
@@ -25,7 +26,13 @@ export default function SignInPage() {
     const result = await signIn(email, password)
     if (result.success) {
       toast.success('تم تسجيل الدخول بنجاح')
-      router.push('/')
+      // ✅ لو الإيميل بتاع المطور بالظبط، وديه على طول لصفحة /dev
+      // بدل الصفحة الرئيسية
+      if (email.trim().toLowerCase() === DEVELOPER_EMAIL.toLowerCase()) {
+        router.push('/dev')
+      } else {
+        router.push('/')
+      }
     } else {
       toast.error(result.error || 'حدث خطأ في تسجيل الدخول')
     }
