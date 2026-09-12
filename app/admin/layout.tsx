@@ -114,13 +114,13 @@ export default function AdminLayout({
   if (!isHydrated) {
     return (
       <div className="min-h-screen flex">
-        <div className="w-64 bg-sidebar p-4 space-y-4">
+        <div className="hidden md:block w-64 bg-sidebar p-4 space-y-4">
           <Skeleton className="h-12 w-full" />
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-8 w-full" />
         </div>
-        <div className="flex-1 p-8">
+        <div className="flex-1 p-4 md:p-8 min-w-0">
           <Skeleton className="h-8 w-48 mb-8" />
           <Skeleton className="h-64 w-full" />
         </div>
@@ -229,13 +229,13 @@ export default function AdminLayout({
           </SidebarFooter>
         </Sidebar>
 
-        <main className="flex-1 flex flex-col min-h-screen bg-background">
-          <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b bg-background/95 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <main className="flex-1 min-w-0 flex flex-col min-h-screen bg-background overflow-x-hidden">
+          <header className="sticky top-0 z-40 flex h-14 items-center gap-2 sm:gap-4 border-b bg-background/95 px-3 sm:px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60">
             <SidebarTrigger className="-mr-2" />
             <div className="flex-1" />
             <OrderNotificationsBell />
           </header>
-          <div className="flex-1 p-6">
+          <div className="flex-1 min-w-0 p-3 sm:p-6">
             {children}
           </div>
         </main>
