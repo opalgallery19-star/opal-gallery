@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Globe, Menu, Heart, BookOpen, Palette, FileText } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { useSiteSettings } from '@/components/site-settings-provider'
 
 export function Header() {
   const [isMounted, setIsMounted] = useState(false)
@@ -22,6 +23,7 @@ export function Header() {
   const pathname = usePathname()
   const router = useRouter()
   const { user, isAuthenticated, signOut, isAdmin } = useAuthStore()
+  const settings = useSiteSettings()
   const { items, isOpen, toggleCart, closeCart, removeItem, updateQuantity, getTotal, getItemCount } = useCartStore()
 
   const { items: wishlistItems, loading: wishlistLoading, refetch: refetchWishlist } = useWishlistItems()
@@ -104,7 +106,7 @@ export function Header() {
             background: 'rgba(201,168,76,0.06)',
             overflow: 'hidden', flexShrink: 0,
           }} className="sm:!w-11 sm:!h-11">
-            <Image src="/logo.png" alt="Opal Gallery" width={26} height={26} />
+            <Image src={settings.logoUrl} alt={settings.siteName} width={26} height={26} />
           </div>
           <div style={{ lineHeight: 1 }} className="hidden sm:block">
             <div style={{ fontFamily: 'serif', fontWeight: 700, letterSpacing: 3, color: '#F5F0E0' }} className="text-[17px]">
