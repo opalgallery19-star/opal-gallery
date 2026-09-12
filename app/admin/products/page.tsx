@@ -258,8 +258,8 @@ const FramingManager = ({
 
   return (
     <div className="space-y-4">
-      <div className="border rounded-lg overflow-hidden">
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <div className="border rounded-lg overflow-x-auto">
+        <table style={{ width: '100%', minWidth: 420, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
               <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, color: '#6b7280', fontWeight: 600 }}>الاسم</th>
@@ -459,8 +459,8 @@ const SizesManager = ({
 
   return (
     <div className="space-y-4">
-      <div className="border rounded-lg overflow-hidden">
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <div className="border rounded-lg overflow-x-auto">
+        <table style={{ width: '100%', minWidth: 420, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
               <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, color: '#6b7280', fontWeight: 600 }}>الحجم</th>
