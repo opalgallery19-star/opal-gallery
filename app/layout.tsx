@@ -5,6 +5,7 @@ import { Toaster } from 'sonner'
 import './globals.css'
 import { AuthSync } from '@/components/auth-sync'
 import { PageTracker } from '@/components/page-tracker'
+import { InstallPrompt } from '@/components/install-prompt'
 
 const tajawal = Tajawal({ 
   subsets: ['arabic', 'latin'],
@@ -24,9 +25,15 @@ export const metadata: Metadata = {
   keywords: ['لوحات فنية', 'فن', 'ديكور', 'لوحات راقية', 'opal gallery', 'paintings', 'art'],
   authors: [{ name: 'opal gallery' }],
   generator: 'Next.js',
+  manifest: '/manifest.json',
   icons: {
   icon: '/app-icon.png',
-  apple: '/app-icon.png',
+  apple: '/icon-192.png',
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'opal gallery',
   },
   other: {
     google: 'notranslate',
@@ -58,6 +65,7 @@ export default function RootLayout({
         <AuthSync />
         <PageTracker />
         {children}
+        <InstallPrompt />
         <Toaster 
           position="top-center"
           toastOptions={{
