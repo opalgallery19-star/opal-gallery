@@ -6,6 +6,7 @@ import './globals.css'
 import { AuthSync } from '@/components/auth-sync'
 import { PageTracker } from '@/components/page-tracker'
 import { InstallPrompt } from '@/components/install-prompt'
+import { OpenInBrowserPrompt } from '@/components/open-in-browser-prompt'
 
 const tajawal = Tajawal({ 
   subsets: ['arabic', 'latin'],
@@ -66,6 +67,7 @@ export default function RootLayout({
         <PageTracker />
         {children}
         <InstallPrompt />
+        <OpenInBrowserPrompt />
         <Toaster 
           position="top-center"
           toastOptions={{
