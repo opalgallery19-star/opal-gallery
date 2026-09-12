@@ -853,11 +853,18 @@ export default function ProductDetailPage() {
                     <span className="text-sm text-muted-foreground">({reviews.length} تقييم)</span>
                   </div>
                 )}
-                <div className="flex items-center gap-4">
-                  <span className="text-3xl font-bold text-primary">{formatPrice(calculatePrice())}</span>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-3xl font-bold text-primary whitespace-nowrap">{formatPrice(calculatePrice())}</span>
                   {product.old_price && product.old_price > product.price && (
-                    <span className="text-lg text-muted-foreground line-through">{formatPrice(product.old_price)}</span>
+                    <span className="text-lg text-muted-foreground line-through whitespace-nowrap">{formatPrice(product.old_price)}</span>
                   )}
+                  {product.old_price && product.old_price > product.price && (
+                    <Badge variant="outline" className="text-red-600 border-red-600 whitespace-nowrap">
+                      خصم {Math.round((1 - product.price / product.old_price) * 100)}%
+                    </Badge>
+                  )}
+                </div>
+                <div className="mt-2">
                   {product.stock > 0 ? (
                     <Badge variant="outline" className="text-green-600 border-green-600">
                       <Check className="ml-1 h-3 w-3" />متوفر ({product.stock} قطعة)
