@@ -7,6 +7,8 @@ import { AuthSync } from '@/components/auth-sync'
 import { PageTracker } from '@/components/page-tracker'
 import { InstallPrompt } from '@/components/install-prompt'
 import { OpenInBrowserPrompt } from '@/components/open-in-browser-prompt'
+import { SiteSettingsProvider } from '@/components/site-settings-provider'
+import { getSiteSettings, colorsToCssVarString } from '@/lib/site-settings'
 
 const tajawal = Tajawal({ 
   subsets: ['arabic', 'latin'],
@@ -20,25 +22,31 @@ const amiri = Amiri({
   variable: '--font-amiri',
   display: 'swap',
 })
-export const metadata: Metadata = {
-  title: 'opal gallery | لوحات فنية راقية',
-  description: 'اكتشف مجموعتنا الفريدة من اللوحات الفنية الراقية. لوحات مرسومة بحب، تروي قصصاً على الجدران.',
-  keywords: ['لوحات فنية', 'فن', 'ديكور', 'لوحات راقية', 'opal gallery', 'paintings', 'art'],
-  authors: [{ name: 'opal gallery' }],
-  generator: 'Next.js',
-  manifest: '/manifest.json',
-  icons: {
-  icon: '/app-icon.png',
-  apple: '/icon-192.png',
-  },
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: 'black-translucent',
-    title: 'opal gallery',
-  },
-  other: {
-    google: 'notranslate',
-  },
+// العنوان والوصف بقوا ديناميك: بيتقروا من إعدادات الموقع (site_settings)
+// اللي المطور بيعدلها من صفحة /dev، بدل ما يكونوا ثابتين هنا
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getSiteSettings()
+
+  return {
+    title: settings.siteTitle,
+    description: settings.siteDescription,
+    keywords: ['لوحات فنية', 'فن', 'ديكور', 'لوحات راقية', 'opal gallery', 'paintings', 'art'],
+    authors: [{ name: settings.siteName }],
+    generator: 'Next.js',
+    manifest: '/manifest.json',
+    icons: {
+      icon: '/app-icon.png',
+      apple: '/icon-192.png',
+    },
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: 'black-translucent',
+      title: settings.siteName,
+    },
+    other: {
+      google: 'notranslate',
+    },
+  }
 }
 export const viewport: Viewport = {
   themeColor: '#C9A227',
@@ -47,11 +55,17 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
 }
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const settings = await getSiteSettings()
+  // بنحقن الألوان كـ <style> جوه <head> عشان تغلب القيم الافتراضية
+  // الموجودة في globals.css، من غير ما نلمس ملف الـ CSS نفسه، وقبل
+  // ما أي حاجة تترسم (يمنع أي "فلاش" بلون قديم)
+  const cssVars = colorsToCssVarString(settings.colors)
+
   return (
     <html
       lang="ar"
@@ -61,13 +75,16 @@ export default function RootLayout({
     >
       <head>
         <meta name="google" content="notranslate" />
+        <style dangerouslySetInnerHTML={{ __html: `:root { ${cssVars} }` }} />
       </head>
       <body className="font-sans antialiased min-h-screen">
-        <AuthSync />
-        <PageTracker />
-        {children}
-        <InstallPrompt />
-        <OpenInBrowserPrompt />
+        <SiteSettingsProvider settings={settings}>
+          <AuthSync />
+          <PageTracker />
+          {children}
+          <InstallPrompt />
+          <OpenInBrowserPrompt />
+        </SiteSettingsProvider>
         <Toaster 
           position="top-center"
           toastOptions={{
