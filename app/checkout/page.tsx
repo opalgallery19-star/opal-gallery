@@ -563,7 +563,7 @@ export default function CheckoutPage() {
                     <CardContent className="space-y-4">
                       <div className="grid sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label htmlFor="fullName">الاسم الكامل</Label>
+                          <Label htmlFor="fullName">الاسم ثلاثي</Label>
                           <Input id="fullName" value={shippingData.fullName} onChange={e => setShippingData({ ...shippingData, fullName: e.target.value })} placeholder="أدخل اسمك الكامل" />
                         </div>
                         <div className="space-y-2">
