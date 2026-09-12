@@ -605,9 +605,15 @@ export default function ProductDetailPage() {
                 <CardContent className="pt-0">
                   <div className="flex gap-2">
                     {LIGHTING_MODES.map((mode) => (
-                      <Button key={mode.id} variant={lightingMode === mode.id ? 'default' : 'outline'} size="sm" className="flex-1" onClick={() => setLightingMode(mode.id)}>
+                      <Button
+                        key={mode.id}
+                        variant={lightingMode === mode.id ? 'default' : 'outline'}
+                        size="sm"
+                        className="flex-1 h-auto flex-col gap-1 py-2 whitespace-normal text-center"
+                        onClick={() => setLightingMode(mode.id)}
+                      >
                         {mode.icon}
-                        <span className="mr-1 hidden sm:inline">{mode.nameAr}</span>
+                        <span className="text-[11px] leading-tight">{mode.nameAr}</span>
                       </Button>
                     ))}
                   </div>
@@ -699,7 +705,13 @@ export default function ProductDetailPage() {
                       </p>
                     )}
 
-                    {/* منطقة المعاينة */}
+                    {/* منطقة المعاينة — بتظهر بس بعد اختيار صورة الحيطة */}
+                    {!customWallImage ? (
+                      <div className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed py-16 text-center text-muted-foreground">
+                        <Upload className="h-8 w-8 opacity-50" />
+                        <p className="text-sm">صوّر أوضتك أو اختار صورة من المعرض عشان تشوف اللوحة على الحائط</p>
+                      </div>
+                    ) : (
                     <div
                       ref={containerRef}
                       className="relative rounded-xl overflow-hidden select-none"
@@ -711,7 +723,7 @@ export default function ProductDetailPage() {
                       onTouchEnd={() => { isDragging.current = false }}
                     >
                       <img
-                        src={customWallImage || '/decor.jpg'}
+                        src={customWallImage}
                         alt="حائط"
                         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
                       />
@@ -780,6 +792,7 @@ export default function ProductDetailPage() {
                         )}
                       </div>
                     </div>
+                    )}
 
                     {/* Slider للتحكم في الحجم */}
                     {customWallImage && (
