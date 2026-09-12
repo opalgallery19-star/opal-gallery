@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
 import { X, Share, PlusSquare, Download } from 'lucide-react'
+import { isIos, isStandalone } from '@/lib/device'
 
 // ✅ اسم الـ key اللي بنخزن بيه إن المستخدم قفل الرسالة (عشان منزعجوش كل زيارة)
 const DISMISS_KEY = 'opal_install_prompt_dismissed_at'
@@ -24,20 +25,6 @@ function isDismissedRecently() {
   if (Number.isNaN(dismissedAt)) return false
   const days = (Date.now() - dismissedAt) / (1000 * 60 * 60 * 24)
   return days < DISMISS_DAYS
-}
-
-function isStandalone() {
-  if (typeof window === 'undefined') return false
-  return (
-    window.matchMedia('(display-mode: standalone)').matches ||
-    // ✅ سفاري على الآيفون بيحط الخاصية دي لما يبقى متثبت
-    (window.navigator as unknown as { standalone?: boolean }).standalone === true
-  )
-}
-
-function isIos() {
-  if (typeof window === 'undefined') return false
-  return /iphone|ipad|ipod/i.test(window.navigator.userAgent)
 }
 
 export function InstallPrompt() {
