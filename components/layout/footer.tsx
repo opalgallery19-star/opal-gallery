@@ -1,28 +1,25 @@
+'use client'
+
 import Link from 'next/link'
-import { Palette, Instagram, Twitter ,Facebook } from 'lucide-react'
+import { Instagram, Twitter, Facebook } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
 import Image from 'next/image'
+import { useSiteSettings } from '@/components/site-settings-provider'
 
 export function Footer() {
+  const settings = useSiteSettings()
+
   return (
     <footer className="border-t border-primary/10 bg-charcoal text-cream">
       <div className="container mx-auto px-4 py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand */}
           <div className="space-y-4">
-      <Link href="/" className="flex items-center gap-2">
-   <Image
-     src="/logo.png"
-     alt="Opal Gallery"
-     width={48}
-     height={48}
-     
-   />
-   <span className="text-xl font-bold font-serif">Opal Gallery</span>
- </Link>
-            <p className="text-cream/70 text-sm leading-relaxed">
-              لوحات مرسومة بحب، تروي قصصاً على الجدران. نقدم لكم أرقى اللوحات الفنية من أمهر الفنانين.
-            </p>
+            <Link href="/" className="flex items-center gap-2">
+              <Image src={settings.logoUrl} alt={settings.siteName} width={48} height={48} />
+              <span className="text-xl font-bold font-serif">{settings.siteName}</span>
+            </Link>
+            <p className="text-cream/70 text-sm leading-relaxed">{settings.footerText}</p>
           </div>
 
           {/* Quick Links */}
@@ -69,34 +66,49 @@ export function Footer() {
           <div>
             <h3 className="font-bold mb-4 text-primary">تواصل معنا</h3>
             <ul className="space-y-2 text-cream/70 text-sm">
-              <li>opalgallery19@gmail.com</li>
-              <li>01501409242</li>
-              <li>مصر</li>
+              <li>{settings.contact.email}</li>
+              <li>{settings.contact.phone}</li>
+              <li>{settings.contact.address}</li>
             </ul>
- <div className="flex gap-4">
-  {/* رابط فيسبوك */}
-  <a href="https://www.facebook.com/share/1DrYf7XseL/" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
-    <Facebook className="h-5 w-5" />
-  </a>
-
-  {/* رابط إنستجرام */}
-  <a href="https://www.instagram.com/YOUR_PAGE_LINK" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
-    <Instagram className="h-5 w-5" />
-  </a>
-  
-  {/* رابط تويتر/إكس */}
-  <a href="https://twitter.com/YOUR_PAGE_LINK" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
-    <Twitter className="h-5 w-5" />
-  </a>
-
-</div>
+            <div className="flex gap-4 mt-3">
+              {settings.social.facebook && (
+                <a
+                  href={settings.social.facebook}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-primary transition-colors"
+                >
+                  <Facebook className="h-5 w-5" />
+                </a>
+              )}
+              {settings.social.instagram && (
+                <a
+                  href={settings.social.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-primary transition-colors"
+                >
+                  <Instagram className="h-5 w-5" />
+                </a>
+              )}
+              {settings.social.twitter && (
+                <a
+                  href={settings.social.twitter}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-primary transition-colors"
+                >
+                  <Twitter className="h-5 w-5" />
+                </a>
+              )}
+            </div>
           </div>
         </div>
 
         <Separator className="my-8 bg-cream/10" />
 
         <div className="flex flex-col md:flex-row justify-between items-center gap-4 text-sm text-cream/50">
-          <p>© {new Date().getFullYear()} opal Gallery. جميع الحقوق محفوظة.</p>
+          <p>© {new Date().getFullYear()} {settings.siteName}. جميع الحقوق محفوظة.</p>
           <p>صُنع بحب في مصر</p>
         </div>
       </div>
