@@ -7,6 +7,7 @@ import { AuthSync } from '@/components/auth-sync'
 import { PageTracker } from '@/components/page-tracker'
 import { InstallPrompt } from '@/components/install-prompt'
 import { OpenInBrowserPrompt } from '@/components/open-in-browser-prompt'
+import { NotificationPermissionPrompt } from '@/components/notification-permission-prompt'
 import { SiteSettingsProvider } from '@/components/site-settings-provider'
 import { getSiteSettings, colorsToCssVarString } from '@/lib/site-settings'
 
@@ -87,6 +88,7 @@ export default async function RootLayout({
           {children}
           <InstallPrompt />
           <OpenInBrowserPrompt />
+          <NotificationPermissionPrompt />
         </SiteSettingsProvider>
         <Toaster 
           position="top-center"
