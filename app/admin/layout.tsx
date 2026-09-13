@@ -43,6 +43,7 @@ import {
   Truck, 
   Star,
   Brush,
+  Percent,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { OrderNotificationsBell } from '@/components/order-notifications-bell'
@@ -70,6 +71,7 @@ const adminMenuItems = [
     icon: Brush,
   },
 
+  { href: '/admin/offers', title: 'عروض وبانر الرئيسية', icon: Percent },
   { href: '/admin/promo-codes', title: 'كوبونات الخصم', icon: Tag },
   { href: '/admin/shipping', title: 'أسعار الشحن', icon: Truck },
   { href: '/admin/analytics', title: 'الإحصائيات', icon: BarChart3 },
