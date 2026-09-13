@@ -37,9 +37,9 @@ export async function getExistingSubscription(): Promise<PushSubscription | null
   return registration.pushManager.getSubscription()
 }
 
-// بتسجل الـ service worker، تطلب الإذن، تشترك، وتحفظ الاشتراك في الداتابيز
-// مربوط بالـ user_id بتاع المستخدم الحالي
-export async function subscribeToPushNotifications(userId: string): Promise<{ error: string | null }> {
+// بيسجل الـ service worker، تطلب الإذن، تشترك، وتحفظ الاشتراك في الداتابيز
+// — تشتغل لأي زائر حتى لو مش مسجل دخول (userId بقى اختياري)
+export async function subscribeToPushNotifications(userId?: string | null): Promise<{ error: string | null }> {
   if (!isPushSupported()) {
     return { error: 'الإشعارات مش مدعومة على المتصفح ده' }
   }
@@ -64,7 +64,7 @@ export async function subscribeToPushNotifications(userId: string): Promise<{ er
     const json = subscription.toJSON()
     const { error } = await supabase.from('push_subscriptions').upsert(
       {
-        user_id: userId,
+        user_id: userId || null,
         endpoint: json.endpoint!,
         p256dh: json.keys!.p256dh,
         auth: json.keys!.auth,
