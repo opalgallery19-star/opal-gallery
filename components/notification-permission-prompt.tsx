@@ -27,7 +27,6 @@ export function NotificationPermissionPrompt() {
 
   useEffect(() => {
     const check = async () => {
-      if (!isAuthenticated || !user) return
       if (!isPushSupported()) return
       if (typeof Notification === 'undefined') return
 
@@ -45,18 +44,18 @@ export function NotificationPermissionPrompt() {
       }
 
       // permission === 'granted' لكن الاشتراك اتفقد لأي سبب (مسح بيانات
-      // الموقع مثلاً) → نعيد الاشتراك بهدوء من غير ما نزعج المستخدم ببانر
+      // الموقع مثلاً) → نعيد الاشتراك بهدوء من غير ما نزعج الزائر ببانر
       const existing = await getExistingSubscription()
-      if (!existing) await subscribeToPushNotifications(user.id)
+      if (!existing) await subscribeToPushNotifications(isAuthenticated ? user?.id : null)
     }
     check()
   }, [isAuthenticated, user])
 
-  if (mode === 'none' || !user) return null
+  if (mode === 'none') return null
 
   const handleEnable = async () => {
     setLoading(true)
-    const { error } = await subscribeToPushNotifications(user.id)
+    const { error } = await subscribeToPushNotifications(isAuthenticated ? user?.id : null)
     setLoading(false)
     setMode('none')
     if (error) {
