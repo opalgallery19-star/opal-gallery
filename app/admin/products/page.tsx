@@ -100,6 +100,7 @@ type SupabaseProduct = {
   year: number
   featured: boolean
   is_new: boolean
+  is_offer: boolean // ✅ جديد — هل المنتج ده جزء من عرض؟
   created_at: string
   dominant_colors: string[]
   frame_color: string
@@ -136,6 +137,7 @@ type ProductFormData = {
   year: string
   featured: boolean
   isNew: boolean
+  isOffer: boolean // ✅ جديد — هل المنتج ده جزء من عرض؟
   frameColor: string
   selectedSizeIds: string[]
   selectedColorIds: string[]
@@ -1382,6 +1384,26 @@ const ProductForm = ({
             }}>NEW</span>
           </Label>
         </div>
+
+        <div className="flex items-center gap-2">
+          <Switch
+            id="isOffer"
+            checked={formData.isOffer}
+            onCheckedChange={(checked) => setFormData({ ...formData, isOffer: checked })}
+          />
+          <Label htmlFor="isOffer" className="flex items-center gap-2">
+            المنتج ده جزء من عرض
+            <span style={{
+              fontSize: 10, background: '#dc2626', color: '#fff',
+              padding: '2px 7px', borderRadius: 4, fontWeight: 700, letterSpacing: 1,
+            }}>عرض</span>
+          </Label>
+        </div>
+        {formData.isOffer && (
+          <p className="text-xs text-muted-foreground pr-9">
+            هيظهر المنتج في صفحة إدارة &quot;عروض وبانر الرئيسية&quot; عشان تقدر تختاره يظهر في البانر المتحرك بالصفحة الرئيسية.
+          </p>
+        )}
       </div>
 
       <DialogFooter>
@@ -1425,6 +1447,7 @@ export default function AdminProductsPage() {
     size: '', sizeAr: '', medium: '', mediumAr: '',
     year: new Date().getFullYear().toString(), featured: false,
     isNew: false,
+    isOffer: false,
     frameColor: 'none',
     selectedSizeIds: [], // ✅ فاضية افتراضياً — مش إجباري
     selectedColorIds: [],
@@ -1549,6 +1572,7 @@ export default function AdminProductsPage() {
       year: parseInt(formData.year) || new Date().getFullYear(),
       featured: formData.featured,
       is_new: formData.isNew,
+      is_offer: formData.isOffer,
       frame_color: formData.frameColor,
       dominant_colors: formData.selectedColorIds,
       available_frame_ids: availableFrameIds,
@@ -1584,16 +1608,27 @@ export default function AdminProductsPage() {
     resetForm()
     fetchProducts()
 
-    // ✅ نبعت إشعار Push لكل المستخدمين المشتركين باللوحة الجديدة
+    // ✅ نبعت إشعار Push لكل المستخدمين المشتركين
+    // لو المنتج جزء من عرض بنبعت رسالة عرض مخصوصة، غير كده رسالة "لوحة جديدة" العادية
     // (من غير ما نوقف أو نفشل عملية الإضافة لو الإشعار فشل لأي سبب)
     fetch('/api/push/notify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: 'لوحة جديدة في Opal Gallery 🎨',
-        body: formData.titleAr,
-        url: `/shop/${data.id}`,
-      }),
+      body: JSON.stringify(
+        formData.isOffer
+          ? {
+              title: 'عرض جديد في Opal Gallery 🔥',
+              body: formData.discountPercentage
+                ? `${formData.titleAr} — خصم ${formData.discountPercentage}%`
+                : formData.titleAr,
+              url: `/shop/${data.id}`,
+            }
+          : {
+              title: 'لوحة جديدة في Opal Gallery 🎨',
+              body: formData.titleAr,
+              url: `/shop/${data.id}`,
+            }
+      ),
     }).catch(() => {})
   }
 
@@ -1602,10 +1637,27 @@ export default function AdminProductsPage() {
       toast.error('من فضلك املأ الحقول المطلوبة')
       return
     }
+    const wasOffer = editingProduct.is_offer || false
     const { error } = await supabase.from('products').update(buildSupabasePayload()).eq('id', editingProduct.id)
     if (error) { toast.error('فشل تحديث المنتج: ' + error.message); return }
     if (formData.images.length > 0) await saveProductImages(editingProduct.id, formData.images)
     toast.success('تم تحديث المنتج بنجاح!')
+
+    // ✅ لو المنتج كان عادي وبقى دلوقتي "عرض"، نبعت إشعار Push بالعرض الجديد
+    if (!wasOffer && formData.isOffer) {
+      fetch('/api/push/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'عرض جديد في Opal Gallery 🔥',
+          body: formData.discountPercentage
+            ? `${formData.titleAr} — خصم ${formData.discountPercentage}%`
+            : formData.titleAr,
+          url: `/shop/${editingProduct.id}`,
+        }),
+      }).catch(() => {})
+    }
+
     setIsEditDialogOpen(false)
     setEditingProduct(null)
     resetForm()
@@ -1645,6 +1697,7 @@ export default function AdminProductsPage() {
       year: product.year?.toString() || new Date().getFullYear().toString(),
       featured: product.featured || false,
       isNew: product.is_new || false,
+      isOffer: product.is_offer || false,
       frameColor: product.frame_color || 'none',
       selectedSizeIds: product.available_size_ids || [], // ✅ جديد — بيجيب المحفوظ فعلياً بدل الكل
       selectedColorIds: product.dominant_colors || [],
@@ -1817,6 +1870,9 @@ export default function AdminProductsPage() {
                           <TableCell>{product.stock}</TableCell>
                           <TableCell>
                             <div className="flex flex-col gap-1">
+                              {product.is_offer && (
+                                <Badge style={{ background: '#dc2626', color: '#fff' }} className="w-fit">🔥 عرض</Badge>
+                              )}
                               {product.featured && <Badge className="bg-primary text-primary-foreground w-fit">مميز</Badge>}
                               {product.is_new && (
                                 <Badge style={{ background: '#0A1729', color: '#C9A84C', border: '1px solid #C9A84C' }} className="w-fit">جديد</Badge>
