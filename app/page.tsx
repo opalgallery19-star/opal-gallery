@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
+import { OffersBanner } from '@/components/home/offers-banner'
 import { Truck, Shield, Star, ArrowLeft, Sparkles } from 'lucide-react'
 import { DEFAULT_SIZES, DEFAULT_FRAMING } from '@/lib/types'
 
@@ -47,6 +48,7 @@ export default function HomePage() {
   const [products, setProducts] = useState<any[]>([])
   const [featuredProducts, setFeaturedProducts] = useState<any[]>([])
   const [newProducts, setNewProducts] = useState<any[]>([])   // ✅ جديد
+  const [bannerOffers, setBannerOffers] = useState<any[]>([]) // ✅ عروض البانر المتحرك
   const [dynamicCategories, setDynamicCategories] = useState<{ id: string; nameAr: string }[]>([])
   const [isMounted, setIsMounted] = useState(false)
   const [activeSlide, setActiveSlide] = useState(0)
@@ -79,6 +81,12 @@ export default function HomePage() {
       setProducts(mapped)
       setFeaturedProducts(mapped.filter(p => p.featured))
       setNewProducts(mapped.filter(p => p.is_new))   // ✅ فلتر المنتجات الجديدة
+
+      // ✅ عروض البانر المتحرك — المنتجات المتعلّمة "عرض" واللي الأدمن فعّل ظهورها في البانر
+      const banner = mapped
+        .filter(p => p.is_offer && p.show_in_banner)
+        .sort((a, b) => (a.banner_order ?? 999) - (b.banner_order ?? 999))
+      setBannerOffers(banner)
 
       const seen = new Set<string>()
       const cats: { id: string; nameAr: string }[] = []
@@ -245,6 +253,11 @@ export default function HomePage() {
 
           <div style={{ height: 3, background: 'linear-gradient(90deg, #0A1729, #C9A84C, #E8C96A, #C9A84C, #0A1729)' }} />
         </section>
+
+        {/* ══════════════════════════════════════════════════════
+            OFFERS BANNER — بانر العروض المتحرك (بيتحكم فيه من /admin/offers)
+        ══════════════════════════════════════════════════════ */}
+        <OffersBanner offers={bannerOffers} />
 
         {/* ── MARQUEE ── */}
         <MarqueeText />
