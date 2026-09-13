@@ -1583,6 +1583,18 @@ export default function AdminProductsPage() {
     setIsAddDialogOpen(false)
     resetForm()
     fetchProducts()
+
+    // ✅ نبعت إشعار Push لكل المستخدمين المشتركين باللوحة الجديدة
+    // (من غير ما نوقف أو نفشل عملية الإضافة لو الإشعار فشل لأي سبب)
+    fetch('/api/push/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'لوحة جديدة في Opal Gallery 🎨',
+        body: formData.titleAr,
+        url: `/shop/${data.id}`,
+      }),
+    }).catch(() => {})
   }
 
   const handleEditProduct = async () => {
