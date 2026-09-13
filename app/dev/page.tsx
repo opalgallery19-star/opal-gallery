@@ -86,9 +86,43 @@ export default function DevSettingsPage() {
   const [settings, setSettings] = useState<SiteSettings | null>(null)
   const [saving, setSaving] = useState(false)
 
+  // ✅ إرسال إشعار يدوي (عرض عام، خصم، إلخ) لكل المشتركين
+  const [notifTitle, setNotifTitle] = useState('')
+  const [notifBody, setNotifBody] = useState('')
+  const [notifUrl, setNotifUrl] = useState('/')
+  const [sendingNotif, setSendingNotif] = useState(false)
+
   useEffect(() => {
     getSiteSettings().then(setSettings)
   }, [])
+
+  const handleSendNotification = async () => {
+    if (!notifTitle || !notifBody) {
+      toast.error('اكتب عنوان ونص للإشعار')
+      return
+    }
+    setSendingNotif(true)
+    try {
+      const res = await fetch('/api/push/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: notifTitle, body: notifBody, url: notifUrl || '/' }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        toast.error('فشل الإرسال: ' + (json.error || ''))
+      } else {
+        toast.success(`تم الإرسال لـ ${json.sent} من أصل ${json.total ?? json.sent} مشترك`)
+        setNotifTitle('')
+        setNotifBody('')
+        setNotifUrl('/')
+      }
+    } catch (err: any) {
+      toast.error('حصل خطأ غير متوقع: ' + err?.message)
+    } finally {
+      setSendingNotif(false)
+    }
+  }
 
   const handleSave = async () => {
     if (!settings) return
@@ -134,6 +168,7 @@ export default function DevSettingsPage() {
           <TabsTrigger value="identity">الهوية</TabsTrigger>
           <TabsTrigger value="colors">الألوان</TabsTrigger>
           <TabsTrigger value="contact">التواصل والحسابات</TabsTrigger>
+          <TabsTrigger value="notifications">الإشعارات</TabsTrigger>
         </TabsList>
 
         <TabsContent value="identity" className="space-y-4 pt-4">
@@ -275,6 +310,42 @@ export default function DevSettingsPage() {
               />
             </div>
           </div>
+        </TabsContent>
+        <TabsContent value="notifications" className="space-y-4 pt-4">
+          <div className="rounded-lg border p-4 bg-muted/30">
+            <p className="text-sm text-muted-foreground">
+              إشعار "لوحة جديدة" بيتبعت تلقائي لما تضيف منتج من صفحة الأدمن. استخدم النموذج ده
+              لإرسال إشعار يدوي لأي حاجة تانية — عرض، خصم، مناسبة، إلخ — لكل المشتركين في الإشعارات.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label>عنوان الإشعار</Label>
+            <Input
+              value={notifTitle}
+              onChange={(e) => setNotifTitle(e.target.value)}
+              placeholder="مثلاً: خصم 20% لفترة محدودة 🎉"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>نص الإشعار</Label>
+            <Textarea
+              value={notifBody}
+              onChange={(e) => setNotifBody(e.target.value)}
+              rows={2}
+              placeholder="مثلاً: خصم على كل اللوحات لغاية آخر الأسبوع"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>الرابط اللي هيتفتح لو دوس على الإشعار</Label>
+            <Input
+              value={notifUrl}
+              onChange={(e) => setNotifUrl(e.target.value)}
+              placeholder="/shop أو /shop/123"
+            />
+          </div>
+          <Button onClick={handleSendNotification} disabled={sendingNotif}>
+            {sendingNotif ? 'جارِ الإرسال...' : 'إرسال الإشعار لكل المشتركين'}
+          </Button>
         </TabsContent>
       </Tabs>
     </div>
