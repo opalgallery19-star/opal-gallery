@@ -1,0 +1,88 @@
+// lib/push-notifications.ts
+//
+// أدوات جانب المتصفح للتعامل مع إشعارات Push:
+// - تسجيل الـ service worker
+// - طلب إذن المستخدم
+// - حفظ/حذف الاشتراك في جدول push_subscriptions
+
+import { supabase } from '@/lib/supabase'
+
+const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || ''
+
+export function isPushSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    !!VAPID_PUBLIC_KEY
+  )
+}
+
+// Push API بتطلب المفتاح كـ Uint8Array مش نص عادي، الدالة دي بتحول الصيغة
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const rawData = atob(base64)
+  const outputArray = new Uint8Array(rawData.length)
+  for (let i = 0; i < rawData.length; i++) {
+    outputArray[i] = rawData.charCodeAt(i)
+  }
+  return outputArray
+}
+
+export async function getExistingSubscription(): Promise<PushSubscription | null> {
+  if (!isPushSupported()) return null
+  const registration = await navigator.serviceWorker.getRegistration('/sw.js')
+  if (!registration) return null
+  return registration.pushManager.getSubscription()
+}
+
+// بتسجل الـ service worker، تطلب الإذن، تشترك، وتحفظ الاشتراك في الداتابيز
+// مربوط بالـ user_id بتاع المستخدم الحالي
+export async function subscribeToPushNotifications(userId: string): Promise<{ error: string | null }> {
+  if (!isPushSupported()) {
+    return { error: 'الإشعارات مش مدعومة على المتصفح ده' }
+  }
+
+  try {
+    const permission = await Notification.requestPermission()
+    if (permission !== 'granted') {
+      return { error: 'تم رفض إذن الإشعارات' }
+    }
+
+    const registration = await navigator.serviceWorker.register('/sw.js')
+    await navigator.serviceWorker.ready
+
+    let subscription = await registration.pushManager.getSubscription()
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      })
+    }
+
+    const json = subscription.toJSON()
+    const { error } = await supabase.from('push_subscriptions').upsert(
+      {
+        user_id: userId,
+        endpoint: json.endpoint!,
+        p256dh: json.keys!.p256dh,
+        auth: json.keys!.auth,
+      },
+      { onConflict: 'endpoint' }
+    )
+
+    if (error) return { error: error.message }
+    return { error: null }
+  } catch (err: any) {
+    return { error: err?.message || 'حصل خطأ غير متوقع' }
+  }
+}
+
+export async function unsubscribeFromPushNotifications(): Promise<void> {
+  const subscription = await getExistingSubscription()
+  if (!subscription) return
+
+  await supabase.from('push_subscriptions').delete().eq('endpoint', subscription.endpoint)
+  await subscription.unsubscribe()
+}
