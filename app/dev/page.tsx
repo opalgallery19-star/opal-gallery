@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
+import { supabase } from '@/lib/supabase'
 import {
   getSiteSettings,
   updateSiteSettings,
@@ -103,9 +104,19 @@ export default function DevSettingsPage() {
     }
     setSendingNotif(true)
     try {
+      const { data: sessionData } = await supabase.auth.getSession()
+      const accessToken = sessionData.session?.access_token
+      if (!accessToken) {
+        toast.error('لازم تسجل الدخول عشان تبعت إشعار')
+        setSendingNotif(false)
+        return
+      }
       const res = await fetch('/api/push/notify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
         body: JSON.stringify({ title: notifTitle, body: notifBody, url: notifUrl || '/' }),
       })
       const json = await res.json()
