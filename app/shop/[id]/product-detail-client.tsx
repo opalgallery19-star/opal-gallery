@@ -21,7 +21,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { useParams, notFound } from 'next/navigation'
+import { notFound } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { trackAddToCart } from '@/lib/analytics'
 import {
@@ -85,8 +85,7 @@ const NO_SIZE: ProductSize = { id: 'no-size', dimensions: '', dimensionsAr: '', 
 // ================================================================
 // Main Component
 // ================================================================
-export default function ProductDetailPage() {
-  const { id } = useParams<{ id: string }>()
+export default function ProductDetailClient({ id }: { id: string }) {
   const { addItem, openCart } = useCartStore()
   const { user, isAuthenticated } = useAuthStore()
   const [product, setProduct] = useState<any>(null)
