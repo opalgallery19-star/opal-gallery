@@ -284,6 +284,21 @@ export default function AdminOrdersPage() {
 
     setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o))
     toast.success(`تم تحديث حالة الطلب إلى "${ORDER_STATUS_AR[newStatus]}"`)
+
+    // ✅ نبلّغ العميل بالتحديث (Push + إيميل) من غير ما نوقف الواجهة
+    // أو نفشل عملية التحديث لو الإشعار فشل لأي سبب
+    supabase.auth.getSession().then(({ data: sessionData }) => {
+      const accessToken = sessionData.session?.access_token
+      if (!accessToken) return
+      fetch('/api/orders/notify-status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ orderId }),
+      }).catch(() => {})
+    })
   }
 
   // ================================================================
