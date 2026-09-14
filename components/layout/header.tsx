@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Globe, Menu, Heart, BookOpen, Palette, FileText } from 'lucide-react'
+import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Globe, Menu, Heart, BookOpen, Palette, FileText, Truck } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSiteSettings } from '@/components/site-settings-provider'
 
@@ -44,6 +44,7 @@ export function Header() {
     { href: '/',             label: 'الرئيسية',        icon: Home },
     { href: '/shop',         label: 'المتجر',          icon: ShoppingBag },
     { href: '/custom-order', label: 'اطلب لوحتك الخاصة', icon: Palette },
+    { href: '/track-order',  label: 'تتبع طلبك',        icon: Truck },
     { href: '/blog',         label: 'المجلة الفنية',    icon: BookOpen },
     { href: '/about',        label: 'من نحن',          icon: Info },
   ]
