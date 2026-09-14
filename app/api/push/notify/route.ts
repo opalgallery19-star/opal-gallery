@@ -32,11 +32,38 @@ export async function POST(request: Request) {
       )
     }
 
-    webPush.setVapidDetails('mailto:opalgallery19@gmail.com', vapidPublicKey, vapidPrivateKey)
-
     // ✅ لازم service role key هنا عشان نقدر نقرأ كل الاشتراكات
     // (مش بس اشتراك يوزر واحد زي ما الـ RLS العادي بيسمح)
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey)
+
+    // ================================================================
+    // Auth check: this endpoint broadcasts to EVERY subscribed
+    // customer, so only a logged-in admin may call it. Without this,
+    // anyone who finds the URL could spam all users.
+    // ================================================================
+    const authHeader = request.headers.get('authorization') || ''
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
+
+    if (!token) {
+      return NextResponse.json({ error: 'غير مصرح لك بإرسال إشعارات' }, { status: 401 })
+    }
+
+    const { data: userData, error: userError } = await supabaseAdmin.auth.getUser(token)
+    if (userError || !userData?.user) {
+      return NextResponse.json({ error: 'جلسة غير صالحة' }, { status: 401 })
+    }
+
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from('profiles')
+      .select('is_admin')
+      .eq('id', userData.user.id)
+      .single()
+
+    if (profileError || !profile?.is_admin) {
+      return NextResponse.json({ error: 'هذه العملية متاحة للأدمن فقط' }, { status: 403 })
+    }
+
+    webPush.setVapidDetails('mailto:opalgallery19@gmail.com', vapidPublicKey, vapidPrivateKey)
 
     const { data: subscriptions, error } = await supabaseAdmin
       .from('push_subscriptions')
