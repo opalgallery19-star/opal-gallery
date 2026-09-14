@@ -1,7 +1,5 @@
 import { MetadataRoute } from 'next'
-
-// ⚠️ غيّر الدومين ده لدومينك الحقيقي لما تشتريه وتربطه.
-const BASE_URL = 'https://opal-gallery19.vercel.app'
+import { SITE_URL as BASE_URL } from '@/lib/site-url'
 
 export default function robots(): MetadataRoute.Robots {
   return {
