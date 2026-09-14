@@ -1611,25 +1611,32 @@ export default function AdminProductsPage() {
     // ✅ نبعت إشعار Push لكل المستخدمين المشتركين
     // لو المنتج جزء من عرض بنبعت رسالة عرض مخصوصة، غير كده رسالة "لوحة جديدة" العادية
     // (من غير ما نوقف أو نفشل عملية الإضافة لو الإشعار فشل لأي سبب)
-    fetch('/api/push/notify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        formData.isOffer
-          ? {
-              title: 'عرض جديد في Opal Gallery 🔥',
-              body: formData.discountPercentage
-                ? `${formData.titleAr} — خصم ${formData.discountPercentage}%`
-                : formData.titleAr,
-              url: `/shop/${data.id}`,
-            }
-          : {
-              title: 'لوحة جديدة في Opal Gallery 🎨',
-              body: formData.titleAr,
-              url: `/shop/${data.id}`,
-            }
-      ),
-    }).catch(() => {})
+    supabase.auth.getSession().then(({ data: sessionData }) => {
+      const accessToken = sessionData.session?.access_token
+      if (!accessToken) return
+      fetch('/api/push/notify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(
+          formData.isOffer
+            ? {
+                title: 'عرض جديد في Opal Gallery 🔥',
+                body: formData.discountPercentage
+                  ? `${formData.titleAr} — خصم ${formData.discountPercentage}%`
+                  : formData.titleAr,
+                url: `/shop/${data.id}`,
+              }
+            : {
+                title: 'لوحة جديدة في Opal Gallery 🎨',
+                body: formData.titleAr,
+                url: `/shop/${data.id}`,
+              }
+        ),
+      }).catch(() => {})
+    })
   }
 
   const handleEditProduct = async () => {
@@ -1645,17 +1652,24 @@ export default function AdminProductsPage() {
 
     // ✅ لو المنتج كان عادي وبقى دلوقتي "عرض"، نبعت إشعار Push بالعرض الجديد
     if (!wasOffer && formData.isOffer) {
-      fetch('/api/push/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: 'عرض جديد في Opal Gallery 🔥',
-          body: formData.discountPercentage
-            ? `${formData.titleAr} — خصم ${formData.discountPercentage}%`
-            : formData.titleAr,
-          url: `/shop/${editingProduct.id}`,
-        }),
-      }).catch(() => {})
+      supabase.auth.getSession().then(({ data: sessionData }) => {
+        const accessToken = sessionData.session?.access_token
+        if (!accessToken) return
+        fetch('/api/push/notify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            title: 'عرض جديد في Opal Gallery 🔥',
+            body: formData.discountPercentage
+              ? `${formData.titleAr} — خصم ${formData.discountPercentage}%`
+              : formData.titleAr,
+            url: `/shop/${editingProduct.id}`,
+          }),
+        }).catch(() => {})
+      })
     }
 
     setIsEditDialogOpen(false)
