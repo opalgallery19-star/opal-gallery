@@ -1,9 +1,6 @@
 import { MetadataRoute } from 'next'
 import { supabase } from '@/lib/supabase'
-
-// ⚠️ غيّر الدومين ده لدومينك الحقيقي لما تشتريه وتربطه.
-// لحد ما تشتري دومين، سيبه برابط الـ vercel.app بتاعك.
-const BASE_URL = 'https://opal-gallery19.vercel.app'
+import { SITE_URL as BASE_URL } from '@/lib/site-url'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // الصفحات الثابتة في الموقع (اللي منطقي تظهر في نتائج البحث فعلاً)
