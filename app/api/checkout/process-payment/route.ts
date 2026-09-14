@@ -123,19 +123,39 @@ function isValidEgyptianPhone(phone: string): boolean {
 }
 
 // ================================================================
-// Hardcoded Supabase credentials (temporary fix)
+// Supabase credentials — loaded from environment variables only.
+// NEVER hardcode the service role key in source code: it bypasses
+// Row Level Security entirely and grants full database access to
+// anyone who can read this file (e.g. on a public GitHub repo).
 // ================================================================
-const SUPABASE_URL = 'https://rlfjjxssrkzzxlrqueqt.supabase.co'
-const SUPABASE_SERVICE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJsZmpqeHNzcmt6enhscnF1ZXF0Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3OTMxMjc5OCwiZXhwIjoyMDk0ODg4Nzk4fQ.Hh_hfPpdTVYWyHEmsKeLt9yODKfOBaJ_Y4dkmALTCmk'
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 
 // ================================================================
 // Main POST Handler
 // ================================================================
 export async function POST(request: NextRequest) {
   try {
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+      console.error(
+        '❌ Missing Supabase env vars: set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (server-side only, never NEXT_PUBLIC_) in your .env.local / hosting provider.'
+      )
+      return NextResponse.json<PaymentResponse>(
+        {
+          success: false,
+          status: 'error',
+          message: 'Server misconfiguration: missing Supabase credentials',
+          messageAr: 'خطأ في إعدادات السيرفر، برجاء التواصل مع الدعم الفني',
+        },
+        { status: 500 }
+      )
+    }
+
     const body: PaymentRequest = await request.json()
 
-    // ✅ Supabase client with hardcoded values to bypass env issue
+    // Service-role client: only ever created here, on the server,
+    // from a private env var. Never expose SUPABASE_SERVICE_ROLE_KEY
+    // with a NEXT_PUBLIC_ prefix or send it to the client.
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
     // ================================================================
