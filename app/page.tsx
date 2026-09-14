@@ -303,6 +303,43 @@ export default function HomePage() {
         </section>
 
         {/* ══════════════════════════════════════════════════════
+            TRACK ORDER CTA
+        ══════════════════════════════════════════════════════ */}
+        <section style={{ background: '#F8F4EA', borderBottom: '1px solid #E0D5B0' }}>
+          <div className="container mx-auto px-4 py-6">
+            <div
+              className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-xl px-6 py-5"
+              style={{ background: '#FFFFFF', border: '1px solid #E0D5B0' }}
+            >
+              <div className="flex items-center gap-3 text-center sm:text-right">
+                <div
+                  style={{
+                    width: 44, height: 44, borderRadius: '50%',
+                    background: 'rgba(201,168,76,0.08)',
+                    border: '1px solid rgba(201,168,76,0.3)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    flexShrink: 0, color: '#C9A84C',
+                  }}
+                >
+                  <Truck size={19} />
+                </div>
+                <div>
+                  <p style={{ fontWeight: 700, fontSize: 14, color: '#0A1729' }}>عندك طلب قيد التوصيل؟</p>
+                  <p style={{ fontSize: 12, color: '#888' }}>تابع حالة طلبك لحظة بلحظة برقم الطلب وإيميلك</p>
+                </div>
+              </div>
+              <Link
+                href="/track-order"
+                className="flex-shrink-0 px-6 py-2.5 rounded-lg text-sm font-bold transition-colors"
+                style={{ background: '#0A1729', color: '#E8C96A' }}
+              >
+                تتبع طلبك
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* ══════════════════════════════════════════════════════
             FEATURED PRODUCTS
         ══════════════════════════════════════════════════════ */}
         <section style={{ background: '#F8F4EA' }} className="py-12 lg:py-20">
