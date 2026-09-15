@@ -13,9 +13,11 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import webPush from 'web-push'
 
-// ✅ حماية بسيطة من السبام: نفس الزائر (نفس IP) ميبعتش أكتر من إشعار
-// واحد كل نص دقيقة، حتى لو الحماية اللي في المتصفح (sessionStorage) اتلفّت
-const RATE_LIMIT_MS = 30_000
+// ✅ حماية بسيطة من التكرار السريع (مثلاً React بينفّذ الصفحة مرتين في
+// وضع التطوير، أو زائر بيعمل refresh سريع جدًا) — فترة قصيرة جدًا بس،
+// عشان ميبقاش فيه فرصة إن زوار مختلفين على نفس الشبكة (نفس الـ IP، وده
+// شائع جدًا مع شبكات الموبايل في مصر) يتبلعوا من بعض
+const RATE_LIMIT_MS = 3_000
 const lastSeenByIp = new Map<string, number>()
 
 export async function POST(request: Request) {
