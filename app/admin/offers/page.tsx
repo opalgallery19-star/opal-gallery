@@ -22,6 +22,7 @@ type OfferProduct = {
   is_offer: boolean
   show_in_banner: boolean
   banner_order: number | null
+  offer_ends_at: string | null
 }
 
 export default function AdminOffersPage() {
@@ -33,7 +34,7 @@ export default function AdminOffersPage() {
     setLoading(true)
     const { data, error } = await supabase
       .from('products')
-      .select('id, title_ar, image, price, old_price, discount_percentage, is_offer, show_in_banner, banner_order')
+      .select('id, title_ar, image, price, old_price, discount_percentage, is_offer, show_in_banner, banner_order, offer_ends_at')
       .eq('is_offer', true)
       .order('created_at', { ascending: false })
 
@@ -86,6 +87,29 @@ export default function AdminOffersPage() {
   }
 
   const bannerCount = offers.filter(o => o.show_in_banner).length
+
+  // ✅ تحويل الـ timestamp من الداتابيز لصيغة يقبلها input[type=datetime-local]
+  const toDatetimeLocalValue = (iso: string | null) => {
+    if (!iso) return ''
+    const d = new Date(iso)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+
+  const updateEndsAt = async (offer: OfferProduct, value: string) => {
+    const iso = value ? new Date(value).toISOString() : null
+    setOffers(prev => prev.map(o => o.id === offer.id ? { ...o, offer_ends_at: iso } : o))
+
+    setSavingId(offer.id)
+    const { error } = await supabase
+      .from('products')
+      .update({ offer_ends_at: iso })
+      .eq('id', offer.id)
+
+    if (error) toast.error('فشل حفظ وقت انتهاء العرض: ' + error.message)
+    else toast.success(iso ? 'تم تحديد وقت انتهاء العرض' : 'تم إلغاء العداد التنازلي لهذا العرض')
+    setSavingId(null)
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-6">
@@ -171,6 +195,18 @@ export default function AdminOffersPage() {
                     onCheckedChange={(checked) => toggleBanner(offer, checked)}
                   />
                   <span className="text-sm whitespace-nowrap">ظهور في البانر</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label className="text-xs text-muted-foreground whitespace-nowrap">ينتهي في</label>
+                  <Input
+                    type="datetime-local"
+                    className="w-[190px]"
+                    value={toDatetimeLocalValue(offer.offer_ends_at)}
+                    onChange={(e) => updateEndsAt(offer, e.target.value)}
+                    disabled={savingId === offer.id}
+                    dir="ltr"
+                  />
                 </div>
 
                 <Link href={`/shop/${offer.id}`} target="_blank">
