@@ -3,9 +3,13 @@
 import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import { trackPageView } from '@/lib/analytics'
+import { notifyAdminOfVisit } from '@/lib/push-notifications'
 import { supabase } from '@/lib/supabase'
 
 const VISITED_KEY = 'opal_visited_pages'
+// ✅ نتأكد إن إشعار "زائر جديد" يتبعت مرة واحدة بس لكل جلسة زيارة،
+// مش مع كل صفحة يفتحها الزائر جوه نفس الزيارة
+const ADMIN_NOTIFIED_KEY = 'opal_admin_notified_session'
 
 export function PageTracker() {
   const pathname = usePathname()
@@ -40,6 +44,13 @@ export function PageTracker() {
           null
 
         trackPageView(pathname, userName)
+
+        // ✅ إشعار الأدمن بزائر جديد — مرة واحدة بس لكل جلسة (أول صفحة
+        // يدخلها الزائر في الزيارة دي)
+        if (!sessionStorage.getItem(ADMIN_NOTIFIED_KEY)) {
+          sessionStorage.setItem(ADMIN_NOTIFIED_KEY, '1')
+          notifyAdminOfVisit(userName, pathname)
+        }
       } finally {
         tracking.current = false
       }
