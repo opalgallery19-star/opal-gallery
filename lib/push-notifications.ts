@@ -86,3 +86,18 @@ export async function unsubscribeFromPushNotifications(): Promise<void> {
   await supabase.from('push_subscriptions').delete().eq('endpoint', subscription.endpoint)
   await subscription.unsubscribe()
 }
+
+// بتبلّغ الأدمن (بس) إن زائر جديد دخل الموقع، مع اسمه لو كان مسجل دخول.
+// مش محتاجة الزائر نفسه يكون مفعّل إشعارات — دي بتتبعت من السيرفر
+// لاشتراكات الأدمن هو بس، مش بتاعة الزائر.
+export async function notifyAdminOfVisit(visitorName?: string | null, path?: string): Promise<void> {
+  try {
+    await fetch('/api/push/notify-visit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visitorName: visitorName || null, path: path || null }),
+    })
+  } catch {
+    // فشل التبليغ مش لازم يوقف أي حاجة تانية في الموقع
+  }
+}
