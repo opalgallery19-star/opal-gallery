@@ -7,7 +7,8 @@ import { Badge } from '@/components/ui/badge'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { BarChart, Bar, XAxis, YAxis, AreaChart, Area, CartesianGrid } from 'recharts'
 import {
-  Eye, MousePointerClick, ShoppingCart, Users, TrendingUp, Award, MapPin, Calendar,
+  Eye, MousePointerClick, ShoppingCart, Users, TrendingUp, TrendingDown, Award, MapPin, Calendar,
+  RotateCcw, Clock, UserPlus, UserCheck,
 } from 'lucide-react'
 
 type AnalyticsEvent = {
@@ -106,6 +107,83 @@ export default function AnalyticsPage() {
   ).size
   const todayProductClicks = allProductClicks.filter(e => isToday(e.created_at)).length
   const todayAddToCart = allAddToCart.filter(e => isToday(e.created_at)).length
+
+  // ════════════════════════════════════════════════════════════════════
+  // ✅ إحصائيات الشهر الحالي — بتتصفر لوحدها أول كل شهر لأنها بتتحسب
+  // من أول يوم في الشهر الحالي لحد دلوقتي، مش من رقم مخزّن بيتصفّر يدويًا
+  // ════════════════════════════════════════════════════════════════════
+  const now = new Date()
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  const prevMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999)
+  const monthLabel = now.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' })
+
+  const monthPageViews = useMemo(
+    () => allPageViews.filter(e => new Date(e.created_at) >= monthStart),
+    [allPageViews]
+  )
+  const prevMonthPageViews = useMemo(
+    () => allPageViews.filter(e => {
+      const d = new Date(e.created_at)
+      return d >= prevMonthStart && d <= prevMonthEnd
+    }),
+    [allPageViews]
+  )
+  const monthProductClicksList = useMemo(
+    () => allProductClicks.filter(e => new Date(e.created_at) >= monthStart),
+    [allProductClicks]
+  )
+  const monthAddToCartList = useMemo(
+    () => allAddToCart.filter(e => new Date(e.created_at) >= monthStart),
+    [allAddToCart]
+  )
+
+  const monthVisits = monthPageViews.length
+  const prevMonthVisits = prevMonthPageViews.length
+  const monthUniqueVisitors = new Set(monthPageViews.map(e => e.session_id)).size
+  const prevMonthUniqueVisitors = new Set(prevMonthPageViews.map(e => e.session_id)).size
+  const monthProductClicks = monthProductClicksList.length
+  const monthAddToCart = monthAddToCartList.length
+
+  // نسبة النمو مقارنة بالشهر اللي فات (لو مفيش بيانات للشهر اللي فات، بنعتبرها 100% لو فيه زيارات دلوقتي)
+  const calcGrowth = (current: number, previous: number) => {
+    if (previous === 0) return current > 0 ? 100 : 0
+    return Math.round(((current - previous) / previous) * 100)
+  }
+  const visitsGrowth = calcGrowth(monthVisits, prevMonthVisits)
+  const uniqueGrowth = calcGrowth(monthUniqueVisitors, prevMonthUniqueVisitors)
+
+  // ✅ زوار جدد مقابل عائدين — بنستخدم إن الـ session_id متخزن في localStorage
+  // عند الزائر (مش بيتصفر بين الزيارات)، فلو ظهر قبل بداية الشهر يبقى "عائد"
+  const sessionsBeforeThisMonth = useMemo(
+    () => new Set(allPageViews.filter(e => new Date(e.created_at) < monthStart).map(e => e.session_id)),
+    [allPageViews]
+  )
+  const monthSessionIds = useMemo(() => new Set(monthPageViews.map(e => e.session_id)), [monthPageViews])
+  const returningVisitors = useMemo(
+    () => [...monthSessionIds].filter(id => sessionsBeforeThisMonth.has(id)).length,
+    [monthSessionIds, sessionsBeforeThisMonth]
+  )
+  const newVisitors = monthSessionIds.size - returningVisitors
+
+  // ✅ أكتر ساعة بيدخل فيها الزوار الموقع الشهر ده
+  const busiestHour = useMemo(() => {
+    const hourCounts: Record<number, number> = {}
+    monthPageViews.forEach(e => {
+      const h = new Date(e.created_at).getHours()
+      hourCounts[h] = (hourCounts[h] || 0) + 1
+    })
+    const sorted = Object.entries(hourCounts).sort((a, b) => b[1] - a[1])
+    if (sorted.length === 0) return null
+    const hour = parseInt(sorted[0][0])
+    const period = hour >= 12 ? 'م' : 'ص'
+    const hour12 = hour % 12 === 0 ? 12 : hour % 12
+    return `${hour12}:00 ${period}`
+  }, [monthPageViews])
+
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const daysElapsed = now.getDate()
+
 
   const clicksByProduct: Record<string, { title: string; count: number }> = {}
   productClicks.forEach(e => {
@@ -235,6 +313,64 @@ export default function AnalyticsPage() {
               <div className="text-center">
                 <p className="text-2xl font-bold text-green-600">{todayAddToCart}</p>
                 <p className="text-xs text-muted-foreground">إضافات للسلة</p>
+              </div>
+            </div>
+          </div>
+
+          {/* ── إحصائيات الشهر الحالي — بتتصفر لوحدها أول كل شهر ── */}
+          <div className="border border-primary/20 rounded-xl p-4 bg-gradient-to-br from-primary/5 to-transparent">
+            <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="h-4 w-4 text-primary" />
+                <h2 className="font-semibold text-sm">إحصائيات شهر {monthLabel}</h2>
+              </div>
+              <Badge variant="outline" className="text-xs">
+                يوم {daysElapsed} من {daysInMonth} — هيتصفر تلقائي أول الشهر الجاي
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="text-center">
+                <p className="text-2xl font-bold text-primary">{monthVisits}</p>
+                <p className="text-xs text-muted-foreground">إجمالي الزيارات</p>
+                <div className={`flex items-center justify-center gap-1 text-xs mt-1 ${visitsGrowth >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                  {visitsGrowth >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                  {Math.abs(visitsGrowth)}% عن الشهر اللي فات
+                </div>
+              </div>
+              <div className="text-center">
+                <p className="text-2xl font-bold">{monthUniqueVisitors}</p>
+                <p className="text-xs text-muted-foreground">زوار مختلفين</p>
+                <div className={`flex items-center justify-center gap-1 text-xs mt-1 ${uniqueGrowth >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                  {uniqueGrowth >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                  {Math.abs(uniqueGrowth)}% عن الشهر اللي فات
+                </div>
+              </div>
+              <div className="text-center">
+                <p className="text-2xl font-bold text-blue-600">{monthProductClicks}</p>
+                <p className="text-xs text-muted-foreground">ضغطات منتجات</p>
+              </div>
+              <div className="text-center">
+                <p className="text-2xl font-bold text-green-600">{monthAddToCart}</p>
+                <p className="text-xs text-muted-foreground">إضافات للسلة</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-4 pt-4 border-t">
+              <div className="flex items-center gap-2 text-sm">
+                <UserPlus className="h-4 w-4 text-green-600 shrink-0" />
+                <span className="text-muted-foreground">زوار جدد:</span>
+                <span className="font-semibold">{newVisitors}</span>
+              </div>
+              <div className="flex items-center gap-2 text-sm">
+                <UserCheck className="h-4 w-4 text-blue-600 shrink-0" />
+                <span className="text-muted-foreground">زوار عائدين:</span>
+                <span className="font-semibold">{returningVisitors}</span>
+              </div>
+              <div className="flex items-center gap-2 text-sm">
+                <Clock className="h-4 w-4 text-primary shrink-0" />
+                <span className="text-muted-foreground">أكتر وقت زحمة:</span>
+                <span className="font-semibold" dir="ltr">{busiestHour ?? '—'}</span>
               </div>
             </div>
           </div>
