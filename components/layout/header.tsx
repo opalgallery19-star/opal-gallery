@@ -44,7 +44,7 @@ export function Header() {
     { href: '/',             label: 'الرئيسية',        icon: Home },
     { href: '/shop',         label: 'المتجر',          icon: ShoppingBag },
     { href: '/custom-order', label: 'اطلب لوحتك الخاصة', icon: Palette },
-    { href: '/track-order',  label: 'تتبع طلبك',        icon: Truck },
+    { href: '/track-order',  label: 'ابحث وتتبع طلبك',        icon: Truck },
     { href: '/blog',         label: 'المجلة الفنية',    icon: BookOpen },
     { href: '/about',        label: 'من نحن',          icon: Info },
   ]
