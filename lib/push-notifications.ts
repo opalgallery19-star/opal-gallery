@@ -96,6 +96,10 @@ export async function notifyAdminOfVisit(visitorName?: string | null, path?: str
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ visitorName: visitorName || null, path: path || null }),
+      // ✅ يضمن إن الطلب يكمل ويوصل حتى لو الزائر قفل التاب أو انتقل
+      // لصفحة تانية فورًا بعد ما دخل — من غير keepalive المتصفح ممكن
+      // يلغي الطلب قبل ما يوصل للسيرفر
+      keepalive: true,
     })
   } catch {
     // فشل التبليغ مش لازم يوقف أي حاجة تانية في الموقع
