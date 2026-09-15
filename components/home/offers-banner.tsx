@@ -12,9 +12,68 @@ type OfferSlide = {
   price: number
   old_price?: number | null
   discount_percentage?: number | null
+  offer_ends_at?: string | null
 }
 
 const AUTO_ROTATE_MS = 5000
+
+// ── العداد التنازلي ──────────────────────────────────────────────────────
+type Remaining = { days: number; hours: number; minutes: number; seconds: number } | null
+
+function getRemaining(endsAt: string): Remaining {
+  const diff = new Date(endsAt).getTime() - Date.now()
+  if (diff <= 0) return null
+  return {
+    days: Math.floor(diff / (1000 * 60 * 60 * 24)),
+    hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
+    minutes: Math.floor((diff / (1000 * 60)) % 60),
+    seconds: Math.floor((diff / 1000) % 60),
+  }
+}
+
+function CountdownTimer({ endsAt }: { endsAt: string }) {
+  const [remaining, setRemaining] = useState<Remaining>(() => getRemaining(endsAt))
+
+  useEffect(() => {
+    setRemaining(getRemaining(endsAt))
+    const timer = setInterval(() => {
+      setRemaining(getRemaining(endsAt))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [endsAt])
+
+  if (!remaining) return null
+
+  const units: [string, number][] = [
+    ['يوم', remaining.days],
+    ['ساعة', remaining.hours],
+    ['دقيقة', remaining.minutes],
+    ['ثانية', remaining.seconds],
+  ]
+
+  return (
+    <div className="flex items-center gap-2 mb-4" dir="ltr">
+      {units.map(([label, value]) => (
+        <div
+          key={label}
+          className="flex flex-col items-center justify-center"
+          style={{
+            background: 'rgba(245,240,224,0.1)',
+            border: '1px solid rgba(245,240,224,0.25)',
+            borderRadius: 8,
+            minWidth: 46,
+            padding: '6px 4px',
+          }}
+        >
+          <span style={{ fontSize: 18, fontWeight: 800, color: '#F5F0E0', lineHeight: 1 }}>
+            {String(value).padStart(2, '0')}
+          </span>
+          <span style={{ fontSize: 9, color: 'rgba(245,240,224,0.65)', marginTop: 2 }}>{label}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function OffersBanner({ offers }: { offers: OfferSlide[] }) {
   const [active, setActive] = useState(0)
@@ -96,6 +155,8 @@ export function OffersBanner({ offers }: { offers: OfferSlide[] }) {
                   </span>
                 )}
               </div>
+
+              {offer.offer_ends_at && <CountdownTimer endsAt={offer.offer_ends_at} />}
 
               <span
                 className="inline-flex items-center gap-2 text-xs"
