@@ -282,7 +282,34 @@ export async function POST(request: NextRequest) {
     }
 
     // ================================================================
-    // STEP 5: Generate Transaction ID
+    // STEP 5: Atomic stock decrement (race-condition safe) ✅
+    // ================================================================
+    // ده بيستبدل الطريقة القديمة اللي كانت بتحصل من المتصفح على خطوتين
+    // منفصلتين (قراءة الكمية ثم تحديثها)، وكانت ممكن تسمح لعميلين
+    // يشتروا نفس آخر قطعة في نفس اللحظة. دلوقتي التحديث بيحصل جوه
+    // الداتابيز نفسها في transaction واحدة ذرّية عبر RPC، قبل حتى ما
+    // نسجّل الطلب، فلو المخزون مش كافي مش هنسجل طلب أصلاً.
+    if (body.items && body.items.length > 0) {
+      const { error: stockError } = await supabase.rpc('decrement_stock_for_order', {
+        items: body.items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+        })),
+      })
+
+      if (stockError) {
+        console.error('❌ Stock decrement failed:', stockError)
+        return NextResponse.json<PaymentResponse>({
+          success: false,
+          status: 'declined',
+          message: 'One or more items are out of stock',
+          messageAr: 'عذراً، أحد المنتجات في طلبك لم يعد متوفرًا بالكمية المطلوبة',
+        })
+      }
+    }
+
+    // ================================================================
+    // STEP 6: Generate Transaction ID
     // ================================================================
     const transactionId = `TXN-${Date.now()}-${Math.random()
       .toString(36)
@@ -292,7 +319,7 @@ export async function POST(request: NextRequest) {
     const orderStatus = body.method === 'cod' ? 'pending' : 'approved'
 
     // ================================================================
-    // STEP 6: Save Order to Supabase ✅
+    // STEP 7: Save Order to Supabase ✅
     // ================================================================
     // ✅ shipping_address دلوقتي بيتخزن كـ jsonb كامل بدل نص واحد
     const { error: dbError } = await supabase.from('orders').insert({
@@ -324,7 +351,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ================================================================
-    // STEP 7: Return Success Response
+    // STEP 8: Return Success Response
     // ================================================================
     if (body.method === 'cod') {
       return NextResponse.json<PaymentResponse>({
