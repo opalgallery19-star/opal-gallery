@@ -26,7 +26,7 @@ export function Header() {
   const settings = useSiteSettings()
   const { items, isOpen, toggleCart, closeCart, removeItem, updateQuantity, getTotal, getItemCount } = useCartStore()
 
-  const { items: wishlistItems, loading: wishlistLoading, refetch: refetchWishlist } = useWishlistItems()
+  const { items: wishlistItems, loading: wishlistLoading, refetch: refetchWishlist, removeFromWishlist } = useWishlistItems()
 
   useEffect(() => { setIsMounted(true) }, [])
 
@@ -64,15 +64,12 @@ export function Header() {
     setWishlistOpen(true)
   }
 
-  // ملاحظة: افترضت وجود endpoint بصيغة DELETE على /api/wishlist/[id].
-  // لو عندك فانكشن حذف جاهزة (مثلاً من useWishlistItems أو مكتبة تانية)
-  // استبدل الجسم هنا باستدعائها بدل الـ fetch.
+  // ✅ بيستخدم removeFromWishlist من useWishlistItems (بيتعامل مع Supabase مباشرة)
+  // بدل الـ fetch على /api/wishlist/[id] اللي مكانش ليه endpoint أصلاً.
   const handleRemoveFromWishlist = async (id: string) => {
     try {
       setRemovingId(id)
-      const res = await fetch(`/api/wishlist/${id}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error('فشل حذف المنتج من المفضلة')
-      await refetchWishlist()
+      await removeFromWishlist(id)
     } catch (err) {
       console.error(err)
     } finally {
