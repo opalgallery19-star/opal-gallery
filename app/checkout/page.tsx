@@ -322,16 +322,10 @@ export default function CheckoutPage() {
         return
       }
 
-      // تحديث المخزون
-      for (const item of items) {
-        const { data: product } = await supabase
-          .from('products').select('stock').eq('id', item.product.id).single()
-        if (product) {
-          await supabase.from('products')
-            .update({ stock: product.stock - item.quantity })
-            .eq('id', item.product.id)
-        }
-      }
+      // ✅ تحديث المخزون بقى بيحصل بشكل ذرّي جوه /api/checkout/process-payment
+      // (فانكشن decrement_stock_for_order في السيرفر) بدل ما يتعمل هنا
+      // من المتصفح بخطوتين منفصلتين، عشان نمنع الـ race condition لو
+      // اتنين عملاء اشتروا نفس آخر قطعة في نفس اللحظة.
 
       // زيادة used_count للكوبون
       if (appliedPromo) {
