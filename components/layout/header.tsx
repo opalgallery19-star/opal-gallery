@@ -475,9 +475,21 @@ export function Header() {
           <SheetHeader className="mb-2">
             <SheetTitle className="text-2xl">المفضلة</SheetTitle>
           </SheetHeader>
-          <span className="text-sm text-gray-500 mb-4 block">
-            لديك {wishlistItems.length} منتج{wishlistItems.length !== 1 && 'ات'} في مفضلتك
-          </span>
+          <div className="flex items-center justify-between mb-4">
+            <span className="text-sm text-gray-500">
+              لديك {wishlistItems.length} منتج{wishlistItems.length !== 1 && 'ات'} في مفضلتك
+            </span>
+            {wishlistItems.length > 0 && (
+              <Link
+                href="/wishlist"
+                onClick={() => setWishlistOpen(false)}
+                className="text-sm font-medium hover:underline"
+                style={{ color: '#C9A84C' }}
+              >
+                عرض الكل
+              </Link>
+            )}
+          </div>
 
           {wishlistLoading ? (
             <div className="flex items-center justify-center h-[60vh] text-gray-400">

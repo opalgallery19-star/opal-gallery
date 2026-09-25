@@ -23,7 +23,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'monthly',
       priority: 0.5,
     },
-    // ملحوظة: /signin ، /signup ، /checkout ، /profile مش متضافين هنا عن قصد —
+    {
+      url: `${BASE_URL}/contact-us`,
+      lastModified: new Date(),
+      changeFrequency: 'yearly',
+      priority: 0.4,
+    },
+    {
+      url: `${BASE_URL}/privacy-policy`,
+      lastModified: new Date(),
+      changeFrequency: 'yearly',
+      priority: 0.3,
+    },
+    {
+      url: `${BASE_URL}/terms`,
+      lastModified: new Date(),
+      changeFrequency: 'yearly',
+      priority: 0.3,
+    },
+    {
+      url: `${BASE_URL}/return-policy`,
+      lastModified: new Date(),
+      changeFrequency: 'yearly',
+      priority: 0.3,
+    },
+    // ملحوظة: /signin ، /signup ، /checkout ، /profile ، /wishlist مش متضافين هنا عن قصد —
     // دي صفحات وظيفية خاصة بالمستخدم (تسجيل دخول / دفع / بروفايل)
     // مفيش أي فايدة إنها تظهر في نتائج بحث جوجل، وممكن كمان تعمل مشاكل
     // خصوصية لو اتفهرست وهي فاضية أو محتاجة تسجيل دخول.

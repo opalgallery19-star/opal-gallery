@@ -12,7 +12,7 @@ export function Footer() {
   return (
     <footer className="border-t border-primary/10 bg-charcoal text-cream">
       <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
           {/* Brand */}
           <div className="space-y-4">
             <Link href="/" className="flex items-center gap-2">
@@ -41,6 +41,11 @@ export function Footer() {
                   من نحن
                 </Link>
               </li>
+              <li>
+                <Link href="/wishlist" className="text-cream/70 hover:text-primary text-sm transition-colors">
+                  المفضلة
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -49,15 +54,36 @@ export function Footer() {
             <h3 className="font-bold mb-4 text-primary">خدمة العملاء</h3>
             <ul className="space-y-2">
               <li>
-                <Link href="/profile" className="text-cream/70 hover:text-primary text-sm transition-colors">
+                <Link href="/track-order" className="text-cream/70 hover:text-primary text-sm transition-colors">
                   تتبع طلبك
                 </Link>
               </li>
               <li>
-                <span className="text-cream/70 text-sm">سياسة الإرجاع</span>
+                <Link href="/return-policy" className="text-cream/70 hover:text-primary text-sm transition-colors">
+                  سياسة الاسترجاع والاستبدال
+                </Link>
               </li>
               <li>
-                <span className="text-cream/70 text-sm">الشحن والتوصيل</span>
+                <Link href="/contact-us" className="text-cream/70 hover:text-primary text-sm transition-colors">
+                  تواصل معنا
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Legal */}
+          <div>
+            <h3 className="font-bold mb-4 text-primary">قانوني</h3>
+            <ul className="space-y-2">
+              <li>
+                <Link href="/privacy-policy" className="text-cream/70 hover:text-primary text-sm transition-colors">
+                  سياسة الخصوصية
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="text-cream/70 hover:text-primary text-sm transition-colors">
+                  الشروط والأحكام
+                </Link>
               </li>
             </ul>
           </div>
