@@ -67,7 +67,11 @@ function ShopContent() {
     fetchProducts()
   }, [])
 
-  const [searchQuery, setSearchQuery] = useState('')
+  // ✅ قراءة q من URL params (لو جاي من خانة البحث في الهيدر: /shop?q=...)
+  // قبل كده كانت الحالة بتتصفّر دايمًا فالبحث من الهيدر ما كنش بيعمل حاجة.
+  const [searchQuery, setSearchQuery] = useState(
+    searchParams.get('q') ? decodeURIComponent(searchParams.get('q')!) : ''
+  )
   const [selectedCategories, setSelectedCategories] = useState<string[]>(
     searchParams.get('category') ? [decodeURIComponent(searchParams.get('category')!)] : []
   )
