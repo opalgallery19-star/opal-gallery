@@ -61,6 +61,15 @@ export interface PaymentRequest {
     country: string
     postalCode: string
   }
+
+  // ✅ لو العميل طبّق كوبون خصم، بنبعت الـ id بتاعه هنا عشان السيرفر
+  // يقدر يزوّد used_count بشكل ذرّي (atomic) بعد نجاح الدفع مباشرة،
+  // بدل ما يتحصل من المتصفح بقراءة-ثم-كتابة (كان بيسمح باستخدام
+  // الكوبون أكتر من عدد المرات المسموح لو اتنين استخدموه في نفس اللحظة).
+  promoCode?: {
+    id: string
+    userId: string
+  }
 }
 
 export interface PaymentResponse {
@@ -282,7 +291,53 @@ export async function POST(request: NextRequest) {
     }
 
     // ================================================================
-    // STEP 5: Atomic stock decrement (race-condition safe) ✅
+    // STEP 5: Generate Transaction ID (moved up so we can log promo use)
+    // ================================================================
+    const transactionId = `TXN-${Date.now()}-${Math.random()
+      .toString(36)
+      .substr(2, 9)
+      .toUpperCase()}`
+
+    // ================================================================
+    // STEP 6: Atomic promo code redemption (race-condition safe) ✅
+    // ================================================================
+    // زيادة عداد استخدام الكوبون كانت بتحصل من المتصفح بقراءة القيمة
+    // الحالية ثم كتابة "القيمة + 1" — لو اتنين استخدموا نفس الكوبون
+    // المحدود في نفس اللحظة، الاتنين ينجحوا ويتجاوز الكوبون حده
+    // الأقصى. دلوقتي التحقق والزيادة بيحصلوا في جملة UPDATE واحدة
+    // ذرّية داخل الداتابيز، وقبل خصم المخزون أو تسجيل الطلب، عشان
+    // لو الكوبون فعلاً خلص (نادر جدًا لكن ممكن) نرفض الطلب من غير ما
+    // نكون خصمنا مخزون أو سجّلنا حاجة نحتاج نرجع فيها.
+    if (body.promoCode?.id) {
+      const { error: promoError } = await supabase.rpc('redeem_promo_code', {
+        p_promo_id: body.promoCode.id,
+      })
+
+      if (promoError) {
+        console.error('❌ Promo code redemption failed:', promoError)
+        return NextResponse.json<PaymentResponse>({
+          success: false,
+          status: 'declined',
+          message: 'This promo code is no longer available',
+          messageAr: 'عذراً، هذا الكوبون لم يعد متاحًا (وصل للحد الأقصى لعدد مرات الاستخدام أو انتهت صلاحيته)',
+        })
+      }
+
+      // لوج استخدام الكوبون — مش جزء من الشرط الحرج (الحد الأقصى)
+      // فمش لازم يكون ذرّي مع الخطوة اللي فوق؛ فشل هنا (نادر) بيتسجل
+      // بس مش بيوقف الطلب.
+      const { error: promoLogError } = await supabase.from('promo_code_uses').insert({
+        promo_code_id: body.promoCode.id,
+        user_id: body.promoCode.userId,
+        order_id: transactionId,
+      })
+      if (promoLogError) {
+        console.error('⚠️ Failed to log promo_code_uses (non-blocking):', promoLogError)
+      }
+    }
+
+    // ================================================================
+    // STEP 7: Atomic stock decrement (race-condition safe) ✅
     // ================================================================
     // ده بيستبدل الطريقة القديمة اللي كانت بتحصل من المتصفح على خطوتين
     // منفصلتين (قراءة الكمية ثم تحديثها)، وكانت ممكن تسمح لعميلين
@@ -308,18 +363,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ================================================================
-    // STEP 6: Generate Transaction ID
-    // ================================================================
-    const transactionId = `TXN-${Date.now()}-${Math.random()
-      .toString(36)
-      .substr(2, 9)
-      .toUpperCase()}`
-
     const orderStatus = body.method === 'cod' ? 'pending' : 'approved'
 
     // ================================================================
-    // STEP 7: Save Order to Supabase ✅
+    // STEP 8: Save Order to Supabase ✅
     // ================================================================
     // ✅ shipping_address دلوقتي بيتخزن كـ jsonb كامل بدل نص واحد
     const { error: dbError } = await supabase.from('orders').insert({
@@ -351,7 +398,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ================================================================
-    // STEP 8: Return Success Response
+    // STEP 9: Return Success Response
     // ================================================================
     if (body.method === 'cod') {
       return NextResponse.json<PaymentResponse>({

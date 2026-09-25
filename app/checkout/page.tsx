@@ -303,6 +303,9 @@ export default function CheckoutPage() {
           country: shippingData.country,
           postalCode: shippingData.postalCode,
         },
+        // ✅ بنبعت id الكوبون للسيرفر عشان يزوّد used_count بشكل ذرّي
+        // بدل ما يتعمل هنا من المتصفح (كان ده سبب الـ race condition)
+        ...(appliedPromo ? { promoCode: { id: appliedPromo.id, userId: user.id } } : {}),
       }
 
       const response = await fetch('/api/checkout/process-payment', {
@@ -322,22 +325,11 @@ export default function CheckoutPage() {
         return
       }
 
-      // ✅ تحديث المخزون بقى بيحصل بشكل ذرّي جوه /api/checkout/process-payment
-      // (فانكشن decrement_stock_for_order في السيرفر) بدل ما يتعمل هنا
-      // من المتصفح بخطوتين منفصلتين، عشان نمنع الـ race condition لو
-      // اتنين عملاء اشتروا نفس آخر قطعة في نفس اللحظة.
-
-      // زيادة used_count للكوبون
-      if (appliedPromo) {
-        await supabase.from('promo_codes')
-          .update({ used_count: appliedPromo.used_count + 1 })
-          .eq('id', appliedPromo.id)
-        await supabase.from('promo_code_uses').insert({
-          promo_code_id: appliedPromo.id,
-          user_id: user.id,
-          order_id: result.transactionId || null,
-        })
-      }
+      // ✅ تحديث المخزون وزيادة عداد استخدام الكوبون بقى بيحصلوا بشكل
+      // ذرّي جوه /api/checkout/process-payment (decrement_stock_for_order
+      // و redeem_promo_code) بدل ما يتعملوا هنا من المتصفح بقراءة-ثم-
+      // كتابة منفصلة، عشان نمنع الـ race condition لو اتنين عملاء
+      // اشتروا نفس آخر قطعة أو استخدموا نفس الكوبون المحدود في نفس اللحظة.
 
       setTransactionId(result.transactionId || null)
       setOrderId(result.transactionId || null)

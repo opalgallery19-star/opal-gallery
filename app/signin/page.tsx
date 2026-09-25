@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuthStore } from '@/lib/store'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,13 +12,29 @@ import Image from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { DEVELOPER_EMAIL } from '@/lib/dev-config'
 
-export default function SignInPage() {
+// ================================================================
+// ✅ حماية بسيطة ضد Open Redirect: نقبل بس مسارات داخلية نسبية
+// (تبدأ بـ / وحيدة، مش // ومش رابط خارجي كامل زي //evil.com أو
+// https://evil.com) قبل ما نستخدم قيمة ?redirect= في أي توجيه.
+// ================================================================
+function getSafeRedirect(value: string | null): string | null {
+  if (!value) return null
+  if (!value.startsWith('/') || value.startsWith('//')) return null
+  return value
+}
+
+function SignInForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { signIn, isLoading } = useAuthStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
+
+  // ✅ لو جاي من صفحة تانية طلبت تسجيل دخول (زي /custom-order)، هنرجعله
+  // لنفس الصفحة دي بعد نجاح الدخول بدل ما نوديه على الصفحة الرئيسية دايمًا
+  const redirectTarget = getSafeRedirect(searchParams.get('redirect'))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -27,11 +43,11 @@ export default function SignInPage() {
     if (result.success) {
       toast.success('تم تسجيل الدخول بنجاح')
       // ✅ لو الإيميل بتاع المطور بالظبط، وديه على طول لصفحة /dev
-      // بدل الصفحة الرئيسية
+      // بدل أي حاجة تانية (أولوية عن أي redirect)
       if (email.trim().toLowerCase() === DEVELOPER_EMAIL.toLowerCase()) {
         router.push('/dev')
       } else {
-        router.push('/')
+        router.push(redirectTarget || '/')
       }
     } else {
       toast.error(result.error || 'حدث خطأ في تسجيل الدخول')
@@ -41,10 +57,15 @@ export default function SignInPage() {
   // ✅ تسجيل الدخول بجوجل
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true)
+    // بنمرر وجهة الرجوع كـ query param على /auth/callback نفسه، عشان
+    // الـ route ده يقدر يوديك لنفس الصفحة اللي طلبت الدخول منها
+    const callbackUrl = new URL(`${window.location.origin}/auth/callback`)
+    if (redirectTarget) callbackUrl.searchParams.set('redirect', redirectTarget)
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: callbackUrl.toString(),
       },
     })
     if (error) {
@@ -191,9 +212,19 @@ export default function SignInPage() {
           بتسجيل دخولك توافق على{' '}
           <Link href="/terms" style={{ color: '#C9A84C', textDecoration: 'none' }}>شروط الاستخدام</Link>
           {' '}و{' '}
-          <Link href="/privacy" style={{ color: '#C9A84C', textDecoration: 'none' }}>سياسة الخصوصية</Link>
+          <Link href="/privacy-policy" style={{ color: '#C9A84C', textDecoration: 'none' }}>سياسة الخصوصية</Link>
         </p>
       </div>
     </div>
+  )
+}
+
+// ✅ لازم Suspense هنا لأن SignInForm بتستخدم useSearchParams (لقراءة
+// ?redirect=)، ونفس النمط المستخدم في app/shop/page.tsx
+export default function SignInPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignInForm />
+    </Suspense>
   )
 }
