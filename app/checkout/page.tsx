@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useAuthStore, useCartStore, useProductsStore } from '@/lib/store'
+import { useAuthStore, useCartStore } from '@/lib/store'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
 import { Button } from '@/components/ui/button'
@@ -72,7 +72,6 @@ export default function CheckoutPage() {
   const router = useRouter()
   const { user, isAuthenticated, isLoading: authLoading } = useAuthStore()
   const { items, getTotal, clearCart } = useCartStore()
-  const { reduceStock } = useProductsStore()
 
   const [currentStep, setCurrentStep] = useState<CheckoutStep>('shipping')
   const [isProcessing, setIsProcessing] = useState(false)
@@ -308,9 +307,20 @@ export default function CheckoutPage() {
         ...(appliedPromo ? { promoCode: { id: appliedPromo.id, userId: user.id } } : {}),
       }
 
+      // السيرفر بيتحقق من هوية العميل من الـ token ده (مش من البيانات المبعوتة)
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.access_token) {
+        setPaymentError({ type: 'error', message: 'الجلسة انتهت، سجّل دخولك تاني وكمّل الطلب.' })
+        setIsProcessing(false)
+        return
+      }
+
       const response = await fetch('/api/checkout/process-payment', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: JSON.stringify(paymentRequest),
       })
 
@@ -333,8 +343,9 @@ export default function CheckoutPage() {
 
       setTransactionId(result.transactionId || null)
       setOrderId(result.transactionId || null)
-      setFinalTotal(grandTotal)
-      setFinalShippingCost(shippingCost ?? 0)
+      // الأرقام النهائية بتيجي من السيرفر (هي اللي اتحاسب عليها العميل فعلاً)
+      setFinalTotal(result.order?.total ?? grandTotal)
+      setFinalShippingCost(result.order?.shippingCost ?? shippingCost ?? 0)
       setOrderComplete(true)
       clearCart()
       setIsProcessing(false)
@@ -343,7 +354,7 @@ export default function CheckoutPage() {
         particleCount: 150, spread: 100, origin: { y: 0.6 },
         colors: ['#C9A227', '#FFD700', '#B8860B', '#FAFAF5'],
       })
-      toast.success('تمت عملية الدفع بنجاح!')
+      toast.success('تم استلام طلبك!')
     } catch (error) {
       console.error('Payment error:', error)
       setPaymentError({ type: 'error', message: 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.' })
