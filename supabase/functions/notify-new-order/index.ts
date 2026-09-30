@@ -18,7 +18,7 @@ serve(async (req) => {
     }
 
     const itemsList = (order.items || [])
-      .map((item: any) => `- ${item.title} × ${item.quantity} (${item.price} ج.م)`)
+      .map((item: any) => `- ${item.title}${item.selectedSize ? ` | المقاس: ${item.selectedSize}` : ''}${item.selectedFrame ? ` | الإطار: ${item.selectedFrame}` : ''} × ${item.quantity} (${item.price} ج.م)`)
       .join('\n')
 
     const totalFormatted = new Intl.NumberFormat('ar-EG', {
