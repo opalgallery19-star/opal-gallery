@@ -32,6 +32,9 @@ export interface PaymentRequest {
   items?: Array<{
     productId: string
     quantity: number
+    // المقاس والإطار المختارين (السيرفر بيجيب أسعارهم من الداتابيز)
+    sizeId?: string | null
+    frameId?: string | null
     // حقول قديمة بيبعتها الـ checkout — السيرفر بيتجاهلها ويستخدم بيانات الداتابيز
     title?: string
     price?: number
@@ -132,6 +135,8 @@ export async function POST(request: NextRequest) {
     const items = body.items.map((i) => ({
       productId: clean(i?.productId, 64),
       quantity: Number(i?.quantity),
+      sizeId: clean(i?.sizeId, 64) || null,
+      frameId: clean(i?.frameId, 64) || null,
     }))
     if (items.some((i) => !i.productId || !Number.isInteger(i.quantity) || i.quantity < 1 || i.quantity > 99)) {
       return fail('error', 'Invalid items', 'السلة فيها عنصر أو كمية غير صالحة')
@@ -190,6 +195,7 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       const msg = error.message || ''
+      console.warn('⚠️ place_order rejected:', msg)
 
       if (msg.includes('INSUFFICIENT_STOCK') || msg.includes('PRODUCT_NOT_FOUND')) {
         return fail('declined', 'Out of stock', 'عذراً، أحد المنتجات في طلبك لم يعد متوفرًا بالكمية المطلوبة', 409)
@@ -205,6 +211,9 @@ export async function POST(request: NextRequest) {
       }
       if (msg.includes('PRICE_MISMATCH')) {
         return fail('error', 'Price changed', 'الأسعار أو رسوم الشحن اتغيرت. حدّث الصفحة وراجع الإجمالي قبل ما تأكد الطلب', 409)
+      }
+      if (msg.includes('OPTION_UNAVAILABLE')) {
+        return fail('error', 'Option unavailable', 'المقاس أو الإطار اللي اخترته لأحد المنتجات لم يعد متاحاً. احذف المنتج من السلة وأضفه من جديد.', 409)
       }
       if (msg.includes('INVALID_ITEMS') || msg.includes('INVALID_PAYMENT_METHOD')) {
         return fail('error', 'Invalid order', 'بيانات الطلب غير صالحة')
