@@ -284,6 +284,9 @@ export default function CheckoutPage() {
         currency: 'EGP',
         items: items.map(item => ({
           productId: item.product.id,
+          // المقاس والإطار المختارين — السيرفر بيحسب سعرهم من الداتابيز
+          sizeId: item.selectedSize?.id ?? null,
+          frameId: item.selectedFrame?.id ?? null,
           title: item.product.titleAr,
           price: item.product.price,
           quantity: item.quantity,
