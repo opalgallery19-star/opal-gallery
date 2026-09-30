@@ -336,7 +336,7 @@ export default function AdminOrdersPage() {
 
     const itemsRows = (order.items || []).map(item => `
       <tr>
-        <td>${getItemTitle(item)}</td>
+        <td>${getItemTitle(item)}${item.selectedSize || item.selectedFrame ? `<br/><small>${[item.selectedSize && `المقاس: ${item.selectedSize}`, item.selectedFrame && `الإطار: ${item.selectedFrame}`].filter(Boolean).join(' • ')}</small>` : ''}</td>
         <td>${item.quantity}</td>
         <td>${formatPrice(item.price)}</td>
         <td>${formatPrice(item.price * item.quantity)}</td>
@@ -850,6 +850,11 @@ export default function AdminOrdersPage() {
                       <div className="flex-1 min-w-0">
                         <p className="font-medium truncate">{getItemTitle(item)}</p>
                         <p className="text-sm text-muted-foreground">{item.quantity} × {formatPrice(item.price)}</p>
+                        {(item.selectedSize || item.selectedFrame) && (
+                          <p className="text-xs text-primary">
+                            {[item.selectedSize && `المقاس: ${item.selectedSize}`, item.selectedFrame && `الإطار: ${item.selectedFrame}`].filter(Boolean).join(' • ')}
+                          </p>
+                        )}
                       </div>
                       <p className="font-bold">{formatPrice(item.price * item.quantity)}</p>
                     </div>
