@@ -10,9 +10,6 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
-} from '@/components/ui/dialog'
 import Link from 'next/link'
 import Image from 'next/image'
 import {
@@ -62,10 +59,6 @@ export default function ProfilePage() {
   const [loadingOrders, setLoadingOrders] = useState(true)
 
   const [trackingData, setTrackingData] = useState<Record<string, ShippingTracking>>({})
-  const [selectedTracking, setSelectedTracking] = useState<ShippingTracking | null>(null)
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
-  const [isTrackingOpen, setIsTrackingOpen] = useState(false)
-  const [copiedId, setCopiedId] = useState(false)
   const [loadingTracking, setLoadingTracking] = useState(true)
 
   // ✅ التعديل الأساسي: نستنى isHydrated=true قبل اتخاذ قرار التحويل لصفحة الدخول
@@ -192,29 +185,6 @@ export default function ProfilePage() {
     new Intl.DateTimeFormat('ar-EG', {
       year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
     }).format(new Date(dateString))
-
-  const openTracking = (orderId: number) => {
-    const key = String(orderId)
-    const tracking = trackingData[key]
-    if (!tracking) {
-      toast.info('لا توجد تفاصيل شحن متاحة لهذا الطلب بعد')
-      return
-    }
-    setSelectedTracking(tracking)
-    setSelectedOrderId(key)
-    setIsTrackingOpen(true)
-  }
-
-  const copyTrackingNumber = (number: string) => {
-    navigator.clipboard.writeText(number)
-    setCopiedId(true)
-    toast.success('تم نسخ رقم التتبع')
-    setTimeout(() => setCopiedId(false), 2000)
-  }
-
-  const completedEvents = selectedTracking?.events.filter(e => e.completed).length || 0
-  const totalEvents = selectedTracking?.events.length || 0
-  const progressPercent = totalEvents > 0 ? Math.round((completedEvents / totalEvents) * 100) : 0
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -361,15 +331,11 @@ export default function ProfilePage() {
                           {/* Order Footer */}
                           <div className="flex flex-wrap items-center justify-between gap-4">
                             <div className="flex items-center gap-2">
-                              <Button
-                                variant={hasTracking ? 'default' : 'outline'}
-                                size="sm"
-                                className="gap-2"
-                                onClick={() => openTracking(order.id)}
-                                disabled={loadingTracking}
-                              >
-                                <Truck className="h-4 w-4" />
-                                {loadingTracking ? 'جاري التحميل...' : hasTracking ? 'تتبع الشحنة' : 'لا يوجد شحن بعد'}
+                              <Button asChild variant="default" size="sm" className="gap-2">
+                                <Link href={`/track-order?order=${order.id}`}>
+                                  <Truck className="h-4 w-4" />
+                                  تتبع الطلب
+                                </Link>
                               </Button>
                             </div>
                             <div className="text-left">
@@ -389,110 +355,6 @@ export default function ProfilePage() {
       </main>
 
       <Footer />
-
-      {/* Tracking Dialog */}
-      <Dialog open={isTrackingOpen} onOpenChange={setIsTrackingOpen}>
-        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Truck className="h-5 w-5 text-primary" />
-              تتبع شحنتك
-            </DialogTitle>
-            <DialogDescription>
-              طلب رقم #{selectedOrderId?.slice(-8)}
-            </DialogDescription>
-          </DialogHeader>
-
-          {selectedTracking && (
-            <div className="space-y-5">
-              {/* Courier Info */}
-              <div className="bg-muted/50 rounded-lg p-4 space-y-3 text-sm">
-                {selectedTracking.courierName && (
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium">{selectedTracking.courierName}</span>
-                    <span className="text-muted-foreground">شركة الشحن</span>
-                  </div>
-                )}
-                {selectedTracking.trackingNumber && (
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm">{selectedTracking.trackingNumber}</span>
-                      <button onClick={() => copyTrackingNumber(selectedTracking.trackingNumber!)}>
-                        {copiedId ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3 text-muted-foreground" />}
-                      </button>
-                    </div>
-                    <span className="text-muted-foreground">رقم التتبع</span>
-                  </div>
-                )}
-                {selectedTracking.courierPhone && (
-                  <div className="flex items-center justify-between">
-                    <span dir="ltr" className="font-medium">{selectedTracking.courierPhone}</span>
-                    <span className="text-muted-foreground">رقم المندوب</span>
-                  </div>
-                )}
-                {selectedTracking.estimatedDelivery && (
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-primary">{selectedTracking.estimatedDelivery}</span>
-                    <span className="text-muted-foreground">موعد التسليم</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Progress */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium">تقدم الشحنة</span>
-                  <span className="text-sm text-primary font-bold">{progressPercent}%</span>
-                </div>
-                <div className="w-full bg-muted rounded-full h-2 mb-4">
-                  <div
-                    className="bg-primary h-2 rounded-full transition-all"
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Timeline */}
-              <div className="space-y-1">
-                {selectedTracking.events.map((event, index) => (
-                  <div key={event.id} className="flex gap-3">
-                    <div className="flex flex-col items-center">
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                        event.completed
-                          ? 'bg-green-100 text-green-600 dark:bg-green-950'
-                          : 'bg-muted text-muted-foreground'
-                      }`}>
-                        {event.completed
-                          ? <CheckCircle2 className="h-5 w-5" />
-                          : <Circle className="h-5 w-5" />
-                        }
-                      </div>
-                      {index < selectedTracking.events.length - 1 && (
-                        <div className={`w-0.5 h-6 my-1 ${event.completed ? 'bg-green-400' : 'bg-border'}`} />
-                      )}
-                    </div>
-                    <div className="pb-4 flex-1">
-                      <p className={`font-medium text-sm ${event.completed ? 'text-foreground' : 'text-muted-foreground'}`}>
-                        {event.status}
-                      </p>
-                      {event.description && (
-                        <p className="text-xs text-muted-foreground">{event.description}</p>
-                      )}
-                      {event.completed && (
-                        <p className="text-xs text-green-600 mt-0.5">
-                          {new Date(event.date).toLocaleDateString('ar-EG', {
-                            weekday: 'long', day: 'numeric', month: 'long',
-                          })}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
