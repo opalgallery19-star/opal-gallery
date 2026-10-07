@@ -7,7 +7,7 @@ import { useAuthStore } from '@/lib/store'
 import { supabase } from '@/lib/supabase'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Palette, Clock, FileText } from 'lucide-react'
+import { Palette, Clock, FileText, ArrowRight } from 'lucide-react'
 
 // ✅ نفس الحالات المستخدمة في صفحة الأدمن، مع رسالة مبسطة للعميل تحت كل حالة
 type CustomOrderStatus = 'pending' | 'accepted' | 'rejected' | 'in_progress' | 'completed' | 'cancelled'
@@ -110,6 +110,15 @@ export default function MyCustomOrdersPage() {
   return (
     <div dir="rtl" className="min-h-screen py-10 px-4" style={{ background: '#F7F4EC' }}>
       <div className="max-w-3xl mx-auto">
+        <button
+          type="button"
+          onClick={() => (window.history.length > 1 ? router.back() : router.push('/'))}
+          className="mb-6 inline-flex items-center gap-2 text-sm font-medium hover:underline"
+          style={{ color: '#0D1F3C' }}
+        >
+          <ArrowRight className="h-4 w-4" />
+          رجوع
+        </button>
         <div className="mb-8">
           <h1 className="text-3xl font-bold font-serif" style={{ color: '#0D1F3C' }}>
             طلبات لوحاتي الخاصة
