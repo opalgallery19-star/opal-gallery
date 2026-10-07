@@ -165,6 +165,65 @@ export default function CheckoutPage() {
     setShippingCost(match ? match.price : null)
   }, [shippingData.city, shippingRates])
 
+  // ✅ تحديد العنوان بالـ GPS: بنفتح موقع العميل ونحوّله لعنوان مكتوب (OpenStreetMap)
+  const [locating, setLocating] = useState(false)
+
+  const handleUseMyLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast.error('المتصفح بتاعك مش بيدعم تحديد الموقع')
+      return
+    }
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&accept-language=ar&addressdetails=1&zoom=18`
+          )
+          if (!res.ok) throw new Error('reverse geocode failed')
+          const data = await res.json()
+          const a = data.address || {}
+
+          const road = a.road || a.pedestrian || a.neighbourhood || ''
+          const area = a.suburb || a.neighbourhood || a.village || a.town || a.city_district || ''
+          const cityName = a.city || a.town || a.village || a.county || ''
+          const stateName: string = (a.state || '').replace(/^محافظة\s*/, '')
+          const streetText = [road, area, cityName, stateName ? `محافظة ${stateName}` : '']
+            .filter((v, i, arr) => v && arr.indexOf(v) === i)
+            .join('، ')
+
+          // نحاول نطابق المحافظة مع القايمة المتاحة للشحن
+          const matchedRate = shippingRates.find(r => {
+            const g = r.governorate.replace(/^محافظة\s*/, '').trim()
+            return stateName && (g === stateName || stateName.includes(g) || g.includes(stateName))
+          })
+
+          setShippingData(prev => ({
+            ...prev,
+            street: streetText || data.display_name || prev.street,
+            buildingNumber: prev.buildingNumber || a.house_number || '',
+            city: matchedRate ? matchedRate.governorate : prev.city,
+          }))
+          toast.success('تم تحديد موقعك — راجع العنوان وكمّل باقي التفاصيل')
+        } catch {
+          toast.error('معرفناش نحوّل موقعك لعنوان، اكتبه يدوياً')
+        } finally {
+          setLocating(false)
+        }
+      },
+      (err) => {
+        setLocating(false)
+        toast.error(
+          err.code === err.PERMISSION_DENIED
+            ? 'لازم تسمح للموقع بالوصول لموقعك من إعدادات المتصفح'
+            : 'مقدرناش نحدد موقعك، حاول تاني'
+        )
+      },
+      { enableHighAccuracy: true, timeout: 15000 }
+    )
+  }
+
   // ── Guards ────────────────────────────────────────────────────
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -577,6 +636,17 @@ export default function CheckoutPage() {
                         <p className="text-sm font-medium flex items-center gap-1">
                           <MapPin className="h-4 w-4 text-primary" /> تفاصيل العنوان (إجبارية)
                         </p>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full gap-2"
+                          onClick={handleUseMyLocation}
+                          disabled={locating}
+                        >
+                          {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 text-primary" />}
+                          {locating ? 'جاري تحديد موقعك...' : 'استخدم موقعي الحالي (GPS)'}
+                        </Button>
 
                         <div className="grid sm:grid-cols-2 gap-4">
                           <div className="space-y-2">
