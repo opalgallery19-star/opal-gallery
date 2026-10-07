@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
@@ -10,6 +10,8 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
 import { CheckCircle2, Circle, Package, Truck, Search, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { useAuthStore } from '@/lib/store'
+import { supabase } from '@/lib/supabase'
 
 type TimelineStep = {
   status: string
@@ -27,6 +29,7 @@ type TrackResult = {
   itemsCount: number
   customerName: string
   timeline: TimelineStep[]
+  events?: { id: string; status: string; description: string | null; completed: boolean; date: string }[]
   courier: {
     name: string | null
     trackingNumber: string | null
@@ -39,24 +42,35 @@ function TrackOrderContent() {
   const searchParams = useSearchParams()
   const [orderId, setOrderId] = useState(searchParams.get('order') || '')
   const [email, setEmail] = useState('')
+  const { isAuthenticated, isHydrated } = useAuthStore()
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<TrackResult | null>(null)
   const [error, setError] = useState('')
 
-  const handleTrack = async (e?: React.FormEvent) => {
+  const handleTrack = async (e?: React.FormEvent, overrideOrderId?: string) => {
     e?.preventDefault()
-    if (!orderId.trim() || !email.trim()) {
-      toast.error('برجاء إدخال رقم الطلب والبريد الإلكتروني')
+    const id = (overrideOrderId ?? orderId).trim()
+    // ✅ المسجل دخول مش محتاج إيميل — الهوية بتتأكد من الـ token على السيرفر
+    if (!id || (!isAuthenticated && !email.trim())) {
+      toast.error(isAuthenticated ? 'برجاء إدخال رقم الطلب' : 'برجاء إدخال رقم الطلب والبريد الإلكتروني')
       return
     }
     setLoading(true)
     setError('')
     setResult(null)
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      let body: Record<string, string> = { orderId: id }
+      if (isAuthenticated) {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`
+      }
+      if (!headers.Authorization) body.email = email.trim()
+
       const res = await fetch('/api/orders/track', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: orderId.trim(), email: email.trim() }),
+        headers,
+        body: JSON.stringify(body),
       })
       const json = await res.json()
       if (!res.ok) {
@@ -71,8 +85,16 @@ function TrackOrderContent() {
     }
   }
 
-  // ✅ لو جاي من لينك فيه رقم الطلب جاهز (من إيميل التحديث مثلاً)، منعملوش
-  // بحث تلقائي لأننا لسه محتاجين الإيميل — بس بنسيبه معبّى في الحقل
+  // ✅ لو جاي من لينك فيه رقم الطلب (من حسابي أو إيميل التحديث) والعميل مسجل دخول:
+  // بنبحث تلقائياً من غير ما يكتب أي حاجة.
+  const autoTrackedRef = useRef(false)
+  useEffect(() => {
+    const preset = searchParams.get('order')
+    if (!isHydrated || !isAuthenticated || !preset || autoTrackedRef.current) return
+    autoTrackedRef.current = true
+    handleTrack(undefined, preset)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHydrated, isAuthenticated, searchParams])
 
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 }).format(price)
@@ -101,7 +123,9 @@ function TrackOrderContent() {
               تتبع طلبك
             </h1>
             <p style={{ color: 'rgba(245,240,224,0.75)', fontSize: 15 }}>
-              اكتب رقم الطلب والبريد الإلكتروني اللي استخدمته وقت الشراء
+              {isAuthenticated
+                ? 'اكتب رقم الطلب وهنوريك حالته'
+                : 'اكتب رقم الطلب والبريد الإلكتروني اللي استخدمته وقت الشراء'}
             </p>
           </div>
         </section>
@@ -122,17 +146,19 @@ function TrackOrderContent() {
                       className="mt-1.5"
                     />
                   </div>
-                  <div>
-                    <Label htmlFor="email">البريد الإلكتروني</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="example@email.com"
-                      className="mt-1.5"
-                    />
-                  </div>
+                  {!isAuthenticated && (
+                    <div>
+                      <Label htmlFor="email">البريد الإلكتروني</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="example@email.com"
+                        className="mt-1.5"
+                      />
+                    </div>
+                  )}
                   <Button type="submit" className="w-full" disabled={loading}>
                     <Search className="ml-2 h-4 w-4" />
                     {loading ? 'جاري البحث...' : 'تتبع الطلب'}
@@ -199,6 +225,24 @@ function TrackOrderContent() {
                       </div>
                     ))}
                   </div>
+
+                  {result.events && result.events.length > 0 && (
+                    <div className="space-y-2 border-t pt-4">
+                      <p className="font-bold text-sm">تفاصيل الشحنة</p>
+                      {result.events.map((ev) => (
+                        <div key={ev.id} className="flex items-start gap-2 text-sm">
+                          {ev.completed
+                            ? <CheckCircle2 className="h-4 w-4 mt-0.5 flex-shrink-0" style={{ color: '#C9A84C' }} />
+                            : <Circle className="h-4 w-4 mt-0.5 flex-shrink-0 text-gray-300" />}
+                          <div>
+                            <p className={ev.completed ? 'font-medium' : 'text-muted-foreground'}>{ev.status}</p>
+                            {ev.description && <p className="text-xs text-muted-foreground">{ev.description}</p>}
+                            {ev.completed && <p className="text-xs text-muted-foreground">{formatDate(ev.date)}</p>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {result.courier && (result.courier.name || result.courier.trackingNumber) && (
                     <div className="rounded-lg p-4 flex items-start gap-3" style={{ background: '#F8F4EA' }}>
