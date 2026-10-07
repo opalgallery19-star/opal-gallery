@@ -48,15 +48,28 @@ export async function POST(request: NextRequest) {
     const orderId = body?.orderId
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
 
-    if (!orderId || !email) {
-      return NextResponse.json({ error: 'برجاء إدخال رقم الطلب والبريد الإلكتروني' }, { status: 400 })
+    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+
+    // ✅ لو العميل مسجل دخول: بنتحقق من هويته من الـ token (مش من البيانات المبعوتة)
+    // وبنكتفي برقم الطلب — لازم الطلب يكون بتاعه.
+    let authUserId: string | null = null
+    const authHeader = request.headers.get('authorization') || ''
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
+    if (token) {
+      const { data: userData } = await supabase.auth.getUser(token)
+      authUserId = userData?.user?.id ?? null
     }
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+    if (!orderId || (!authUserId && !email)) {
+      return NextResponse.json(
+        { error: authUserId ? 'برجاء إدخال رقم الطلب' : 'برجاء إدخال رقم الطلب والبريد الإلكتروني' },
+        { status: 400 }
+      )
+    }
 
     const { data: order, error } = await supabase
       .from('orders')
-      .select('id, status, created_at, total_amount, items, customer_name, customer_email')
+      .select('id, user_id, status, created_at, total_amount, items, customer_name, customer_email')
       .eq('id', orderId)
       .single()
 
@@ -64,7 +77,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'لم يتم العثور على طلب بهذا الرقم' }, { status: 404 })
     }
 
-    if ((order.customer_email || '').trim().toLowerCase() !== email) {
+    const isOwner = authUserId
+      ? order.user_id === authUserId
+      : (order.customer_email || '').trim().toLowerCase() === email
+
+    if (!isOwner) {
       // ✅ نفس رسالة "مش موجود" عمداً — عشان محدش يقدر يتأكد إن رقم
       // الطلب ده موجود فعلاً بمجرد ما يجرب إيميلات عشوائية
       return NextResponse.json({ error: 'لم يتم العثور على طلب بهذا الرقم' }, { status: 404 })
@@ -77,7 +94,21 @@ export async function POST(request: NextRequest) {
       .eq('order_id', order.id)
       .maybeSingle()
 
+    // ✅ أحداث الشحن التفصيلية (كانت بتظهر في نافذة صفحة حسابي)
+    const { data: eventRows } = await supabase
+      .from('tracking_events')
+      .select('id, status, description, completed, event_date')
+      .eq('order_id', order.id)
+      .order('event_date', { ascending: true })
+
     return NextResponse.json({
+      events: (eventRows || []).map((e) => ({
+        id: String(e.id),
+        status: e.status,
+        description: e.description,
+        completed: e.completed,
+        date: e.event_date,
+      })),
       orderId: order.id,
       status: order.status,
       createdAt: order.created_at,
