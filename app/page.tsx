@@ -55,13 +55,28 @@ export default function HomePage() {
   const sliderRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const fetchProducts = async () => {
-      const { data, error } = await supabase
+    // ✅ مهم: الصفحة كانت بتفضل بيضا لو الطلب فشل بـ exception (مش error عادي)
+    // أو لو أول محاولة فشلت — دلوقتي بنعيد المحاولة مرة وبنفتح الصفحة في كل الأحوال
+    const fetchProductsOnce = async () =>
+      supabase
         .from('products')
         .select('*')
         .order('created_at', { ascending: false })
 
-      if (error) { setIsMounted(true); return }
+    const fetchProducts = async () => {
+      let data: any[] | null = null
+      try {
+        let res = await fetchProductsOnce()
+        if (res.error) {
+          await new Promise(r => setTimeout(r, 800))
+          res = await fetchProductsOnce()
+        }
+        data = res.error ? null : res.data
+      } catch {
+        data = null
+      }
+
+      if (!data) { setIsMounted(true); return }
 
       const mapped = (data || []).map(p => ({
         ...p,
@@ -110,7 +125,17 @@ export default function HomePage() {
     return () => clearInterval(timer)
   }, [featuredProducts.length])
 
-  if (!isMounted) return null
+  if (!isMounted) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ background: '#F8F4EA' }}>
+        <div
+          className="h-10 w-10 rounded-full border-2 animate-spin"
+          style={{ borderColor: '#E0D5B0', borderTopColor: '#C9A84C' }}
+          aria-label="جاري التحميل"
+        />
+      </div>
+    )
+  }
 
   const featured5 = featuredProducts.slice(0, 5)
 
