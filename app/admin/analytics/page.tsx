@@ -8,7 +8,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/
 import { BarChart, Bar, XAxis, YAxis, AreaChart, Area, CartesianGrid } from 'recharts'
 import {
   Eye, MousePointerClick, ShoppingCart, Users, TrendingUp, TrendingDown, Award, MapPin, Calendar,
-  RotateCcw, Clock, UserPlus, UserCheck,
+  RotateCcw, Clock, UserPlus, UserCheck, ChevronDown,
 } from 'lucide-react'
 
 type AnalyticsEvent = {
@@ -27,6 +27,42 @@ type AnalyticsEvent = {
   created_at: string
 }
 
+// ✅ مفتاح الزائر: لو مسجل دخول بنستخدم الـ user_id (فيتعد مرة واحدة حتى لو
+// دخل من أكتر من جهاز أو متصفح)، ولو ضيف بنستخدم الـ session_id بتاع متصفحه
+const visitorKey = (e: { user_id: string | null; session_id: string }) => e.user_id ?? e.session_id
+
+// اسم مفهوم للصفحة
+function pageLabel(path: string | null) {
+  if (!path || path === '/') return 'الصفحة الرئيسية'
+  if (path.startsWith('/shop/')) return 'صفحة منتج'
+  const names: Record<string, string> = {
+    '/shop': 'المتجر',
+    '/checkout': 'إتمام الطلب',
+    '/about': 'من نحن',
+    '/contact-us': 'تواصل معنا',
+    '/custom-order': 'طلب مخصص',
+    '/my-custom-orders': 'طلباتي المخصصة',
+    '/track-order': 'تتبع الطلب',
+    '/profile': 'الملف الشخصي',
+    '/blog': 'المدونة',
+    '/signin': 'تسجيل الدخول',
+    '/signup': 'إنشاء حساب',
+    '/privacy-policy': 'سياسة الخصوصية',
+    '/return-policy': 'سياسة الاسترجاع',
+  }
+  if (names[path]) return names[path]
+  if (path.startsWith('/blog/')) return 'مقال في المدونة'
+  return path
+}
+
+function formatGap(ms: number) {
+  const s = Math.round(ms / 1000)
+  if (s < 60) return `${s} ث`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} د ${s % 60} ث`
+  return `${Math.floor(m / 60)} س ${m % 60} د`
+}
+
 // بيعدّ القيم ويرجّع الأكتر تكرارًا (القيم الفاضية بتتسمى "غير معروف")
 function topCounts(values: (string | null)[], limit = 8) {
   const map: Record<string, number> = {}
@@ -43,6 +79,7 @@ function topCounts(values: (string | null)[], limit = 8) {
 export default function AnalyticsPage() {
   const [events, setEvents] = useState<AnalyticsEvent[]>([])
   const [loading, setLoading] = useState(true)
+  const [expandedVisitor, setExpandedVisitor] = useState<string | null>(null)
 
   // ✅ date range — في أول الصفحة يأثر على كل الإحصائيات
   const defaultFrom = new Date()
@@ -79,6 +116,9 @@ export default function AnalyticsPage() {
       day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
     })
 
+  const formatTime = (dateStr: string) =>
+    new Date(dateStr).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
   // ✅ فلترة كل الأحداث حسب الفترة المختارة
   const filteredEvents = useMemo(() => {
     const from = new Date(dateFrom)
@@ -100,14 +140,14 @@ export default function AnalyticsPage() {
   const guestVisits = useMemo(() => pageViews.filter(e => e.user_name === null).length, [pageViews])
 
   const uniqueVisitors = useMemo(
-    () => new Set(pageViews.map(e => e.session_id)).size,
+    () => new Set(pageViews.map(visitorKey)).size,
     [pageViews]
   )
   const totalProductClicks = productClicks.length
   const totalAddToCart = addToCartClicks.length
 
   const conversionRate = uniqueVisitors > 0
-    ? Math.round((new Set(addToCartClicks.map(e => e.session_id)).size / uniqueVisitors) * 100)
+    ? Math.round((new Set(addToCartClicks.map(visitorKey)).size / uniqueVisitors) * 100)
     : 0
 
   const todayStr = new Date().toISOString().split('T')[0]
@@ -120,7 +160,7 @@ export default function AnalyticsPage() {
 
   const todayVisits = allPageViews.filter(e => isToday(e.created_at)).length
   const todayUniqueVisitors = new Set(
-    allPageViews.filter(e => isToday(e.created_at)).map(e => e.session_id)
+    allPageViews.filter(e => isToday(e.created_at)).map(visitorKey)
   ).size
   const todayProductClicks = allProductClicks.filter(e => isToday(e.created_at)).length
   const todayAddToCart = allAddToCart.filter(e => isToday(e.created_at)).length
@@ -157,8 +197,8 @@ export default function AnalyticsPage() {
 
   const monthVisits = monthPageViews.length
   const prevMonthVisits = prevMonthPageViews.length
-  const monthUniqueVisitors = new Set(monthPageViews.map(e => e.session_id)).size
-  const prevMonthUniqueVisitors = new Set(prevMonthPageViews.map(e => e.session_id)).size
+  const monthUniqueVisitors = new Set(monthPageViews.map(visitorKey)).size
+  const prevMonthUniqueVisitors = new Set(prevMonthPageViews.map(visitorKey)).size
   const monthProductClicks = monthProductClicksList.length
   const monthAddToCart = monthAddToCartList.length
 
@@ -173,10 +213,10 @@ export default function AnalyticsPage() {
   // ✅ زوار جدد مقابل عائدين — بنستخدم إن الـ session_id متخزن في localStorage
   // عند الزائر (مش بيتصفر بين الزيارات)، فلو ظهر قبل بداية الشهر يبقى "عائد"
   const sessionsBeforeThisMonth = useMemo(
-    () => new Set(allPageViews.filter(e => new Date(e.created_at) < monthStart).map(e => e.session_id)),
+    () => new Set(allPageViews.filter(e => new Date(e.created_at) < monthStart).map(visitorKey)),
     [allPageViews]
   )
-  const monthSessionIds = useMemo(() => new Set(monthPageViews.map(e => e.session_id)), [monthPageViews])
+  const monthSessionIds = useMemo(() => new Set(monthPageViews.map(visitorKey)), [monthPageViews])
   const returningVisitors = useMemo(
     () => [...monthSessionIds].filter(id => sessionsBeforeThisMonth.has(id)).length,
     [monthSessionIds, sessionsBeforeThisMonth]
@@ -233,7 +273,7 @@ export default function AnalyticsPage() {
       const path = e.page_path || '/'
       if (!map[path]) map[path] = { path, total: 0, unique: new Set() }
       map[path].total++
-      map[path].unique.add(e.session_id)
+      map[path].unique.add(visitorKey(e))
     })
     return Object.values(map)
       .map(p => ({ path: p.path, total: p.total, unique: p.unique.size }))
@@ -256,9 +296,9 @@ export default function AnalyticsPage() {
 
     pageViews.forEach(e => {
       const place = [e.city, e.country].filter(Boolean).join('، ') || null
-      const cur = map.get(e.session_id)
+      const cur = map.get(visitorKey(e))
       if (!cur) {
-        map.set(e.session_id, {
+        map.set(visitorKey(e), {
           name: e.user_name,
           place,
           device: e.device,
@@ -279,6 +319,21 @@ export default function AnalyticsPage() {
     return [...map.entries()].map(([id, v]) => ({ id, ...v }))
   }, [pageViews])
 
+  // ✅ رحلة كل زائر: كل أحداثه (صفحات، ضغط على منتجات، إضافة للسلة) بالترتيب الزمني
+  const journeyByVisitor = useMemo(() => {
+    const map = new Map<string, AnalyticsEvent[]>()
+    filteredEvents.forEach(e => {
+      const key = visitorKey(e)
+      const list = map.get(key)
+      if (list) list.push(e)
+      else map.set(key, [e])
+    })
+    map.forEach(list =>
+      list.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    )
+    return map
+  }, [filteredEvents])
+
   const visitorsByLocation = useMemo(() => topCounts(sessionInfo.map(s => s.place)), [sessionInfo])
   const visitorsBySource = useMemo(() => topCounts(sessionInfo.map(s => s.source)), [sessionInfo])
 
@@ -294,7 +349,7 @@ export default function AnalyticsPage() {
     while (current <= to) {
       const dateStr = current.toISOString().split('T')[0]
       const dayViews = pageViews.filter(e => e.created_at.startsWith(dateStr))
-      const dayUniqueVisitors = new Set(dayViews.map(e => e.session_id)).size
+      const dayUniqueVisitors = new Set(dayViews.map(visitorKey)).size
       const dayCartClicks = addToCartClicks.filter(e => e.created_at.startsWith(dateStr)).length
 
       days.push({
@@ -708,35 +763,108 @@ export default function AnalyticsPage() {
                 <p className="text-muted-foreground text-sm">لا توجد بيانات بعد</p>
               ) : (
                 <div className="space-y-3">
-                  {sessionInfo.slice(0, 20).map((v, i) => (
-                    <div
-                      key={v.id}
-                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm border-b pb-3 last:border-0"
-                    >
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-muted-foreground text-xs">{i + 1}.</span>
-                        <span className="font-medium">
-                          {v.name ?? `زائر #${v.id.slice(0, 4).toUpperCase()}`}
-                        </span>
-                        {v.name ? (
-                          <Badge className="text-[10px]">مسجل</Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-[10px]">غير مسجل</Badge>
+                  {sessionInfo.slice(0, 20).map((v, i) => {
+                    const isOpen = expandedVisitor === v.id
+                    const journey = journeyByVisitor.get(v.id) ?? []
+                    const first = journey[0]
+                    const last = journey[journey.length - 1]
+                    const stayMs = first && last
+                      ? new Date(last.created_at).getTime() - new Date(first.created_at).getTime()
+                      : 0
+                    const clicks = journey.filter(e => e.event_type === 'product_click').length
+                    const carts = journey.filter(e => e.event_type === 'add_to_cart').length
+
+                    return (
+                      <div key={v.id} className="border-b pb-3 last:border-0">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedVisitor(isOpen ? null : v.id)}
+                          className="w-full text-right flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm hover:bg-muted/40 rounded-md p-2 -m-2 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <ChevronDown
+                              className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                            />
+                            <span className="text-muted-foreground text-xs">{i + 1}.</span>
+                            <span className="font-medium">
+                              {v.name ?? `زائر #${v.id.slice(0, 4).toUpperCase()}`}
+                            </span>
+                            {v.name ? (
+                              <Badge className="text-[10px]">مسجل</Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px]">غير مسجل</Badge>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-x-3 gap-y-1 text-muted-foreground text-xs flex-wrap">
+                            <span className="flex items-center gap-1">
+                              <MapPin className="h-3 w-3" />
+                              {v.place ?? 'مكان غير معروف'}
+                            </span>
+                            <span>{v.device ?? 'جهاز غير معروف'}</span>
+                            <span>{v.source ?? 'مصدر غير معروف'}</span>
+                            <span>{v.pages} صفحة</span>
+                            <span>{formatDateTime(v.lastSeen)}</span>
+                          </div>
+                        </button>
+
+                        {isOpen && (
+                          <div className="mt-4 mr-2 sm:mr-6 rounded-lg bg-muted/30 p-4 space-y-4">
+                            {/* ملخص الرحلة */}
+                            <div className="flex flex-wrap gap-2 text-xs">
+                              <Badge variant="outline">{v.pages} صفحة</Badge>
+                              <Badge variant="outline">{clicks} ضغطة على منتج</Badge>
+                              <Badge variant="outline">{carts} إضافة للسلة</Badge>
+                              <Badge variant="outline">مدة التصفح: {stayMs > 0 ? formatGap(stayMs) : 'أقل من ثانية'}</Badge>
+                            </div>
+
+                            {/* خط زمني للحركة */}
+                            <ol className="relative border-r-2 border-primary/20 pr-4 space-y-3">
+                              {journey.map((e, idx) => {
+                                const prev = idx > 0 ? journey[idx - 1] : null
+                                const gap = prev
+                                  ? new Date(e.created_at).getTime() - new Date(prev.created_at).getTime()
+                                  : null
+                                const Icon =
+                                  e.event_type === 'page_view' ? Eye
+                                  : e.event_type === 'product_click' ? MousePointerClick
+                                  : ShoppingCart
+
+                                let text = ''
+                                if (e.event_type === 'page_view') {
+                                  text = `فتح: ${pageLabel(e.page_path)}`
+                                } else if (e.event_type === 'product_click') {
+                                  text = `ضغط على منتج: ${e.product_title ?? e.product_id ?? ''}`
+                                } else {
+                                  text = `أضاف للسلة: ${e.product_title ?? e.product_id ?? ''}`
+                                }
+
+                                return (
+                                  <li key={e.id} className="relative text-sm">
+                                    <span className="absolute -right-[25px] top-1 flex h-4 w-4 items-center justify-center rounded-full bg-background border border-primary/40">
+                                      <Icon className="h-2.5 w-2.5 text-primary" />
+                                    </span>
+                                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                                      <span>{text}</span>
+                                      <span className="text-xs text-muted-foreground">
+                                        {formatTime(e.created_at)}
+                                        {gap !== null && ` • بعد ${formatGap(gap)}`}
+                                      </span>
+                                    </div>
+                                    {e.event_type === 'page_view' && e.page_path && e.page_path !== '/' && (
+                                      <span className="text-[11px] text-muted-foreground font-mono">{e.page_path}</span>
+                                    )}
+                                  </li>
+                                )
+                              })}
+                            </ol>
+                            <p className="text-[11px] text-muted-foreground">
+                              الرحلة بتظهر ضمن الفترة المختارة في فلتر التاريخ.
+                            </p>
+                          </div>
                         )}
                       </div>
-                      <div className="flex items-center gap-x-3 gap-y-1 text-muted-foreground text-xs flex-wrap">
-                        <span className="flex items-center gap-1">
-                          <MapPin className="h-3 w-3" />
-                          {v.place ?? 'مكان غير معروف'}
-                        </span>
-                        <span>{v.device ?? 'جهاز غير معروف'}</span>
-                        <span>{v.source ?? 'مصدر غير معروف'}</span>
-                        <span>{v.pages} صفحة</span>
-                        <span className="font-mono">{v.lastPath}</span>
-                        <span>{formatDateTime(v.lastSeen)}</span>
-                      </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </CardContent>
