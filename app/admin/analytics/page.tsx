@@ -20,7 +20,24 @@ type AnalyticsEvent = {
   product_title: string | null
   user_id: string | null
   user_name: string | null
+  country: string | null
+  city: string | null
+  device: string | null
+  source: string | null
   created_at: string
+}
+
+// بيعدّ القيم ويرجّع الأكتر تكرارًا (القيم الفاضية بتتسمى "غير معروف")
+function topCounts(values: (string | null)[], limit = 8) {
+  const map: Record<string, number> = {}
+  values.forEach(v => {
+    const key = v ?? 'غير معروف'
+    map[key] = (map[key] || 0) + 1
+  })
+  return Object.entries(map)
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit)
 }
 
 export default function AnalyticsPage() {
@@ -222,6 +239,48 @@ export default function AnalyticsPage() {
       .map(p => ({ path: p.path, total: p.total, unique: p.unique.size }))
       .sort((a, b) => b.total - a.total)
   }, [pageViews])
+
+  // ✅ زائر = جلسة واحدة (session_id) — بنجمع كل زياراتها في سطر واحد
+  // الأحداث مرتبة من الأحدث للأقدم، فأول حدث للجلسة هو آخر نشاط ليها.
+  // لو الزائر سجّل دخول في أي لحظة، اسمه بيظهر على كل زياراته.
+  const sessionInfo = useMemo(() => {
+    const map = new Map<string, {
+      name: string | null
+      place: string | null
+      device: string | null
+      source: string | null
+      pages: number
+      lastSeen: string
+      lastPath: string | null
+    }>()
+
+    pageViews.forEach(e => {
+      const place = [e.city, e.country].filter(Boolean).join('، ') || null
+      const cur = map.get(e.session_id)
+      if (!cur) {
+        map.set(e.session_id, {
+          name: e.user_name,
+          place,
+          device: e.device,
+          source: e.source,
+          pages: 1,
+          lastSeen: e.created_at,
+          lastPath: e.page_path,
+        })
+      } else {
+        cur.pages++
+        cur.name = cur.name ?? e.user_name
+        cur.place = cur.place ?? place
+        cur.device = cur.device ?? e.device
+        cur.source = cur.source ?? e.source
+      }
+    })
+
+    return [...map.entries()].map(([id, v]) => ({ id, ...v }))
+  }, [pageViews])
+
+  const visitorsByLocation = useMemo(() => topCounts(sessionInfo.map(s => s.place)), [sessionInfo])
+  const visitorsBySource = useMemo(() => topCounts(sessionInfo.map(s => s.source)), [sessionInfo])
 
   // ✅ بيانات الـ charts — مفلترة بالتاريخ
   const chartData = useMemo(() => {
@@ -587,25 +646,94 @@ export default function AnalyticsPage() {
             </CardContent>
           </Card>
 
-          {/* ── جدول آخر الزوار ── */}
+          {/* ── الزوار حسب المكان والمصدر ── */}
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card className="border-primary/10">
+              <CardHeader>
+                <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                  <MapPin className="h-4 w-4" />
+                  الزوار حسب المكان
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {visitorsByLocation.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">لا توجد بيانات بعد</p>
+                ) : (
+                  <div className="space-y-3">
+                    {visitorsByLocation.map(row => (
+                      <div key={row.label} className="flex items-center justify-between text-sm">
+                        <span>{row.label}</span>
+                        <Badge variant="secondary">{row.count} زائر</Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[11px] text-muted-foreground mt-4">
+                  المكان تقريبي ويظهر للزيارات الجديدة فقط.
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="border-primary/10">
+              <CardHeader>
+                <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4" />
+                  الزوار حسب المصدر
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {visitorsBySource.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">لا توجد بيانات بعد</p>
+                ) : (
+                  <div className="space-y-3">
+                    {visitorsBySource.map(row => (
+                      <div key={row.label} className="flex items-center justify-between text-sm">
+                        <span>{row.label}</span>
+                        <Badge variant="secondary">{row.count} زائر</Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* ── آخر الزوار (كل زائر في سطر) ── */}
           <Card className="border-primary/10">
             <CardHeader>
               <CardTitle className="text-sm font-medium text-muted-foreground">آخر الزوار</CardTitle>
             </CardHeader>
             <CardContent>
-              {pageViews.length === 0 ? (
+              {sessionInfo.length === 0 ? (
                 <p className="text-muted-foreground text-sm">لا توجد بيانات بعد</p>
               ) : (
-                <div className="space-y-2">
-                  {pageViews.slice(0, 10).map((e, i) => (
-                    <div key={e.id} className="flex items-center justify-between text-sm border-b pb-2 last:border-0">
-                      <div className="flex items-center gap-2">
+                <div className="space-y-3">
+                  {sessionInfo.slice(0, 20).map((v, i) => (
+                    <div
+                      key={v.id}
+                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-sm border-b pb-3 last:border-0"
+                    >
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-muted-foreground text-xs">{i + 1}.</span>
-                        <span className="font-medium">{e.user_name ?? 'زائر مجهول'}</span>
+                        <span className="font-medium">
+                          {v.name ?? `زائر #${v.id.slice(0, 4).toUpperCase()}`}
+                        </span>
+                        {v.name ? (
+                          <Badge className="text-[10px]">مسجل</Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px]">غير مسجل</Badge>
+                        )}
                       </div>
-                      <div className="flex items-center gap-3 text-muted-foreground text-xs">
-                        <span className="hidden sm:block">{e.page_path}</span>
-                        <span>{formatDateTime(e.created_at)}</span>
+                      <div className="flex items-center gap-x-3 gap-y-1 text-muted-foreground text-xs flex-wrap">
+                        <span className="flex items-center gap-1">
+                          <MapPin className="h-3 w-3" />
+                          {v.place ?? 'مكان غير معروف'}
+                        </span>
+                        <span>{v.device ?? 'جهاز غير معروف'}</span>
+                        <span>{v.source ?? 'مصدر غير معروف'}</span>
+                        <span>{v.pages} صفحة</span>
+                        <span className="font-mono">{v.lastPath}</span>
+                        <span>{formatDateTime(v.lastSeen)}</span>
                       </div>
                     </div>
                   ))}
