@@ -112,7 +112,7 @@ async function trackEvent(eventType: EventType, payload: TrackPayload = {}) {
       page_path: payload.pagePath ?? (typeof window !== 'undefined' ? window.location.pathname : null),
       product_id: payload.productId ?? null,
       product_title: payload.productTitle ?? null,
-      user_id: payload.userId ?? null,
+      user_id: payload.userId ?? user?.id ?? null,
       user_name: payload.userName ?? null,
       country: geo.country,
       city: geo.city,
