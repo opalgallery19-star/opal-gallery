@@ -22,7 +22,7 @@ const lastSeenByIp = new Map<string, number>()
 
 export async function POST(request: Request) {
   try {
-    const { visitorName, path, referrer, sessionId } = await request.json()
+    const { visitorName, path, referrer, sessionId, source: clientSource } = await request.json()
 
     const ip =
       request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
@@ -92,8 +92,9 @@ export async function POST(request: Request) {
       : /Windows|Macintosh|Linux/i.test(ua) ? 'كمبيوتر' : 'جهاز'
 
     // مصدر الزيارة
-    let source = 'دخول مباشر'
-    if (referrer) {
+    let source =
+      typeof clientSource === 'string' && clientSource ? clientSource.slice(0, 40) : 'دخول مباشر'
+    if (!clientSource && referrer) {
       if (/instagram/i.test(referrer)) source = 'Instagram'
       else if (/facebook|fb\./i.test(referrer)) source = 'Facebook'
       else if (/google/i.test(referrer)) source = 'Google'
