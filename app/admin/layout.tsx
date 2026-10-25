@@ -45,6 +45,7 @@ import {
   Brush,
   Percent,
   ImageIcon,
+  LayoutGrid,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { OrderNotificationsBell } from '@/components/order-notifications-bell'
@@ -73,6 +74,7 @@ const adminMenuItems = [
   },
 
   { href: '/admin/banners', title: 'بانر الصفحة الرئيسية', icon: ImageIcon },
+  { href: '/admin/cards', title: 'تنسيق الكروت', icon: LayoutGrid },
   { href: '/admin/offers', title: 'عروض وبانر الرئيسية', icon: Percent },
   { href: '/admin/promo-codes', title: 'كوبونات الخصم', icon: Tag },
   { href: '/admin/shipping', title: 'أسعار الشحن', icon: Truck },

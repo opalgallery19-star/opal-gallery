@@ -9,6 +9,8 @@ import { ShoppingCart, Heart } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { trackProductClick, trackAddToCart } from '@/lib/analytics'
+import { frameCss, imageCss, type ProductCardOverrides, type ResolvedCardSettings } from '@/lib/card-settings'
+import { useCardSettings } from '@/lib/use-card-settings'
 
 interface ProductCardProps {
   product: Product & {
@@ -16,8 +18,11 @@ interface ProductCardProps {
     old_price?: number | null
     discount_percentage?: number | null
     subtitle?: string | null // ✅ جديد
+    card_settings?: ProductCardOverrides | null // تخصيص الكارت للوحة دي (من /admin/cards)
   }
   className?: string
+  /** معاينة الأدمن: إعدادات جاهزة بدل ما تتقرا من الداتابيز */
+  settings?: ResolvedCardSettings
 }
 
 const FRAME_STYLES: Record<string, { border: string; shadow: string }> = {
@@ -30,7 +35,8 @@ const FRAME_STYLES: Record<string, { border: string; shadow: string }> = {
   none:   { border: 'none',              shadow: 'none' },
 }
 
-export function ProductCard({ product, className }: ProductCardProps) {
+export function ProductCard({ product, className, settings }: ProductCardProps) {
+  const cs = useCardSettings('shop', product.card_settings?.shop, settings)
   const { addItem } = useCartStore()
 
   const { isWishlisted, toggleWishlist, loading: wishlistLoading } = useWishlist(product.id, {
@@ -64,16 +70,17 @@ export function ProductCard({ product, className }: ProductCardProps) {
       onClick={() => trackProductClick(product.id, product.titleAr)}
     >
       <div style={{
-        background: '#FFFFFF',
+        background: cs.cardBg ?? '#FFFFFF',
         border: '1px solid #E0D5B0',
         overflow: 'hidden',
+        ...(cs.radius !== undefined ? { borderRadius: cs.radius } : {}),
         transition: 'transform 0.3s, box-shadow 0.3s',
       }}
         className="group-hover:-translate-y-1 group-hover:shadow-xl"
       >
 
         {/* ── الصورة ── */}
-        <div style={{ position: 'relative', aspectRatio: '4/5', overflow: 'hidden', background: '#f5f0e8' }}>
+        <div style={{ position: 'relative', overflow: 'hidden', background: '#f5f0e8', ...frameCss(cs) }}>
 
           {/* البرواز */}
           <div style={{
@@ -84,17 +91,21 @@ export function ProductCard({ product, className }: ProductCardProps) {
           }} />
 
           {/* الصورة */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={product.image}
-            alt={product.titleAr}
-            style={{
-              width: '100%', height: '100%',
-              objectFit: 'cover', display: 'block',
-              transition: 'transform 0.5s',
-            }}
-            className="group-hover:scale-105"
-          />
+          <div
+            className={cs.hoverZoom ? 'group-hover:scale-105' : undefined}
+            style={{ position: 'absolute', inset: 0, transition: 'transform 0.5s' }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={product.image}
+              alt={product.titleAr}
+              style={{
+                width: '100%', height: '100%',
+                display: 'block',
+                ...imageCss(cs),
+              }}
+            />
+          </div>
 
           {/* زر المفضلة — أعلى اليسار */}
           <button
@@ -171,7 +182,7 @@ export function ProductCard({ product, className }: ProductCardProps) {
         {/* ── تفاصيل المنتج ── */}
         <div style={{ padding: '14px 16px 16px', textAlign: 'right', borderTop: '1px solid #f0ead8' }}>
           <h3 style={{
-            fontFamily: 'serif', fontSize: 16, fontWeight: 700, color: '#0D1F3C',
+            fontFamily: 'serif', fontSize: 16, fontWeight: 700, color: cs.titleColor ?? '#0D1F3C',
             marginBottom: product.subtitle ? 2 : 4, lineHeight: 1.3,
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}>
@@ -234,7 +245,7 @@ export function ProductCard({ product, className }: ProductCardProps) {
                   {formatPrice(product.old_price as number)}
                 </span>
               )}
-              <span style={{ fontSize: 20, fontWeight: 800, color: '#C9A84C', letterSpacing: -0.5 }}>
+              <span style={{ fontSize: 20, fontWeight: 800, color: cs.priceColor ?? '#C9A84C', letterSpacing: -0.5 }}>
                 {formatPrice(product.price)}
               </span>
             </div>

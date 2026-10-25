@@ -1,6 +1,11 @@
+'use client'
+
 import Link from 'next/link'
 import Image from 'next/image'
 import { ArrowLeft, ChevronLeft } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { frameCss, imageCss, type ResolvedCardSettings } from '@/lib/card-settings'
+import { useCardSettings } from '@/lib/use-card-settings'
 
 export type HomeCategory = { id: string; nameAr: string; image?: string | null }
 
@@ -8,7 +13,8 @@ export type HomeCategory = { id: string; nameAr: string; image?: string | null }
  * تسوق حسب القسم — التصنيفات الحقيقية من المنتجات، وصورة كل تصنيف = صورة أحدث لوحة فيه.
  * موبايل: صف بسكرول أفقي (snap)، كمبيوتر: شبكة تتوزع على العرض.
  */
-export function CategoriesSection({ categories }: { categories: HomeCategory[] }) {
+export function CategoriesSection({ categories, settings }: { categories: HomeCategory[]; settings?: ResolvedCardSettings }) {
+  const cs = useCardSettings('category', null, settings)
   if (categories.length === 0) return null
 
   return (
@@ -37,21 +43,32 @@ export function CategoriesSection({ categories }: { categories: HomeCategory[] }
             <Link
               href={`/shop?category=${encodeURIComponent(c.id)}`}
               className="group flex h-full flex-col gap-3 rounded-xl border border-border bg-card p-2.5 shadow-sm transition duration-300 hover:border-highlight/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:hover:-translate-y-0.5"
+              style={{
+                ...(cs.cardBg ? { backgroundColor: cs.cardBg } : {}),
+                ...(cs.radius !== undefined ? { borderRadius: cs.radius } : {}),
+              }}
             >
-              <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted">
+              <div className="relative overflow-hidden rounded-lg bg-muted" style={frameCss(cs)}>
                 {c.image && (
-                  <Image
-                    src={c.image}
-                    alt=""
-                    fill
-                    loading="lazy"
-                    sizes="(max-width: 640px) 144px, (max-width: 1024px) 160px, 14vw"
-                    className="object-cover transition-transform duration-700 motion-reduce:transition-none group-hover:scale-105"
-                  />
+                  <div
+                    className={cn(
+                      'absolute inset-0',
+                      cs.hoverZoom && 'transition-transform duration-700 motion-reduce:transition-none group-hover:scale-105',
+                    )}
+                  >
+                    <Image
+                      src={c.image}
+                      alt=""
+                      fill
+                      loading="lazy"
+                      sizes="(max-width: 640px) 144px, (max-width: 1024px) 160px, 14vw"
+                      style={imageCss(cs)}
+                    />
+                  </div>
                 )}
               </div>
               <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
-                <span className="truncate text-sm font-bold text-card-foreground">{c.nameAr}</span>
+                <span className="truncate text-sm font-bold text-card-foreground" style={cs.titleColor ? { color: cs.titleColor } : undefined}>{c.nameAr}</span>
                 <ChevronLeft className="h-4 w-4 flex-shrink-0 text-highlight" aria-hidden />
               </div>
             </Link>

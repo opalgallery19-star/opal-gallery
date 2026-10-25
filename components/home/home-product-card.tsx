@@ -6,6 +6,8 @@ import { Heart } from 'lucide-react'
 import { useWishlist } from '@/lib/wishlist'
 import { trackProductClick } from '@/lib/analytics'
 import { cn } from '@/lib/utils'
+import { frameCss, imageCss, type ProductCardOverrides, type ResolvedCardSettings } from '@/lib/card-settings'
+import { useCardSettings } from '@/lib/use-card-settings'
 
 export type HomeProduct = {
   id: string
@@ -15,6 +17,7 @@ export type HomeProduct = {
   price: number
   old_price?: number | null
   discount_percentage?: number | null
+  card_settings?: ProductCardOverrides | null // تخصيص الكارت للوحة دي (من /admin/cards)
 }
 
 const formatNumber = (n: number) => Number(n).toLocaleString('ar-EG')
@@ -26,7 +29,17 @@ function getDiscount(p: HomeProduct): number | null {
   return null
 }
 
-export function HomeProductCard({ product, className }: { product: HomeProduct; className?: string }) {
+export function HomeProductCard({
+  product,
+  className,
+  settings,
+}: {
+  product: HomeProduct
+  className?: string
+  /** معاينة الأدمن: إعدادات جاهزة بدل ما تتقرا من الداتابيز */
+  settings?: ResolvedCardSettings
+}) {
+  const cs = useCardSettings('home', product.card_settings?.home, settings)
   const { isWishlisted, toggleWishlist, loading } = useWishlist(product.id, {
     name: product.titleAr,
     image: product.image,
@@ -41,25 +54,36 @@ export function HomeProductCard({ product, className }: { product: HomeProduct; 
         'motion-safe:hover:-translate-y-1 hover:shadow-lg',
         className,
       )}
+      style={{
+        ...(cs.cardBg ? { backgroundColor: cs.cardBg } : {}),
+        ...(cs.radius !== undefined ? { borderRadius: cs.radius } : {}),
+      }}
     >
       <Link
         href={`/shop/${product.id}`}
         onClick={() => trackProductClick(product.id, product.titleAr)}
         className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-          <Image
-            src={product.image}
-            alt={product.titleAr}
-            fill
-            loading="lazy"
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
-            className="object-cover transition-transform duration-700 motion-reduce:transition-none group-hover:scale-105"
-          />
+        <div className="relative overflow-hidden bg-muted" style={frameCss(cs)}>
+          <div
+            className={cn(
+              'absolute inset-0',
+              cs.hoverZoom && 'transition-transform duration-700 motion-reduce:transition-none group-hover:scale-105',
+            )}
+          >
+            <Image
+              src={product.image}
+              alt={product.titleAr}
+              fill
+              loading="lazy"
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
+              style={imageCss(cs)}
+            />
+          </div>
         </div>
 
         <div className="space-y-1.5 p-4">
-          <h3 className="truncate text-base font-bold text-card-foreground">{product.titleAr}</h3>
+          <h3 className="truncate text-base font-bold text-card-foreground" style={cs.titleColor ? { color: cs.titleColor } : undefined}>{product.titleAr}</h3>
           <p className="truncate text-sm text-muted-foreground">{product.categoryAr || '\u00A0'}</p>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
@@ -73,7 +97,7 @@ export function HomeProductCard({ product, className }: { product: HomeProduct; 
                 {formatNumber(product.old_price as number)}
               </span>
             )}
-            <span className="text-base font-extrabold text-card-foreground">
+            <span className="text-base font-extrabold text-card-foreground" style={cs.priceColor ? { color: cs.priceColor } : undefined}>
               {formatNumber(product.price)} <span className="text-xs font-medium text-muted-foreground">ج.م</span>
             </span>
           </div>
