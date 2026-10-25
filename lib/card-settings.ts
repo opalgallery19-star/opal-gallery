@@ -35,12 +35,17 @@ export type CardSettings = {
   priceColor?: string
   radius?: number // px
   hoverZoom?: boolean
+  image?: string // صورة مخصّصة للكارت (للأقسام بس) — رابط http(s) أو مسار داخلي
 }
 
 export type ProductCardOverrides = Partial<Record<'home' | 'shop', CardSettings>>
 
 export type ResolvedCardSettings = Required<Pick<CardSettings, 'zoom' | 'x' | 'y' | 'fit' | 'aspect' | 'blend' | 'hoverZoom'>> &
-  Pick<CardSettings, 'height' | 'imgBg' | 'cardBg' | 'titleColor' | 'priceColor' | 'radius'>
+  Pick<CardSettings, 'height' | 'imgBg' | 'cardBg' | 'titleColor' | 'priceColor' | 'radius' | 'image'>
+
+/** صف تخصيص قسم واحد في جدول card_settings بيبقى id = 'category:<id القسم>' */
+export const CATEGORY_ROW_PREFIX = 'category:'
+export const categoryRowId = (categoryId: string) => `${CATEGORY_ROW_PREFIX}${categoryId}`
 
 // نفس الشكل الحالي للكروت قبل ما الأدمن يغيّر حاجة
 export const CARD_DEFAULTS: Record<CardKind, ResolvedCardSettings> = {
@@ -55,6 +60,14 @@ const num = (v: unknown, min: number, max: number): number | undefined => {
   return typeof n === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : undefined
 }
 const hex = (v: unknown) => (typeof v === 'string' && HEX.test(v) ? v : undefined)
+// الصورة لازم تكون رابط http(s) أو مسار داخلي — أي حاجة تانية (javascript: مثلاً) بتتتجاهل
+const imageUrl = (v: unknown) => {
+  if (typeof v !== 'string') return undefined
+  const t = v.trim()
+  if (!t || t.length > 1000) return undefined
+  if (/^https?:\/\//i.test(t) || (t.startsWith('/') && !t.startsWith('//'))) return t
+  return undefined
+}
 
 /** بينضّف JSON جاي من الداتابيز: أرقام داخل حدودها، ألوان hex، وقيم معروفة بس */
 export function normalizeCardSettings(raw: unknown): CardSettings {
@@ -74,6 +87,8 @@ export function normalizeCardSettings(raw: unknown): CardSettings {
   if (CARD_ASPECTS.some((a) => a.value === r.aspect)) out.aspect = r.aspect as CardAspect
   if (typeof r.blend === 'boolean') out.blend = r.blend
   if (typeof r.hoverZoom === 'boolean') out.hoverZoom = r.hoverZoom
+  const image = imageUrl(r.image)
+  if (image) out.image = image
   for (const k of ['imgBg', 'cardBg', 'titleColor', 'priceColor'] as const) {
     const c = hex(r[k])
     if (c) out[k] = c
@@ -105,8 +120,21 @@ export function resolveCardSettings(kind: CardKind, ...layers: (CardSettings | n
 export function frameCss(s: ResolvedCardSettings): CSSProperties {
   return {
     ...(s.height ? { height: s.height } : { aspectRatio: s.aspect.replace('/', ' / ') }),
-    ...(s.imgBg ? { backgroundColor: s.imgBg } : {}),
   }
+}
+
+/**
+ * الألوان اللي الأدمن اختارها للكارت بتتحط كـ CSS variables، وبتتطبّق في الوضع الفاتح بس
+ * (الكلاسات .cc-* في globals.css). في الدارك مود الكارت بيفضل بألوان الثيم الداكن
+ * مهما كان اللون المختار، فمفيش خلفية فاتحة ولا نص غامق يبوّظ الشكل.
+ */
+export function cardColorVars(s: ResolvedCardSettings): CSSProperties {
+  const vars: Record<string, string> = {}
+  if (s.cardBg) vars['--cc-bg'] = s.cardBg
+  if (s.titleColor) vars['--cc-title'] = s.titleColor
+  if (s.priceColor) vars['--cc-price'] = s.priceColor
+  if (s.imgBg) vars['--cc-img-bg'] = s.imgBg
+  return vars as CSSProperties
 }
 
 /** ستايل الصورة نفسها (طريقة العرض + التكبير + الإزاحة + الدمج) */

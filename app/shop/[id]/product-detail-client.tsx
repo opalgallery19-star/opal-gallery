@@ -3,7 +3,7 @@
 // ================================================================
 // Imports
 // ================================================================
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, type CSSProperties } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useCartStore, useAuthStore } from '@/lib/store'
@@ -835,8 +835,7 @@ export default function ProductDetailClient({ id }: { id: string }) {
                 {/* Subtitle — يظهر فقط لو موجود */}
                 {product.subtitle && (
                   <p
-                    className="text-XL font-medium mb-4"
-                    style={{ color: '#C9A84C' }}
+                    className="text-xl font-medium mb-4 text-highlight"
                   >
                     {product.subtitle}
                   </p>
@@ -846,7 +845,7 @@ export default function ProductDetailClient({ id }: { id: string }) {
                   <div className="flex items-center gap-2 mb-4">
                     <div className="flex">
                       {[1,2,3,4,5].map(s => (
-                        <Star key={s} className={`h-4 w-4 ${s <= averageRating ? 'fill-yellow-500 text-yellow-500' : 'text-gray-300'}`} />
+                        <Star key={s} className={`h-4 w-4 ${s <= averageRating ? 'fill-yellow-500 text-yellow-500' : 'text-muted-foreground/40'}`} />
                       ))}
                     </div>
                     <span className="text-sm text-muted-foreground">({reviews.length} تقييم)</span>
@@ -858,14 +857,14 @@ export default function ProductDetailClient({ id }: { id: string }) {
                     <span className="text-lg text-muted-foreground line-through whitespace-nowrap">{formatPrice(product.old_price)}</span>
                   )}
                   {product.old_price && product.old_price > product.price && (
-                    <Badge variant="outline" className="text-red-600 border-red-600 whitespace-nowrap">
+                    <Badge variant="outline" className="text-destructive border-destructive whitespace-nowrap">
                       خصم {Math.round((1 - product.price / product.old_price) * 100)}%
                     </Badge>
                   )}
                 </div>
                 <div className="mt-2">
                   {product.stock > 0 ? (
-                    <Badge variant="outline" className="text-green-600 border-green-600">
+                    <Badge variant="outline" className="text-green-600 border-green-600 dark:text-green-400 dark:border-green-400">
                       <Check className="ml-1 h-3 w-3" />متوفر ({product.stock} قطعة)
                     </Badge>
                   ) : (
@@ -987,10 +986,11 @@ export default function ProductDetailClient({ id }: { id: string }) {
                     </div>
                     <h2 className="text-2xl md:text-3xl font-bold font-serif text-balance">{product.titleAr}</h2>
 <p
+  className="pd-desc"
   style={{
     whiteSpace: 'pre-wrap',
     fontSize: `${product.description_font_size || 15}px`,
-    color: product.description_color || '#4b5563',
+    ...(product.description_color ? ({ '--pd-color': product.description_color } as CSSProperties) : {}),
     textAlign: (product.description_align as any) || 'right',
     fontWeight: product.description_bold ? 700 : 400,
     lineHeight: 1.7,
@@ -1016,7 +1016,7 @@ export default function ProductDetailClient({ id }: { id: string }) {
                     <Image src={product.image} alt={product.titleAr} fill className="object-cover" sizes="(max-width: 768px) 100vw, 50vw" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
                     <div className="absolute bottom-4 right-4 left-4">
-                      <Badge variant="secondary" className="bg-white/90 text-foreground">{product.medium_ar} • {product.year}</Badge>
+                      <Badge variant="secondary" className="bg-background/90 text-foreground">{product.medium_ar} • {product.year}</Badge>
                     </div>
                   </div>
                 </div>
@@ -1049,7 +1049,7 @@ export default function ProductDetailClient({ id }: { id: string }) {
                             </div>
                             <div className="flex">
                               {[1,2,3,4,5].map(s => (
-                                <Star key={s} className={`h-4 w-4 ${s <= review.rating ? 'fill-yellow-500 text-yellow-500' : 'text-gray-300'}`} />
+                                <Star key={s} className={`h-4 w-4 ${s <= review.rating ? 'fill-yellow-500 text-yellow-500' : 'text-muted-foreground/40'}`} />
                               ))}
                             </div>
                           </div>
@@ -1080,7 +1080,7 @@ export default function ProductDetailClient({ id }: { id: string }) {
                           <div className="flex gap-1">
                             {[1,2,3,4,5].map(star => (
                               <button key={star} type="button" onClick={() => setReviewRating(star)} className="p-1 hover:scale-110 transition-transform">
-                                <Star className={`h-8 w-8 ${star <= reviewRating ? 'fill-yellow-500 text-yellow-500' : 'text-gray-300'}`} />
+                                <Star className={`h-8 w-8 ${star <= reviewRating ? 'fill-yellow-500 text-yellow-500' : 'text-muted-foreground/40'}`} />
                               </button>
                             ))}
                           </div>

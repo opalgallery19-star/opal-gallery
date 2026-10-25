@@ -1,19 +1,22 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { mutate } from 'swr'
-import { LayoutGrid, Loader2, Monitor, Save, Search, Smartphone, Tablet, Trash2 } from 'lucide-react'
+import { ImageIcon, LayoutGrid, Loader2, Monitor, Save, Search, Smartphone, Tablet, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
+import { uploadAdminImage } from '@/lib/upload-image'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { HomeProductCard } from '@/components/home/home-product-card'
-import { CategoriesSection } from '@/components/home/categories-section'
+import { CategoriesSection, CategoryCard } from '@/components/home/categories-section'
 import { ProductCard } from '@/components/shop/product-card'
 import { CardControls } from '@/components/admin/card-controls'
 import {
+  CATEGORY_ROW_PREFIX,
+  categoryRowId,
   normalizeCardSettings,
   normalizeOverrides,
   resolveCardSettings,
@@ -22,13 +25,14 @@ import {
   type ProductCardOverrides,
 } from '@/lib/card-settings'
 
-type Tab = CardKind | 'products'
+type Tab = CardKind | 'products' | 'categories'
 type Device = 'desktop' | 'tablet' | 'mobile'
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'home', label: 'كروت الرئيسية' },
   { id: 'shop', label: 'كروت المتجر' },
-  { id: 'category', label: 'كروت الأقسام' },
+  { id: 'category', label: 'كروت الأقسام (الكل)' },
+  { id: 'categories', label: 'كل قسم لوحده' },
   { id: 'products', label: 'كل لوحة لوحدها' },
 ]
 
@@ -106,6 +110,13 @@ export default function AdminCardsPage() {
   const [savedOverrides, setSavedOverrides] = useState<Record<string, ProductCardOverrides>>({})
   const [productKind, setProductKind] = useState<'home' | 'shop'>('shop')
 
+  // تخصيص كل قسم لوحده (صفوف card_settings بـ id = 'category:<القسم>')
+  const [catSaved, setCatSaved] = useState<Record<string, CardSettings>>({})
+  const [catDraft, setCatDraft] = useState<Record<string, CardSettings>>({})
+  const [selectedCat, setSelectedCat] = useState<string | null>(null)
+  const [uploadingCat, setUploadingCat] = useState(false)
+  const catFileRef = useRef<HTMLInputElement>(null)
+
   useEffect(() => {
     ;(async () => {
       const [cs, pr] = await Promise.all([
@@ -116,11 +127,18 @@ export default function AdminCardsPage() {
         setLoadError(cs.error.message)
       } else {
         const next: Record<CardKind, CardSettings> = { home: {}, shop: {}, category: {} }
-        for (const row of (cs.data ?? []) as { id: CardKind; settings: unknown }[]) {
-          if (row.id in next) next[row.id] = normalizeCardSettings(row.settings)
+        const cats: Record<string, CardSettings> = {}
+        for (const row of (cs.data ?? []) as { id: string; settings: unknown }[]) {
+          if (row.id.startsWith(CATEGORY_ROW_PREFIX)) {
+            cats[row.id.slice(CATEGORY_ROW_PREFIX.length)] = normalizeCardSettings(row.settings)
+          } else if (row.id in next) {
+            next[row.id as CardKind] = normalizeCardSettings(row.settings)
+          }
         }
         setSaved(next)
         setDraft(next)
+        setCatSaved(cats)
+        setCatDraft(cats)
       }
       if (pr.error) {
         setLoadError(pr.error.message)
@@ -153,6 +171,78 @@ export default function AdminCardsPage() {
     })
     return out.slice(0, 4)
   }, [products])
+
+  // كل الأقسام (من غير حد أقصى) + صور لوحاتها عشان الأدمن يختار منها صورة القسم
+  const allCategories = useMemo(() => {
+    const map = new Map<string, { id: string; nameAr: string; image: string | null; images: string[] }>()
+    products.forEach((p) => {
+      const id = (p.category || '').trim()
+      if (!id) return
+      let c = map.get(id)
+      if (!c) {
+        c = { id, nameAr: (p.category_ar || p.category || '').trim(), image: p.image || null, images: [] }
+        map.set(id, c)
+      }
+      if (p.image && !c.images.includes(p.image)) c.images.push(p.image)
+    })
+    return Array.from(map.values())
+  }, [products])
+
+  const selectedCategory = allCategories.find((c) => c.id === selectedCat) ?? allCategories[0]
+  const catCur: CardSettings = (selectedCategory && catDraft[selectedCategory.id]) || {}
+  const catIsDirty = (id: string) => JSON.stringify(clean(catDraft[id] ?? {})) !== JSON.stringify(catSaved[id] ?? {})
+
+  const patchCategory = (patch: CardSettings) => {
+    if (!selectedCategory) return
+    const id = selectedCategory.id
+    setCatDraft((d) => ({ ...d, [id]: applyPatch(d[id] ?? {}, patch) }))
+  }
+
+  const saveCategory = async () => {
+    if (!selectedCategory) return
+    const id = selectedCategory.id
+    setSaving(true)
+    const settings = clean(catDraft[id] ?? {})
+    const { error } = Object.keys(settings).length
+      ? await supabase.from('card_settings').upsert({ id: categoryRowId(id), settings, updated_at: new Date().toISOString() })
+      : await supabase.from('card_settings').delete().eq('id', categoryRowId(id))
+    setSaving(false)
+    if (error) return toast.error('فشل الحفظ: ' + error.message + ' — تأكد إنك شغّلت ملف 20261027_category_cards.sql')
+    setCatSaved((s) => ({ ...s, [id]: settings }))
+    setCatDraft((s) => ({ ...s, [id]: settings }))
+    mutate('card_settings')
+    toast.success('تم حفظ القسم')
+  }
+
+  const resetCategory = async () => {
+    if (!selectedCategory) return
+    if (!window.confirm('القسم ده هيرجع لإعدادات كروت الأقسام العامة (وصورته الافتراضية). متأكد؟')) return
+    const id = selectedCategory.id
+    setSaving(true)
+    const { error } = await supabase.from('card_settings').delete().eq('id', categoryRowId(id))
+    setSaving(false)
+    if (error) return toast.error('فشل: ' + error.message)
+    setCatSaved((s) => ({ ...s, [id]: {} }))
+    setCatDraft((s) => ({ ...s, [id]: {} }))
+    mutate('card_settings')
+    toast.success('القسم رجع للإعدادات العامة')
+  }
+
+  const pickCategoryFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setUploadingCat(true)
+    try {
+      patchCategory({ image: await uploadAdminImage(file, 'categories', 900) })
+    } catch (err) {
+      toast.error('فشل رفع الصورة: ' + (err instanceof Error ? err.message : 'خطأ غير معروف'))
+    } finally {
+      setUploadingCat(false)
+    }
+  }
+
+  const customCategoryCount = Object.values(catSaved).filter((o) => Object.keys(o).length > 0).length
 
   const width = devices.find((d) => d.id === device)!.width
 
@@ -281,7 +371,7 @@ export default function AdminCardsPage() {
           </div>
 
           {/* ═════ إعدادات الكل ═════ */}
-          {tab !== 'products' && (
+          {tab !== 'products' && tab !== 'categories' && (
             <div className="grid gap-6 lg:grid-cols-[1fr_minmax(0,24rem)]" role="tabpanel">
               <Card>
                 <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
@@ -340,6 +430,161 @@ export default function AdminCardsPage() {
                   </div>
                 </CardContent>
               </Card>
+            </div>
+          )}
+
+          {/* ═════ كل قسم لوحده ═════ */}
+          {tab === 'categories' && (
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_1fr]" role="tabpanel">
+              <Card className="h-fit">
+                <CardHeader className="space-y-1">
+                  <CardTitle className="text-base">اختار القسم</CardTitle>
+                  <CardDescription>
+                    {customCategoryCount > 0 ? `${customCategoryCount} قسم مخصّص` : 'كل الأقسام ماشية على الإعدادات العامة'}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ul className="max-h-[32rem] space-y-2 overflow-y-auto pr-0.5">
+                    {allCategories.map((c) => {
+                      const custom = Object.keys(catSaved[c.id] ?? {}).length > 0
+                      const thumb = catSaved[c.id]?.image ?? c.image
+                      return (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCat(c.id)}
+                            aria-pressed={selectedCategory?.id === c.id}
+                            className={cn(
+                              'flex w-full items-center gap-3 rounded-lg border p-2 text-right transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              selectedCategory?.id === c.id ? 'border-primary bg-muted' : 'border-border',
+                            )}
+                          >
+                            {thumb ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={thumb} alt="" className="h-12 w-12 shrink-0 rounded object-cover" loading="lazy" />
+                            ) : (
+                              <span className="h-12 w-12 shrink-0 rounded bg-muted" />
+                            )}
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.nameAr || c.id}</span>
+                            {custom && <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary">مخصّص</span>}
+                          </button>
+                        </li>
+                      )
+                    })}
+                    {allCategories.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">مفيش أقسام لسه</li>}
+                  </ul>
+                </CardContent>
+              </Card>
+
+              {selectedCategory ? (
+                <div className="space-y-6">
+                  <Card>
+                    <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+                      <div>
+                        <CardTitle className="text-base">{selectedCategory.nameAr || selectedCategory.id}</CardTitle>
+                        <CardDescription>
+                          أي قيمة بتغيّرها هنا بتغلب إعدادات «كروت الأقسام (الكل)» للقسم ده بس. اللي ما لمستوش بيفضل زي الإعدادات العامة.
+                        </CardDescription>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={resetCategory}
+                          disabled={saving || Object.keys(catSaved[selectedCategory.id] ?? {}).length === 0}
+                        >
+                          رجوع للإعدادات العامة
+                        </Button>
+                        <Button type="button" onClick={saveCategory} disabled={saving || !catIsDirty(selectedCategory.id)}>
+                          {saving ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Save className="ml-2 h-4 w-4" />}
+                          {catIsDirty(selectedCategory.id) ? 'حفظ' : 'محفوظ'}
+                        </Button>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      {/* ── صورة القسم ── */}
+                      <section className="space-y-3">
+                        <h3 className="text-sm font-bold text-primary">صورة القسم</h3>
+                        <p className="text-xs text-muted-foreground">
+                          الافتراضي: صورة أحدث لوحة في القسم. اختار لوحة تانية من القسم، أو ارفع صورة، أو حط رابط.
+                        </p>
+                        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="اختيار صورة القسم">
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={!catCur.image}
+                            onClick={() => patchCategory({ image: undefined })}
+                            className={cn(
+                              'flex h-16 w-16 flex-col items-center justify-center rounded-lg border-2 text-[10px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              !catCur.image ? 'border-primary bg-muted' : 'border-border hover:bg-muted',
+                            )}
+                          >
+                            <ImageIcon className="mb-0.5 h-4 w-4" aria-hidden />
+                            تلقائي
+                          </button>
+                          {selectedCategory.images.slice(0, 12).map((img) => (
+                            <button
+                              key={img}
+                              type="button"
+                              role="radio"
+                              aria-checked={catCur.image === img}
+                              onClick={() => patchCategory({ image: img })}
+                              className={cn(
+                                'h-16 w-16 overflow-hidden rounded-lg border-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                catCur.image === img ? 'border-primary' : 'border-border hover:border-primary/50',
+                              )}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={img} alt="" className="h-full w-full object-cover" loading="lazy" />
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input ref={catFileRef} type="file" accept="image/*" className="sr-only" onChange={pickCategoryFile} aria-label="رفع صورة للقسم" />
+                          <Button type="button" variant="outline" size="sm" disabled={uploadingCat} onClick={() => catFileRef.current?.click()}>
+                            {uploadingCat ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Upload className="ml-2 h-4 w-4" />}
+                            رفع صورة
+                          </Button>
+                          <Input
+                            dir="ltr"
+                            value={catCur.image ?? ''}
+                            onChange={(e) => patchCategory({ image: e.target.value.trim() || undefined })}
+                            placeholder="https://… أو /images/…"
+                            className="h-9 max-w-sm flex-1"
+                            aria-label="رابط صورة القسم"
+                          />
+                        </div>
+                      </section>
+
+                      <div className="border-t border-border pt-5">
+                        <CardControls
+                          kind="category"
+                          value={catCur}
+                          base={resolveCardSettings('category', saved.category)}
+                          onChange={patchCategory}
+                          onReset={() => setCatDraft((d) => ({ ...d, [selectedCategory.id]: {} }))}
+                        />
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader className="space-y-3">
+                      <CardTitle className="text-base">المعاينة</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div aria-hidden className="pointer-events-none mx-auto w-40 select-none">
+                        <CategoryCard
+                          category={selectedCategory}
+                          settings={resolveCardSettings('category', saved.category, catCur)}
+                        />
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              ) : (
+                <p className="py-16 text-center text-muted-foreground">مفيش أقسام لسه — أضف لوحات بتصنيفات الأول</p>
+              )}
             </div>
           )}
 

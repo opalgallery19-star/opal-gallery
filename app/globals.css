@@ -320,3 +320,19 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ── ألوان الكروت اللي بيختارها الأدمن (/admin/cards) ──
+   بتتطبّق في الوضع الفاتح بس. في الدارك مود الكارت بياخد ألوان الثيم الداكن
+   مهما كان اللون المحفوظ، عشان الخلفية والخط مايتبوظوش. */
+.cc-bg { background-color: var(--cc-bg, hsl(var(--card))); }
+.cc-title { color: var(--cc-title, hsl(var(--card-foreground))); }
+.cc-price { color: var(--cc-price, var(--cc-price-default, hsl(var(--highlight)))); }
+.cc-img-bg { background-color: var(--cc-img-bg, hsl(var(--muted))); }
+.dark .cc-bg { background-color: hsl(var(--card)); }
+.dark .cc-title { color: hsl(var(--card-foreground)); }
+.dark .cc-price { color: var(--cc-price-default, hsl(var(--highlight))); }
+.dark .cc-img-bg { background-color: hsl(var(--muted)); }
+
+/* وصف اللوحة: اللون اللي اختاره الأدمن بيظهر في اللايت بس، والدارك مود بياخد لون الثيم */
+.pd-desc { color: var(--pd-color, hsl(var(--muted-foreground))); }
+.dark .pd-desc { color: hsl(var(--foreground) / 0.85); }

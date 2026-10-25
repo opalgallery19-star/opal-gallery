@@ -3,6 +3,7 @@
 import useSWR from 'swr'
 import { supabase } from '@/lib/supabase'
 import {
+  CATEGORY_ROW_PREFIX,
   normalizeCardSettings,
   resolveCardSettings,
   type CardKind,
@@ -10,28 +11,49 @@ import {
   type ResolvedCardSettings,
 } from '@/lib/card-settings'
 
-type AllSettings = Partial<Record<CardKind, CardSettings>>
+type AllSettings = {
+  kinds: Partial<Record<CardKind, CardSettings>>
+  /** تخصيص كل قسم لوحده (صفوف id = 'category:<القسم>') */
+  categories: Record<string, CardSettings>
+}
+
+const EMPTY: AllSettings = { kinds: {}, categories: {} }
 
 async function fetchAll(): Promise<AllSettings> {
   try {
     const { data, error } = await supabase.from('card_settings').select('id, settings')
-    if (error || !data) return {} // الجدول لسه ما اتعملش → الشكل الافتراضي
-    const out: AllSettings = {}
-    for (const row of data as { id: CardKind; settings: unknown }[]) out[row.id] = normalizeCardSettings(row.settings)
+    if (error || !data) return EMPTY // الجدول لسه ما اتعملش → الشكل الافتراضي
+    const out: AllSettings = { kinds: {}, categories: {} }
+    for (const row of data as { id: string; settings: unknown }[]) {
+      if (row.id.startsWith(CATEGORY_ROW_PREFIX)) {
+        out.categories[row.id.slice(CATEGORY_ROW_PREFIX.length)] = normalizeCardSettings(row.settings)
+      } else if (row.id === 'home' || row.id === 'shop' || row.id === 'category') {
+        out.kinds[row.id] = normalizeCardSettings(row.settings)
+      }
+    }
     return out
   } catch {
-    return {}
+    return EMPTY
   }
+}
+
+function useAllCardSettings(): AllSettings {
+  const { data } = useSWR('card_settings', fetchAll, { revalidateOnFocus: false, dedupingInterval: 60_000 })
+  return data ?? EMPTY
 }
 
 /** إعدادات الكل لنوع كارت (من الداتابيز، متخزنة في الذاكرة طول الجلسة) */
 export function useGlobalCardSettings(kind: CardKind): CardSettings | undefined {
-  const { data } = useSWR('card_settings', fetchAll, { revalidateOnFocus: false, dedupingInterval: 60_000 })
-  return data?.[kind]
+  return useAllCardSettings().kinds[kind]
+}
+
+/** تخصيص قسم بعينه (لو الأدمن عدّله من /admin/cards ← كل قسم لوحده) */
+export function useCategoryOverride(categoryId: string): CardSettings | undefined {
+  return useAllCardSettings().categories[categoryId]
 }
 
 /**
- * الإعدادات النهائية للكارت: الافتراضي ← إعدادات الكل ← تخصيص اللوحة.
+ * الإعدادات النهائية للكارت: الافتراضي ← إعدادات الكل ← تخصيص اللوحة/القسم.
  * `forced` بيتستخدم في معاينة الأدمن (إعدادات جاهزة من غير ما نقرا من الداتابيز).
  */
 export function useCardSettings(

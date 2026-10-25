@@ -32,7 +32,7 @@ export default function WishlistPage() {
 
   if (!isHydrated || !isAuthenticated) {
     return (
-      <div className="min-h-screen flex flex-col" style={{ background: '#F8F4EA' }}>
+      <div className="min-h-screen flex flex-col bg-background text-foreground">
         <Header />
         <main className="flex-1 py-10">
           <div className="container mx-auto px-4 max-w-6xl">
@@ -50,37 +50,25 @@ export default function WishlistPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: '#F8F4EA' }}>
+    <div className="min-h-screen flex flex-col bg-background text-foreground">
       <Header />
 
       <main className="flex-1">
         {/* ── HERO ── */}
-        <section className="relative py-16 overflow-hidden" style={{ background: '#0A1729' }}>
-          <div style={{
-            position: 'absolute', inset: 0,
-            backgroundImage: 'radial-gradient(circle, rgba(201,168,76,0.12) 1px, transparent 1px)',
+        <section className="relative overflow-hidden border-b border-border bg-card py-14">
+          <div className="pointer-events-none absolute inset-0 opacity-60" style={{
+            backgroundImage: 'radial-gradient(circle, hsl(var(--highlight) / 0.14) 1px, transparent 1px)',
             backgroundSize: '28px 28px',
           }} />
-          <div style={{
-            position: 'absolute', bottom: 0, left: 0, right: 0, height: 3,
-            background: 'linear-gradient(90deg, #0A1729, #C9A84C, #E8C96A, #C9A84C, #0A1729)',
-          }} />
-          <div className="relative z-10 container mx-auto px-4 text-center">
-            <span style={{
-              fontSize: 11, letterSpacing: 5, color: '#C9A84C',
-              display: 'block', marginBottom: 16, fontWeight: 500,
-            }}>
+          <div className="relative z-10 mx-auto max-w-6xl px-4 text-center">
+            <span className="mb-4 block text-[11px] font-medium tracking-[5px] text-highlight">
               YOUR SAVED PIECES
             </span>
-            <h1 style={{
-              fontFamily: 'serif', fontSize: 'clamp(1.8rem, 4vw, 2.6rem)',
-              fontWeight: 700, color: '#FFFFFF', marginBottom: 12,
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12,
-            }}>
-              <Heart style={{ width: 28, height: 28, color: '#C9A84C' }} fill="#C9A84C" />
+            <h1 className="mb-3 flex items-center justify-center gap-3 text-3xl font-extrabold text-foreground sm:text-4xl">
+              <Heart className="h-7 w-7 fill-highlight text-highlight" />
               المفضلة
             </h1>
-            <p style={{ fontSize: 15, color: 'rgba(245,240,224,0.75)' }}>
+            <p className="text-[15px] text-muted-foreground">
               {loading
                 ? 'جاري تحميل مفضلتك...'
                 : `لديك ${items.length} منتج${items.length !== 1 ? 'ات' : ''} محفوظ${items.length !== 1 ? 'ة' : ''}`}
@@ -99,21 +87,15 @@ export default function WishlistPage() {
               </div>
             ) : items.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-24 text-center">
-                <Heart className="h-16 w-16 mb-4" style={{ color: '#E0D5B0' }} />
-                <h2 style={{ fontFamily: 'serif', fontSize: 22, fontWeight: 700, color: '#0D1F3C', marginBottom: 8 }}>
+                <Heart className="mb-4 h-16 w-16 text-border" />
+                <h2 className="mb-2 text-[22px] font-bold text-foreground">
                   مفضلتك فارغة
                 </h2>
-                <p style={{ color: '#888', marginBottom: 24, maxWidth: 380 }}>
+                <p className="mb-6 max-w-[380px] text-muted-foreground">
                   اضغط على أيقونة القلب ❤️ على أي لوحة يعجبك تصميمها عشان تحفظها هنا وترجعلها وقت ما تحب.
                 </p>
                 <Link href="/shop">
-                  <button style={{
-                    background: '#C9A84C', color: '#1A1209',
-                    border: 'none', padding: '12px 32px',
-                    fontSize: 14, fontWeight: 700, letterSpacing: 0.5,
-                    cursor: 'pointer', display: 'inline-flex',
-                    alignItems: 'center', gap: 8,
-                  }}>
+                  <button className="inline-flex cursor-pointer items-center gap-2 bg-brand px-8 py-3 text-sm font-bold tracking-wide text-brand-foreground transition hover:brightness-95">
                     تصفح المتجر
                     <ArrowLeft className="h-4 w-4" />
                   </button>

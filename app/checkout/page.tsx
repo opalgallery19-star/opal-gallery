@@ -511,7 +511,7 @@ export default function CheckoutPage() {
                     {appliedPromo && (
                       <>
                         <div className="flex justify-between">
-                          <span className="text-green-600 font-medium">- {formatPrice(discountAmount)}</span>
+                          <span className="text-green-600 dark:text-green-400 font-medium">- {formatPrice(discountAmount)}</span>
                           <span className="text-muted-foreground">خصم كوبون ({appliedPromo.code})</span>
                         </div>
                         <Separator />
@@ -581,7 +581,7 @@ export default function CheckoutPage() {
                   const isActive = step.id === currentStep
                   const isComplete = getStepIndex(currentStep) > index
                   return (
-                    <div key={step.id} className={`flex items-center gap-2 ${isActive ? 'text-primary' : isComplete ? 'text-green-600' : 'text-muted-foreground'}`}>
+                    <div key={step.id} className={`flex items-center gap-2 ${isActive ? 'text-primary' : isComplete ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'}`}>
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center ${isActive ? 'bg-primary text-primary-foreground' : isComplete ? 'bg-green-600 text-white' : 'bg-muted'}`}>
                         {isComplete ? <CheckCircle2 className="h-5 w-5" /> : <StepIcon className="h-4 w-4" />}
                       </div>
@@ -709,12 +709,7 @@ export default function CheckoutPage() {
                             id="city"
                             value={shippingData.city}
                             onChange={e => setShippingData({ ...shippingData, city: e.target.value })}
-                            style={{
-                              width: '100%', padding: '8px 12px', borderRadius: 8,
-                              border: '1px solid #e5e7eb', fontSize: 14,
-                              background: '#fff', color: shippingData.city ? '#111' : '#9ca3af',
-                              outline: 'none', cursor: 'pointer',
-                            }}
+                            className={`w-full cursor-pointer rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${shippingData.city ? 'text-foreground' : 'text-muted-foreground'}`}
                           >
                             <option value="">اختر محافظتك...</option>
                             {shippingRates.map(rate => (
@@ -727,18 +722,13 @@ export default function CheckoutPage() {
 
                         {/* ✅ بطاقة سعر الشحن تظهر تلقائياً بعد اختيار المحافظة */}
                         {shippingData.city && shippingCost !== null && (
-                          <div style={{
-                            display: 'flex', alignItems: 'center', gap: 10,
-                            background: shippingCost === 0 ? 'rgba(22,163,74,0.07)' : 'rgba(201,168,76,0.08)',
-                            border: shippingCost === 0 ? '1.5px solid #16a34a' : '1.5px solid #C9A84C',
-                            borderRadius: 8, padding: '10px 14px', marginTop: 6,
-                          }}>
-                            <Truck size={18} style={{ color: shippingCost === 0 ? '#16a34a' : '#C9A84C', flexShrink: 0 }} />
+                          <div className={`mt-1.5 flex items-center gap-2.5 rounded-lg border-[1.5px] px-3.5 py-2.5 ${shippingCost === 0 ? 'border-green-600 bg-green-600/10' : 'border-highlight bg-highlight/10'}`}>
+                            <Truck size={18} className={`flex-shrink-0 ${shippingCost === 0 ? 'text-green-600 dark:text-green-400 dark:text-green-400' : 'text-highlight'}`} />
                             <div>
-                              <p style={{ fontSize: 13, fontWeight: 700, color: shippingCost === 0 ? '#16a34a' : '#0A1729' }}>
+                              <p className={`text-[13px] font-bold ${shippingCost === 0 ? 'text-green-700 dark:text-green-400 dark:text-green-400' : 'text-foreground'}`}>
                                 {shippingCost === 0 ? '🎉 شحن مجاني لمحافظتك!' : `مصاريف الشحن إلى ${shippingData.city}: ${shippingCost.toLocaleString('ar-EG')} ج.م`}
                               </p>
-                              <p style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">
                                 سيُضاف للإجمالي عند التأكيد
                               </p>
                             </div>
@@ -746,7 +736,7 @@ export default function CheckoutPage() {
                         )}
 
                         {shippingData.city && shippingCost === null && (
-                          <p style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>
+                          <p className="mt-1 text-xs text-destructive">
                             ⚠️ هذه المحافظة غير متاحة للشحن حالياً — تواصل معنا
                           </p>
                         )}
@@ -784,7 +774,7 @@ export default function CheckoutPage() {
                             {paymentMethod === 'mobile_wallet' && (
                               <div className="mt-4 p-4 bg-muted rounded-lg space-y-4">
                                 <p className="text-sm">يرجى تحويل المبلغ الإجمالي إلى الرقم التالي:</p>
-                                <div className="bg-[#F7F4ED] text-[#142420] p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">01027482706</div>
+                                <div className="bg-card text-card-foreground p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">01027482706</div>
                                 <p className="text-xs text-muted-foreground">بعد إتمام التحويل، يرجى إرسال صورة الإيصال عبر واتساب لتوثيق طلبك.</p>
                                 <Button
                                   className="w-full bg-green-600 hover:bg-green-700 mt-2"
@@ -813,7 +803,7 @@ export default function CheckoutPage() {
                             {paymentMethod === 'instapay' && (
                               <div className="mt-4 p-4 bg-muted rounded-lg space-y-4">
                                 <p className="text-sm">يرجى تحويل المبلغ الإجمالي عبر إنستاباي إلى الحساب التالي:</p>
-                                <div className="bg-[#F7F4ED] text-[#142420] p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">
+                                <div className="bg-card text-card-foreground p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">
                                   zeyad — 01027482706
                                 </div>
                                 <p className="text-xs text-muted-foreground">بعد إتمام التحويل، يرجى إرسال صورة الإيصال عبر واتساب لتوثيق طلبك.</p>
@@ -846,14 +836,14 @@ export default function CheckoutPage() {
                       </CardHeader>
                       <CardContent>
                         {appliedPromo ? (
-                          <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg">
+                          <div className="flex items-center justify-between p-3 bg-green-600/10 border border-green-600/30 rounded-lg">
                             <button onClick={handleRemovePromo} className="text-muted-foreground hover:text-destructive transition-colors">
                               <X className="h-4 w-4" />
                             </button>
                             <div className="flex items-center gap-3">
                               <div className="text-right">
-                                <p className="text-sm font-bold text-green-700">{appliedPromo.code}</p>
-                                <p className="text-xs text-green-600">
+                                <p className="text-sm font-bold text-green-700 dark:text-green-400">{appliedPromo.code}</p>
+                                <p className="text-xs text-green-600 dark:text-green-400">
                                   وفّرت {appliedPromo.discount_type === 'percentage' ? `${appliedPromo.discount_value}%` : formatPrice(appliedPromo.discount_value)}
                                   {' '}= {formatPrice(discountAmount)}
                                 </p>
@@ -915,9 +905,9 @@ export default function CheckoutPage() {
                               <p>{shippingData.city}</p>
                               <p dir="ltr" className="text-left">{shippingData.phone}</p>
                               {/* ✅ سعر الشحن في صفحة المراجعة */}
-                              <div style={{ marginTop: 8, padding: '6px 10px', background: 'rgba(201,168,76,0.08)', borderRadius: 6, display: 'flex', justifyContent: 'space-between' }}>
-                                <span style={{ fontWeight: 700, color: '#C9A84C' }}>{shippingCost === 0 ? 'مجاني 🎉' : `${(shippingCost ?? 0).toLocaleString('ar-EG')} ج.م`}</span>
-                                <span style={{ color: '#6b7280', fontSize: 12 }}>مصاريف الشحن</span>
+                              <div className="mt-2 flex justify-between rounded-md bg-highlight/10 px-2.5 py-1.5">
+                                <span className="font-bold text-highlight">{shippingCost === 0 ? 'مجاني 🎉' : `${(shippingCost ?? 0).toLocaleString('ar-EG')} ج.م`}</span>
+                                <span className="text-xs text-muted-foreground">مصاريف الشحن</span>
                               </div>
                             </div>
                           </AccordionContent>
@@ -942,9 +932,9 @@ export default function CheckoutPage() {
                       </div>
 
                       {appliedPromo && (
-                        <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg">
-                          <span className="text-green-700 font-medium text-sm">- {formatPrice(discountAmount)}</span>
-                          <span className="flex items-center gap-2 text-sm text-green-700">
+                        <div className="flex items-center justify-between p-3 bg-green-600/10 border border-green-600/30 rounded-lg">
+                          <span className="text-green-700 dark:text-green-400 font-medium text-sm">- {formatPrice(discountAmount)}</span>
+                          <span className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
                             <Tag className="h-4 w-4" /> كوبون خصم: {appliedPromo.code}
                           </span>
                         </div>
@@ -1037,14 +1027,14 @@ export default function CheckoutPage() {
                           {shippingCost === null ? (
                             <span className="text-muted-foreground text-xs">اختر المحافظة</span>
                           ) : shippingCost === 0 ? (
-                            <span className="text-green-600 font-medium">مجاني 🎉</span>
+                            <span className="text-green-600 dark:text-green-400 font-medium">مجاني 🎉</span>
                           ) : (
-                            <span className="text-amber-600 font-medium">{formatPrice(shippingCost)}</span>
+                            <span className="text-amber-600 dark:text-amber-400 font-medium">{formatPrice(shippingCost)}</span>
                           )}
                         </div>
 
                         {appliedPromo && discountAmount > 0 && (
-                          <div className="flex justify-between text-green-600">
+                          <div className="flex justify-between text-green-600 dark:text-green-400">
                             <span>- {formatPrice(discountAmount)}</span>
                             <span className="flex items-center gap-1">
                               <Tag className="h-3 w-3" /> {appliedPromo.code}
@@ -1053,7 +1043,7 @@ export default function CheckoutPage() {
                         )}
 
                         {paymentMethod === 'mobile_wallet' && walletFee > 0 && (
-                          <div className="flex justify-between text-amber-600">
+                          <div className="flex justify-between text-amber-600 dark:text-amber-400">
                             <span>{formatPrice(walletFee)}</span>
                             <span>رسوم سحب المحفظة</span>
                           </div>
@@ -1076,7 +1066,7 @@ export default function CheckoutPage() {
                       )}
 
                       <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground pt-4 border-t">
-                        <Shield className="h-4 w-4 text-green-600" />
+                        <Shield className="h-4 w-4 text-green-600 dark:text-green-400" />
                         <span>معاملة آمنة 100%</span>
                       </div>
                     </div>

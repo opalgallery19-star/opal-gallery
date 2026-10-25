@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, Suspense } from 'react'
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
@@ -88,12 +88,20 @@ function ShopContent() {
   const artists = useMemo(() => getUniqueArtists(products), [products])
 
   const { minPrice, maxPrice } = useMemo(() => {
-    const prices = products.map(p => p.price)
+    const prices = products.map(p => Number(p.price)).filter(n => Number.isFinite(n))
+    if (prices.length === 0) return { minPrice: 0, maxPrice: 10000 }
     return {
-      minPrice: Math.min(...prices) || 0,
-      maxPrice: Math.max(...prices) || 10000,
+      minPrice: Math.floor(Math.min(...prices)),
+      maxPrice: Math.ceil(Math.max(...prices)),
     }
   }, [products])
+
+  // أول ما المنتجات تتحمل، نظبط نطاق السعر على الأسعار الحقيقية
+  // (قبل كده كان ثابت 0–10000 فأي لوحة أغلى من كده كانت بتختفي من المتجر)
+  const priceRangeTouched = useRef(false)
+  useEffect(() => {
+    if (!priceRangeTouched.current && products.length > 0) setPriceRange([minPrice, maxPrice])
+  }, [products.length, minPrice, maxPrice])
 
   const filteredProducts = useMemo(() => {
     let result = [...products]
@@ -101,10 +109,10 @@ function ShopContent() {
     if (searchQuery) {
       const query = searchQuery.toLowerCase()
       result = result.filter(p =>
-        p.titleAr.toLowerCase().includes(query) ||
-        p.title.toLowerCase().includes(query) ||
-        p.artistAr.toLowerCase().includes(query) ||
-        p.descriptionAr.toLowerCase().includes(query)
+        (p.titleAr || '').toLowerCase().includes(query) ||
+        (p.title || '').toLowerCase().includes(query) ||
+        (p.artistAr || '').toLowerCase().includes(query) ||
+        (p.descriptionAr || '').toLowerCase().includes(query)
       )
     }
 
@@ -167,6 +175,7 @@ function ShopContent() {
     setSelectedSizes([])
     setSelectedArtists([])
     setSelectedColors([])
+    priceRangeTouched.current = false
     setPriceRange([minPrice, maxPrice])
     setSortBy('featured')
   }
@@ -179,7 +188,8 @@ function ShopContent() {
       style: 'currency', currency: 'EGP', maximumFractionDigits: 0,
     }).format(price)
 
-  const FiltersContent = () => (
+  // عنصر JSX عادي (مش component) — لو كان component جوه الـ render كانت خانة البحث بتفقد الفوكس مع كل حرف
+  const filtersContent = (
     <div className="space-y-6">
       {/* البحث */}
       <div>
@@ -250,8 +260,8 @@ function ShopContent() {
                 className="w-8 h-8 rounded-full transition-transform"
                 style={{
                   backgroundColor: color.hex,
-                  border: isSelected ? '2px solid #C9A84C' : '2px solid rgba(0,0,0,0.12)',
-                  boxShadow: isSelected ? '0 0 0 2px rgba(201,168,76,0.35)' : 'none',
+                  border: isSelected ? '2px solid hsl(var(--highlight))' : '2px solid hsl(var(--border))',
+                  boxShadow: isSelected ? '0 0 0 2px hsl(var(--highlight) / 0.35)' : 'none',
                   transform: isSelected ? 'scale(1.12)' : 'scale(1)',
                 }}
               />
@@ -272,10 +282,13 @@ function ShopContent() {
         <Label className="mb-3 block">نطاق السعر</Label>
         <Slider
           value={priceRange}
-          onValueChange={(value) => setPriceRange(value as [number, number])}
+          onValueChange={(value) => {
+            priceRangeTouched.current = true
+            setPriceRange(value as [number, number])
+          }}
           min={minPrice}
-          max={maxPrice}
-          step={100}
+          max={Math.max(maxPrice, minPrice + 1)}
+          step={50}
           className="mb-4"
         />
         <div className="flex items-center justify-between text-sm text-muted-foreground">
@@ -351,63 +364,44 @@ function ShopContent() {
   )
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: '#F8F4EA' }}>
+    <div className="min-h-screen flex flex-col bg-background text-foreground">
       <Header />
 
       <main className="flex-1">
 
         {/* ── SHOP HEADER ── */}
-        <div style={{
-          background: '#0A1729',
-          borderBottom: '3px solid #C9A84C',
-          padding: '2rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 20,
-        }}>
-          <div style={{ width: 60, height: 60, borderRadius: '50%' }}>
-            <Image src="logo.png" alt="Opal Gallery" width={60} height={60} className="object-cover w-full h-full" />
-          </div>
-          <div>
-            <div style={{
-              fontFamily: 'serif', fontSize: '1.6rem',
-              fontWeight: 700, color: '#F5F0E0', letterSpacing: 1,
-            }}>
-              Opal Gallery — المتجر
+        <div className="border-b border-border bg-card">
+          <div className="mx-auto flex max-w-7xl items-center gap-5 px-4 py-8 sm:px-6 lg:px-8">
+            <div className="h-[60px] w-[60px] flex-shrink-0 overflow-hidden rounded-full border border-border bg-muted">
+              <Image src="/logo.png" alt="Opal Gallery" width={60} height={60} className="h-full w-full object-cover" />
             </div>
-            <div style={{ fontSize: 13, color: 'rgba(201,168,76,0.8)', marginTop: 4 }}>
-              اكتشف مجموعتنا من {products.length} لوحة فنية راقية
+            <div className="min-w-0">
+              <h1 className="text-xl font-extrabold text-foreground sm:text-2xl">
+                Opal Gallery — المتجر
+              </h1>
+              <p className="mt-1 text-sm text-highlight">
+                اكتشف مجموعتنا من {products.length} لوحة فنية راقية
+              </p>
             </div>
           </div>
         </div>
 
         {/* خط ذهبي */}
-        <div style={{ height: 1, background: 'linear-gradient(90deg, #F8F4EA, #C9A84C, #F8F4EA)' }} />
+        <div style={{ height: 1, background: 'linear-gradient(90deg, transparent, hsl(var(--highlight)), transparent)' }} />
 
-        <div className="container mx-auto px-4 py-8">
+        <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
           <div className="flex flex-col lg:flex-row gap-8">
 
             {/* ── SIDEBAR ── */}
             <aside className="hidden lg:block w-64 flex-shrink-0">
-              <div style={{
-                position: 'sticky', top: 90,
-                background: '#FFFFFF',
-                border: '1px solid #E0D5B0',
-              }}>
-                <div style={{
-                  background: '#0A1729',
-                  padding: '1rem 1.5rem',
-                  borderBottom: '2px solid #C9A84C',
-                }}>
-                  <span style={{
-                    fontFamily: 'serif', fontSize: 11,
-                    letterSpacing: 4, color: '#C9A84C', fontWeight: 700,
-                  }}>
+              <div className="sticky top-[90px] border border-border bg-card">
+                <div className="border-b-2 border-highlight bg-secondary px-6 py-4">
+                  <span className="text-[11px] font-bold tracking-[4px] text-highlight">
                     F I L T E R S
                   </span>
                 </div>
                 <div style={{ padding: '1.5rem' }}>
-                  <FiltersContent />
+                  {filtersContent}
                 </div>
               </div>
             </aside>
@@ -416,14 +410,7 @@ function ShopContent() {
             <div className="flex-1">
 
               {/* sort bar */}
-              <div style={{
-                display: 'flex', alignItems: 'center',
-                justifyContent: 'space-between',
-                background: '#FFFFFF',
-                border: '1px solid #E0D5B0',
-                padding: '12px 20px',
-                marginBottom: 24,
-              }}>
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-border bg-card px-5 py-3">
                 <div className="flex items-center gap-4">
                   <Sheet>
                     <SheetTrigger asChild>
@@ -436,23 +423,16 @@ function ShopContent() {
                     <SheetContent side="right" className="w-80">
                       <SheetHeader><SheetTitle>الفلاتر</SheetTitle></SheetHeader>
                       <div className="mt-6 overflow-y-auto max-h-[calc(100vh-8rem)]">
-                        <FiltersContent />
+                        {filtersContent}
                       </div>
                     </SheetContent>
                   </Sheet>
 
-                  <span style={{ fontSize: 13, color: '#888' }}>
+                  <span className="text-[13px] text-muted-foreground">
                     {filteredProducts.length} نتيجة
                     {/* ✅ إشارة بصرية عند تفعيل "وصل حديثاً" */}
                     {sortBy === 'new-arrivals' && (
-                      <span style={{
-                        marginRight: 8,
-                        display: 'inline-flex', alignItems: 'center', gap: 4,
-                        background: 'rgba(10,23,41,0.07)',
-                        border: '1px solid rgba(201,168,76,0.3)',
-                        color: '#A07830', fontSize: 11,
-                        padding: '2px 8px',
-                      }}>
+                      <span className="mr-2 inline-flex items-center gap-1 border border-highlight/30 bg-highlight/10 px-2 py-0.5 text-[11px] text-highlight">
                         ✦ المضاف حديثاً فقط
                       </span>
                     )}
@@ -461,12 +441,7 @@ function ShopContent() {
 
                 {/* ✅ Select مع خيار "المضاف حديثاً" */}
                 <Select value={sortBy} onValueChange={(value) => setSortBy(value as SortOption)}>
-                  <SelectTrigger style={{
-                    width: 220,
-                    background: '#F8F4EA',
-                    border: '1px solid #E0D5B0',
-                    color: '#0D1F3C',
-                  }}>
+                  <SelectTrigger className="w-full border-border bg-background text-foreground sm:w-[220px]">
                     <SelectValue placeholder="الترتيب" />
                   </SelectTrigger>
                   <SelectContent>
@@ -480,12 +455,9 @@ function ShopContent() {
               </div>
 
               {/* products grid */}
-              <div
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1"
-                style={{ background: 'rgba(201,168,76,0.15)' }}
-              >
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredProducts.length === 0 ? (
-                  <div className="col-span-3 text-center py-20" style={{ color: '#888', background: '#F8F4EA' }}>
+                  <div className="col-span-full bg-background py-20 text-center text-muted-foreground">
                     {sortBy === 'new-arrivals'
                       ? 'لا توجد منتجات مضافة حديثاً حالياً'
                       : 'لا توجد منتجات مطابقة'
@@ -493,7 +465,7 @@ function ShopContent() {
                   </div>
                 ) : (
                   filteredProducts.map((product) => (
-                    <div key={product.id} style={{ background: '#FFFFFF' }}>
+                    <div key={product.id}>
                       <ProductCard product={product} />
                     </div>
                   ))
@@ -512,7 +484,7 @@ function ShopContent() {
 
 export default function ShopPage() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-background"><div className="h-10 w-10 animate-spin rounded-full border-2 border-border border-t-highlight" role="status" aria-label="جاري التحميل" /></div>}>
       <ShopContent />
     </Suspense>
   )
