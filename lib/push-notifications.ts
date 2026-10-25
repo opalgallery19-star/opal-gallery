@@ -95,7 +95,12 @@ export async function notifyAdminOfVisit(visitorName?: string | null, path?: str
     await fetch('/api/push/notify-visit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ visitorName: visitorName || null, path: path || null }),
+      body: JSON.stringify({
+        visitorName: visitorName || null,
+        path: path || null,
+        referrer: typeof document !== 'undefined' ? document.referrer || null : null,
+        sessionId: typeof localStorage !== 'undefined' ? localStorage.getItem('opal_session_id') : null,
+      }),
       // ✅ يضمن إن الطلب يكمل ويوصل حتى لو الزائر قفل التاب أو انتقل
       // لصفحة تانية فورًا بعد ما دخل — من غير keepalive المتصفح ممكن
       // يلغي الطلب قبل ما يوصل للسيرفر
