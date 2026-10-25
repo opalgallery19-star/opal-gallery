@@ -46,7 +46,7 @@ function getDevice(): string | null {
 
 // مصدر الزيارة بيتحدد مرة واحدة في أول صفحة في الجلسة
 // (بعد كده الـ referrer بيبقى الموقع نفسه)
-function getSource(): string {
+export function getSource(): string {
   if (typeof window === 'undefined') return 'دخول مباشر'
   const cached = sessionStorage.getItem(SOURCE_KEY)
   if (cached) return cached
@@ -55,8 +55,21 @@ function getSource(): string {
   const utm = new URLSearchParams(window.location.search).get('utm_source')
   const ref = document.referrer
 
+  // المتصفحات الداخلية للتطبيقات (تيك توك، إنستجرام...) غالبًا مبتبعتش referrer،
+  // فبنتعرف عليها من نوع المتصفح نفسه
+  const ua = navigator.userAgent
+  let inApp: string | null = null
+  if (/musical_ly|BytedanceWebview|TikTok|trill/i.test(ua)) inApp = 'TikTok'
+  else if (/Instagram/i.test(ua)) inApp = 'Instagram'
+  else if (/FBAN|FBAV|FB_IAB|FBIOS/i.test(ua)) inApp = 'Facebook'
+  else if (/Snapchat/i.test(ua)) inApp = 'Snapchat'
+  else if (/Twitter/i.test(ua)) inApp = 'Twitter'
+  else if (/Pinterest/i.test(ua)) inApp = 'Pinterest'
+
   if (utm) {
     source = utm
+  } else if (inApp) {
+    source = inApp
   } else if (ref) {
     if (/instagram/i.test(ref)) source = 'Instagram'
     else if (/facebook|fb\./i.test(ref)) source = 'Facebook'
