@@ -14,6 +14,68 @@ function getSessionId(): string {
   return sessionId
 }
 
+
+const GEO_KEY = 'opal_geo'
+const SOURCE_KEY = 'opal_source'
+
+// المكان التقريبي من /api/geo — بيتخزن في الجلسة فمبيتطلبش في كل صفحة
+async function getGeo(): Promise<{ country: string | null; city: string | null }> {
+  if (typeof window === 'undefined') return { country: null, city: null }
+  try {
+    const cached = sessionStorage.getItem(GEO_KEY)
+    if (cached) return JSON.parse(cached)
+    const res = await fetch('/api/geo', { cache: 'no-store' })
+    if (!res.ok) return { country: null, city: null }
+    const geo = await res.json()
+    const value = { country: geo.country ?? null, city: geo.city ?? null }
+    sessionStorage.setItem(GEO_KEY, JSON.stringify(value))
+    return value
+  } catch {
+    return { country: null, city: null }
+  }
+}
+
+function getDevice(): string | null {
+  if (typeof navigator === 'undefined') return null
+  const ua = navigator.userAgent
+  if (/iPhone|iPad/i.test(ua)) return 'آيفون'
+  if (/Android/i.test(ua)) return 'أندرويد'
+  if (/Windows|Macintosh|Linux/i.test(ua)) return 'كمبيوتر'
+  return 'جهاز'
+}
+
+// مصدر الزيارة بيتحدد مرة واحدة في أول صفحة في الجلسة
+// (بعد كده الـ referrer بيبقى الموقع نفسه)
+function getSource(): string {
+  if (typeof window === 'undefined') return 'دخول مباشر'
+  const cached = sessionStorage.getItem(SOURCE_KEY)
+  if (cached) return cached
+
+  let source = 'دخول مباشر'
+  const utm = new URLSearchParams(window.location.search).get('utm_source')
+  const ref = document.referrer
+
+  if (utm) {
+    source = utm
+  } else if (ref) {
+    if (/instagram/i.test(ref)) source = 'Instagram'
+    else if (/facebook|fb\./i.test(ref)) source = 'Facebook'
+    else if (/google/i.test(ref)) source = 'Google'
+    else if (/tiktok/i.test(ref)) source = 'TikTok'
+    else {
+      try {
+        const host = new URL(ref).hostname
+        if (host !== window.location.hostname) source = host
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  sessionStorage.setItem(SOURCE_KEY, source)
+  return source
+}
+
 type EventType = 'page_view' | 'product_click' | 'add_to_cart'
 
 interface TrackPayload {
@@ -29,6 +91,8 @@ async function trackEvent(eventType: EventType, payload: TrackPayload = {}) {
     const { data: { user } } = await supabase.auth.getUser()
     if (user?.email === 'zeyadekramy4@gmail.com') return
 
+    const geo = await getGeo()
+
     await supabase.from('analytics_events').insert({
       event_type: eventType,
       session_id: getSessionId(),
@@ -37,6 +101,10 @@ async function trackEvent(eventType: EventType, payload: TrackPayload = {}) {
       product_title: payload.productTitle ?? null,
       user_id: payload.userId ?? null,
       user_name: payload.userName ?? null,
+      country: geo.country,
+      city: geo.city,
+      device: getDevice(),
+      source: getSource(),
     })
   } catch (err) {
     console.error('Analytics tracking failed:', err)
