@@ -6,6 +6,7 @@
 // - حفظ/حذف الاشتراك في جدول push_subscriptions
 
 import { supabase } from '@/lib/supabase'
+import { getSource } from '@/lib/analytics'
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || ''
 
@@ -98,6 +99,7 @@ export async function notifyAdminOfVisit(visitorName?: string | null, path?: str
       body: JSON.stringify({
         visitorName: visitorName || null,
         path: path || null,
+        source: getSource(),
         referrer: typeof document !== 'undefined' ? document.referrer || null : null,
         sessionId: typeof localStorage !== 'undefined' ? localStorage.getItem('opal_session_id') : null,
       }),
