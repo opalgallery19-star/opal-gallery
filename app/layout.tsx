@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next'
 import { Tajawal, Amiri } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
-import { Toaster } from 'sonner'
+import { Toaster } from '@/components/ui/sonner'
+import { ThemeProvider } from '@/components/theme-provider'
 import './globals.css'
 import { AuthSync } from '@/components/auth-sync'
 import { PageTracker } from '@/components/page-tracker'
@@ -53,7 +54,10 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 export const viewport: Viewport = {
-  themeColor: '#C9A227',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: 'hsl(43 29% 96%)' },
+    { media: '(prefers-color-scheme: dark)', color: 'hsl(220 25% 5%)' },
+  ],
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
@@ -65,9 +69,9 @@ export default async function RootLayout({
   children: React.ReactNode
 }>) {
   const settings = await getSiteSettings()
-  // بنحقن الألوان كـ <style> جوه <head> عشان تغلب القيم الافتراضية
-  // الموجودة في globals.css، من غير ما نلمس ملف الـ CSS نفسه، وقبل
-  // ما أي حاجة تترسم (يمنع أي "فلاش" بلون قديم)
+  // بنحقن ألوان إعدادات الموقع كـ <style> جوه <head> قبل أي رسم (يمنع الفلاش).
+  // مهم: الألوان دي بتطبَّق على الوضع الفاتح فقط (:root:not(.dark))،
+  // عشان رموز .dark في globals.css تفضل هي الأقوى في الوضع الداكن.
   const cssVars = colorsToCssVarString(settings.colors)
 
   return (
@@ -76,31 +80,29 @@ export default async function RootLayout({
       dir="rtl"
       translate="no"
       className={`${tajawal.variable} ${amiri.variable} bg-background notranslate`}
+      suppressHydrationWarning
     >
       <head>
         <meta name="google" content="notranslate" />
-        <style dangerouslySetInnerHTML={{ __html: `:root { ${cssVars} }` }} />
+        <style dangerouslySetInnerHTML={{ __html: `:root:not(.dark) { ${cssVars} }` }} />
       </head>
       <body className="font-sans antialiased min-h-screen">
-        <SiteSettingsProvider settings={settings}>
-          <AuthSync />
-          <PageTracker />
-          {children}
-          <InstallPrompt />
-          <OpenInBrowserPrompt />
-          <NotificationPermissionPrompt />
-        </SiteSettingsProvider>
-        <Toaster 
-          position="top-center"
-          toastOptions={{
-            style: {
-              background: 'hsl(var(--card))',
-              color: 'hsl(var(--card-foreground))',
-              border: '1px solid hsl(var(--border))',
-            },
-          }}
-          dir="rtl"
-        />
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+        >
+          <SiteSettingsProvider settings={settings}>
+            <AuthSync />
+            <PageTracker />
+            {children}
+            <InstallPrompt />
+            <OpenInBrowserPrompt />
+            <NotificationPermissionPrompt />
+          </SiteSettingsProvider>
+          <Toaster position="top-center" dir="rtl" />
+        </ThemeProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

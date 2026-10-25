@@ -3,86 +3,124 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Fann Home - Luxury Art Gallery Theme: Cream, Gold, and Dark Charcoal */
+/* Art gallery theme — light: warm paper + deep green / dark: ink + soft gold.
+   All colour tokens are HSL triplets ("H S% L%") so they work with hsl(var(--x) / alpha). */
 :root {
-  /* Core palette */
-  --cream: 48 30% 96%;
-  --cream-dark: 45 25% 92%;
+  /* Legacy palette (still referenced by admin/other pages) */
+  --cream: 43 29% 96%;
+  --cream-dark: 40 22% 91%;
   --gold: 43 74% 49%;
   --gold-light: 45 80% 60%;
   --gold-dark: 40 70% 40%;
-  --charcoal: 220 10% 18%;
-  --charcoal-light: 220 8% 28%;
-  
-  /* Design tokens */
-  --background: 48 30% 96%;
-  --foreground: 220 10% 18%;
+  --charcoal: 160 10% 12%;
+  --charcoal-light: 160 8% 24%;
+
+  /* Core tokens */
+  --background: 43 29% 96%;
+  --foreground: 160 12% 9%;
   --card: 0 0% 100%;
-  --card-foreground: 220 10% 18%;
+  --card-foreground: 160 12% 9%;
   --popover: 0 0% 100%;
-  --popover-foreground: 220 10% 18%;
-  --primary: 43 74% 49%;
+  --popover-foreground: 160 12% 9%;
+  --primary: 163 31% 18%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 45 25% 92%;
-  --secondary-foreground: 220 10% 18%;
-  --muted: 45 20% 94%;
-  --muted-foreground: 220 8% 45%;
-  --accent: 43 74% 49%;
+  --secondary: 40 22% 91%;
+  --secondary-foreground: 160 12% 9%;
+  --muted: 40 22% 91%;
+  --muted-foreground: 160 6% 38%;
+  --accent: 163 31% 18%;
   --accent-foreground: 0 0% 100%;
-  --destructive: 0 84% 60%;
+  --destructive: 0 72% 46%;
   --destructive-foreground: 0 0% 100%;
-  --border: 45 15% 85%;
-  --input: 45 15% 85%;
-  --ring: 43 74% 49%;
-  --chart-1: 43 74% 49%;
-  --chart-2: 40 70% 40%;
-  --chart-3: 220 10% 18%;
-  --chart-4: 45 80% 60%;
-  --chart-5: 48 30% 80%;
+  --border: 40 16% 86%;
+  --input: 40 16% 86%;
+  --ring: 163 31% 30%;
+  --chart-1: 163 31% 18%;
+  --chart-2: 72 26% 27%;
+  --chart-3: 40 22% 60%;
+  --chart-4: 38 60% 50%;
+  --chart-5: 160 6% 38%;
   --radius: 0.5rem;
-  --sidebar: 220 10% 18%;
-  --sidebar-foreground: 48 30% 96%;
-  --sidebar-primary: 43 74% 49%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 220 8% 28%;
-  --sidebar-accent-foreground: 48 30% 96%;
-  --sidebar-border: 220 8% 28%;
-  --sidebar-ring: 43 74% 49%;
+  --sidebar: 160 12% 12%;
+  --sidebar-foreground: 43 29% 96%;
+  --sidebar-primary: 37 63% 67%;
+  --sidebar-primary-foreground: 160 12% 9%;
+  --sidebar-accent: 160 8% 22%;
+  --sidebar-accent-foreground: 43 29% 96%;
+  --sidebar-border: 160 8% 22%;
+  --sidebar-ring: 37 63% 67%;
+
+  /* Brand / home-page tokens (NOT overridable from site settings) */
+  --brand: 163 31% 18%;               /* CTA fill */
+  --brand-foreground: 0 0% 100%;
+  --highlight: 72 28% 27%;            /* accent text/links on the page background */
+  --badge: 72 26% 27%;                /* discount badge */
+  --badge-foreground: 0 0% 100%;
+  --surface-muted: 40 22% 91%;        /* feature cards / "why" container */
+  --header: 43 29% 96%;
+  --hero-overlay: 43 29% 96%;         /* gradient colour that keeps hero text readable */
+  --wall-from: 38 30% 84%;
+  --wall-to: 40 36% 93%;
+  --lamp: 38 92% 68%;
+  --frame: 28 48% 24%;
+  --frame-light: 36 62% 46%;
+  --banner: 163 30% 11%;
+  --banner-foreground: 40 30% 95%;
+  --banner-button: 38 38% 82%;
+  --banner-button-foreground: 163 30% 11%;
 }
 
 .dark {
-  --background: 220 10% 12%;
-  --foreground: 48 30% 96%;
-  --card: 220 10% 15%;
-  --card-foreground: 48 30% 96%;
-  --popover: 220 10% 15%;
-  --popover-foreground: 48 30% 96%;
-  --primary: 43 74% 49%;
-  --primary-foreground: 220 10% 12%;
-  --secondary: 220 8% 22%;
-  --secondary-foreground: 48 30% 96%;
-  --muted: 220 8% 22%;
-  --muted-foreground: 48 20% 70%;
-  --accent: 43 74% 49%;
-  --accent-foreground: 220 10% 12%;
-  --destructive: 0 70% 50%;
-  --destructive-foreground: 48 30% 96%;
-  --border: 220 8% 25%;
-  --input: 220 8% 25%;
-  --ring: 43 74% 49%;
-  --chart-1: 43 74% 49%;
-  --chart-2: 45 80% 60%;
-  --chart-3: 48 30% 80%;
-  --chart-4: 40 70% 40%;
-  --chart-5: 220 8% 40%;
-  --sidebar: 220 10% 10%;
-  --sidebar-foreground: 48 30% 96%;
-  --sidebar-primary: 43 74% 49%;
-  --sidebar-primary-foreground: 220 10% 10%;
-  --sidebar-accent: 220 8% 20%;
-  --sidebar-accent-foreground: 48 30% 96%;
-  --sidebar-border: 220 8% 20%;
-  --sidebar-ring: 43 74% 49%;
+  --background: 220 25% 5%;
+  --foreground: 40 30% 94%;
+  --card: 216 18% 8%;
+  --card-foreground: 40 30% 94%;
+  --popover: 216 18% 8%;
+  --popover-foreground: 40 30% 94%;
+  --primary: 37 63% 67%;
+  --primary-foreground: 220 25% 6%;
+  --secondary: 216 14% 13%;
+  --secondary-foreground: 40 30% 94%;
+  --muted: 216 14% 13%;
+  --muted-foreground: 38 14% 68%;
+  --accent: 37 63% 67%;
+  --accent-foreground: 220 25% 6%;
+  --destructive: 0 68% 52%;
+  --destructive-foreground: 40 30% 94%;
+  --border: 216 12% 17%;
+  --input: 216 12% 17%;
+  --ring: 37 63% 67%;
+  --chart-1: 37 63% 67%;
+  --chart-2: 38 70% 55%;
+  --chart-3: 40 30% 80%;
+  --chart-4: 30 55% 40%;
+  --chart-5: 216 12% 40%;
+  --sidebar: 220 25% 4%;
+  --sidebar-foreground: 40 30% 94%;
+  --sidebar-primary: 37 63% 67%;
+  --sidebar-primary-foreground: 220 25% 6%;
+  --sidebar-accent: 216 14% 13%;
+  --sidebar-accent-foreground: 40 30% 94%;
+  --sidebar-border: 216 12% 15%;
+  --sidebar-ring: 37 63% 67%;
+
+  --brand: 37 63% 67%;
+  --brand-foreground: 220 25% 6%;
+  --highlight: 37 63% 67%;
+  --badge: 37 63% 67%;
+  --badge-foreground: 220 25% 6%;
+  --surface-muted: 216 16% 7%;
+  --header: 220 25% 5%;
+  --hero-overlay: 220 25% 4%;
+  --wall-from: 220 22% 5%;
+  --wall-to: 24 30% 9%;
+  --lamp: 35 88% 56%;
+  --frame: 30 52% 22%;
+  --frame-light: 38 66% 42%;
+  --banner: 220 25% 5%;
+  --banner-foreground: 40 30% 94%;
+  --banner-button: 37 63% 67%;
+  --banner-button-foreground: 220 25% 6%;
 }
 
 @theme inline {
@@ -125,14 +163,32 @@
   --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
   --color-sidebar-border: hsl(var(--sidebar-border));
   --color-sidebar-ring: hsl(var(--sidebar-ring));
-  /* Custom theme colors */
-  --color-gold: hsl(43 74% 49%);
-  --color-gold-light: hsl(45 80% 60%);
-  --color-gold-dark: hsl(40 70% 40%);
-  --color-cream: hsl(48 30% 96%);
-  --color-cream-dark: hsl(45 25% 92%);
-  --color-charcoal: hsl(220 10% 18%);
-  --color-charcoal-light: hsl(220 8% 28%);
+  /* Legacy custom colours (kept for pages that still use them) */
+  --color-gold: hsl(var(--gold));
+  --color-gold-light: hsl(var(--gold-light));
+  --color-gold-dark: hsl(var(--gold-dark));
+  --color-cream: hsl(var(--cream));
+  --color-cream-dark: hsl(var(--cream-dark));
+  --color-charcoal: hsl(var(--charcoal));
+  --color-charcoal-light: hsl(var(--charcoal-light));
+  /* Brand / home tokens */
+  --color-brand: hsl(var(--brand));
+  --color-brand-foreground: hsl(var(--brand-foreground));
+  --color-highlight: hsl(var(--highlight));
+  --color-badge: hsl(var(--badge));
+  --color-badge-foreground: hsl(var(--badge-foreground));
+  --color-surface-muted: hsl(var(--surface-muted));
+  --color-header: hsl(var(--header));
+  --color-hero-overlay: hsl(var(--hero-overlay));
+  --color-wall-from: hsl(var(--wall-from));
+  --color-wall-to: hsl(var(--wall-to));
+  --color-lamp: hsl(var(--lamp));
+  --color-frame: hsl(var(--frame));
+  --color-frame-light: hsl(var(--frame-light));
+  --color-banner: hsl(var(--banner));
+  --color-banner-foreground: hsl(var(--banner-foreground));
+  --color-banner-button: hsl(var(--banner-button));
+  --color-banner-button-foreground: hsl(var(--banner-button-foreground));
 }
 
 @layer base {
@@ -170,7 +226,7 @@
 
 /* Gold gradient text utility */
 .text-gradient-gold {
-  background: linear-gradient(135deg, hsl(43 74% 49%), hsl(45 80% 60%), hsl(40 70% 40%));
+  background: linear-gradient(135deg, hsl(var(--gold)), hsl(var(--gold-light)), hsl(var(--gold-dark)));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -183,7 +239,7 @@
 
 .luxury-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 20px 40px hsl(var(--foreground) / 0.1);
 }
 
 /* Arabic typography improvements */
@@ -227,4 +283,37 @@
   );
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
+}
+
+/* ── Home page building blocks (token-driven, switch with the theme) ── */
+.home-wall {
+  background:
+    radial-gradient(ellipse 45% 55% at 72% 18%, hsl(var(--lamp) / 0.28), transparent 70%),
+    linear-gradient(135deg, hsl(var(--wall-from)), hsl(var(--wall-to)));
+}
+
+.home-oil {
+  background:
+    repeating-linear-gradient(115deg, hsl(var(--lamp) / 0.42) 0 18px, transparent 18px 46px),
+    repeating-linear-gradient(115deg, hsl(var(--frame-light) / 0.5) 0 8px, transparent 8px 70px),
+    linear-gradient(120deg, hsl(var(--frame)), hsl(var(--banner)) 60%);
+}
+
+.painting-frame {
+  border: 10px solid hsl(var(--frame));
+  outline: 2px solid hsl(var(--frame-light) / 0.7);
+  outline-offset: -10px;
+  box-shadow:
+    0 0 0 2px hsl(var(--frame-light) / 0.5),
+    0 24px 60px -12px hsl(var(--foreground) / 0.45),
+    0 0 90px -10px hsl(var(--lamp) / 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

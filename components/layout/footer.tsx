@@ -1,142 +1,111 @@
 'use client'
 
 import Link from 'next/link'
-import { Instagram, Twitter, Facebook } from 'lucide-react'
-import { Separator } from '@/components/ui/separator'
 import Image from 'next/image'
+import { Instagram, Facebook } from 'lucide-react'
 import { useSiteSettings } from '@/components/site-settings-provider'
+
+// lucide لا يحتوي أيقونتي X و TikTok، فنرسمهما بـ SVG بسيط يرث لون النص (currentColor)
+function XIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={className}>
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  )
+}
+
+function TikTokIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={className}>
+      <path d="M19.6 6.8a4.8 4.8 0 0 1-3.8-4.3h-3.4v13.3a2.9 2.9 0 1 1-2-2.8V9.5a6.3 6.3 0 1 0 5.4 6.3V9.2a8.1 8.1 0 0 0 4.7 1.5V7.3a4.8 4.8 0 0 1-.9-.5z" />
+    </svg>
+  )
+}
+
+const mainLinks = [
+  { href: '/', label: 'الرئيسية' },
+  { href: '/shop', label: 'اللوحات' },
+  { href: '/about', label: 'من نحن' },
+  { href: '/contact-us', label: 'تواصل معنا' },
+  { href: '/track-order', label: 'تتبع طلبك' },
+]
+
+const legalLinks = [
+  { href: '/privacy-policy', label: 'سياسة الخصوصية' },
+  { href: '/terms', label: 'الشروط والأحكام' },
+  { href: '/return-policy', label: 'سياسة الاسترجاع والاستبدال' },
+]
+
+const socialClass =
+  'inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 export function Footer() {
   const settings = useSiteSettings()
+  const { social } = settings
+
+  const socials = [
+    { url: social.instagram, label: 'إنستغرام', Icon: Instagram },
+    { url: social.facebook, label: 'فيسبوك', Icon: Facebook },
+    { url: social.twitter, label: 'إكس (تويتر)', Icon: XIcon },
+    { url: social.tiktok, label: 'تيك توك', Icon: TikTokIcon },
+  ].filter((s) => !!s.url)
 
   return (
-    <footer className="border-t border-primary/10 bg-charcoal text-cream">
-      <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
-          {/* Brand */}
-          <div className="space-y-4">
-            <Link href="/" className="flex items-center gap-2">
-              <Image src={settings.logoUrl} alt={settings.siteName} width={48} height={48} />
-              <span className="text-xl font-bold font-serif">{settings.siteName}</span>
-            </Link>
-            <p className="text-cream/70 text-sm leading-relaxed">{settings.footerText}</p>
+    <footer className="border-t border-border bg-background text-foreground">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {/* الصف الأول: السوشيال (يمين) — الروابط (وسط) — الشعار (يسار) */}
+        <div className="flex flex-col items-center gap-6 lg:flex-row lg:justify-between">
+          <div className="flex items-center gap-1 lg:flex-1" aria-label="حساباتنا على وسائل التواصل">
+            {socials.map(({ url, label, Icon }) => (
+              <a key={label} href={url} target="_blank" rel="noopener noreferrer" aria-label={label} className={socialClass}>
+                <Icon className="h-[18px] w-[18px]" />
+              </a>
+            ))}
           </div>
 
-          {/* Quick Links */}
-          <div>
-            <h3 className="font-bold mb-4 text-primary">روابط سريعة</h3>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/" className="text-cream/70 hover:text-primary text-sm transition-colors">
-                  الرئيسية
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="text-cream/70 hover:text-primary text-sm transition-colors">
-                  المتجر
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="text-cream/70 hover:text-primary text-sm transition-colors">
-                  من نحن
-                </Link>
-              </li>
-              <li>
-                <Link href="/wishlist" className="text-cream/70 hover:text-primary text-sm transition-colors">
-                  المفضلة
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Customer Service */}
-          <div>
-            <h3 className="font-bold mb-4 text-primary">خدمة العملاء</h3>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/track-order" className="text-cream/70 hover:text-primary text-sm transition-colors">
-                  تتبع طلبك
-                </Link>
-              </li>
-              <li>
-                <Link href="/return-policy" className="text-cream/70 hover:text-primary text-sm transition-colors">
-                  سياسة الاسترجاع والاستبدال
-                </Link>
-              </li>
-              <li>
-                <Link href="/contact-us" className="text-cream/70 hover:text-primary text-sm transition-colors">
-                  تواصل معنا
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Legal */}
-          <div>
-            <h3 className="font-bold mb-4 text-primary">قانوني</h3>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/privacy-policy" className="text-cream/70 hover:text-primary text-sm transition-colors">
-                  سياسة الخصوصية
-                </Link>
-              </li>
-              <li>
-                <Link href="/terms" className="text-cream/70 hover:text-primary text-sm transition-colors">
-                  الشروط والأحكام
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Contact */}
-          <div>
-            <h3 className="font-bold mb-4 text-primary">تواصل معنا</h3>
-            <ul className="space-y-2 text-cream/70 text-sm">
-              <li>{settings.contact.email}</li>
-              <li>{settings.contact.phone}</li>
-              <li>{settings.contact.address}</li>
-            </ul>
-            <div className="flex gap-4 mt-3">
-              {settings.social.facebook && (
-                <a
-                  href={settings.social.facebook}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-primary transition-colors"
+          <nav aria-label="روابط التذييل" className="flex flex-wrap items-center justify-center gap-x-1 gap-y-2">
+            {mainLinks.map((l, i) => (
+              <span key={l.href} className="flex items-center">
+                {i > 0 && <span aria-hidden className="mx-3 h-3 w-px bg-border" />}
+                <Link
+                  href={l.href}
+                  className="rounded-sm text-sm text-muted-foreground transition-colors hover:text-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <Facebook className="h-5 w-5" />
-                </a>
-              )}
-              {settings.social.instagram && (
-                <a
-                  href={settings.social.instagram}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-primary transition-colors"
-                >
-                  <Instagram className="h-5 w-5" />
-                </a>
-              )}
-              {settings.social.twitter && (
-                <a
-                  href={settings.social.twitter}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-primary transition-colors"
-                >
-                  <Twitter className="h-5 w-5" />
-                </a>
-              )}
-            </div>
-          </div>
+                  {l.label}
+                </Link>
+              </span>
+            ))}
+          </nav>
+
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex-1 lg:justify-end"
+          >
+            <Image src={settings.logoUrl} alt="" width={36} height={36} className="h-9 w-9 object-contain" />
+            <span className="text-lg font-extrabold">{settings.siteName}</span>
+          </Link>
         </div>
 
-        <Separator className="my-8 bg-cream/10" />
+        <div className="my-6 h-px bg-border" />
 
-        <div className="flex flex-col md:flex-row justify-between items-center gap-4 text-sm text-cream/50">
+        {/* الصف الثاني: الشعار الكتابي + حقوق النشر */}
+        <div className="flex flex-col items-center gap-3 text-xs text-muted-foreground sm:flex-row sm:justify-between">
+          <p>الفن .. أكثر من مجرد لوحة</p>
           <p>© {new Date().getFullYear()} {settings.siteName}. جميع الحقوق محفوظة.</p>
-          <p>صُنع بحب في مصر</p>
         </div>
+
+        {/* الروابط القانونية */}
+        <nav aria-label="الروابط القانونية" className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs">
+          {legalLinks.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              className="rounded-sm text-muted-foreground/90 transition-colors hover:text-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {l.label}
+            </Link>
+          ))}
+        </nav>
       </div>
     </footer>
   )

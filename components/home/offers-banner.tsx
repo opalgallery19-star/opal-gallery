@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { ArrowLeft } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 type OfferSlide = {
   id: string
@@ -56,19 +57,12 @@ function CountdownTimer({ endsAt }: { endsAt: string }) {
       {units.map(([label, value]) => (
         <div
           key={label}
-          className="flex flex-col items-center justify-center"
-          style={{
-            background: 'rgba(245,240,224,0.1)',
-            border: '1px solid rgba(245,240,224,0.25)',
-            borderRadius: 8,
-            minWidth: 46,
-            padding: '6px 4px',
-          }}
+          className="flex min-w-[46px] flex-col items-center justify-center rounded-lg border border-banner-foreground/25 bg-banner-foreground/10 px-1 py-1.5"
         >
-          <span style={{ fontSize: 18, fontWeight: 800, color: '#F5F0E0', lineHeight: 1 }}>
+          <span className="text-lg font-extrabold leading-none text-banner-foreground">
             {String(value).padStart(2, '0')}
           </span>
-          <span style={{ fontSize: 9, color: 'rgba(245,240,224,0.65)', marginTop: 2 }}>{label}</span>
+          <span className="mt-0.5 text-[9px] text-banner-foreground/70">{label}</span>
         </div>
       ))}
     </div>
@@ -94,17 +88,18 @@ export function OffersBanner({ offers }: { offers: OfferSlide[] }) {
   if (offers.length === 0) return null
 
   return (
-    <section className="relative overflow-hidden" style={{ background: '#0A1729' }}>
-      <div className="relative w-full h-[320px] sm:h-[400px] lg:h-[460px]">
+    <section aria-label="العروض الخاصة" className="relative overflow-hidden bg-banner text-banner-foreground">
+      <div className="relative h-[320px] w-full sm:h-[400px] lg:h-[460px]">
         {offers.map((offer, index) => (
           <Link
             key={offer.id}
             href={`/shop/${offer.id}`}
-            className="absolute inset-0 block transition-opacity duration-700"
-            style={{
-              opacity: index === active ? 1 : 0,
-              pointerEvents: index === active ? 'auto' : 'none',
-            }}
+            aria-hidden={index !== active}
+            tabIndex={index === active ? 0 : -1}
+            className={cn(
+              'absolute inset-0 block transition-opacity duration-700 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+              index === active ? 'opacity-100' : 'pointer-events-none opacity-0',
+            )}
           >
             <Image
               src={offer.image}
@@ -114,43 +109,26 @@ export function OffersBanner({ offers }: { offers: OfferSlide[] }) {
               className="object-cover"
               sizes="100vw"
             />
-            <div
-              className="absolute inset-0"
-              style={{ background: 'linear-gradient(to top, rgba(10,23,41,0.9) 0%, rgba(10,23,41,0.25) 55%, rgba(10,23,41,0.55) 100%)' }}
-            />
+            <div className="absolute inset-0 bg-gradient-to-t from-banner/90 via-banner/25 to-banner/55" />
 
-            <div className="absolute inset-0 flex flex-col justify-end items-center text-center px-5 pb-10 sm:pb-14">
-              <span
-                className="inline-flex items-center gap-2 mb-3"
-                style={{
-                  background: '#dc2626', color: '#fff', fontSize: 11, fontWeight: 700,
-                  letterSpacing: 1, padding: '5px 14px', borderRadius: 999,
-                }}
-              >
+            <div className="absolute inset-0 flex flex-col items-center justify-end px-5 pb-10 text-center sm:pb-14">
+              <span className="mb-3 inline-flex items-center gap-2 rounded-full bg-destructive px-3.5 py-1 text-[11px] font-bold tracking-wide text-destructive-foreground">
                 🔥 عرض خاص
               </span>
 
-              <h2
-                style={{ fontFamily: 'serif', fontWeight: 700, color: '#F5F0E0' }}
-                className="text-2xl lg:text-4xl mb-3"
-              >
-                {offer.titleAr}
-              </h2>
+              <h2 className="mb-3 text-2xl font-extrabold text-banner-foreground lg:text-4xl">{offer.titleAr}</h2>
 
-              <div className="flex items-center gap-3 mb-6">
+              <div className="mb-6 flex items-center gap-3">
                 {offer.old_price && (
-                  <span style={{ fontSize: 14, color: 'rgba(245,240,224,0.5)', textDecoration: 'line-through' }}>
+                  <span className="text-sm text-banner-foreground/60 line-through">
                     {Number(offer.old_price).toLocaleString('ar-EG')} ج.م
                   </span>
                 )}
-                <span style={{ fontSize: 20, fontWeight: 800, color: '#C9A84C' }}>
+                <span className="text-xl font-extrabold text-banner-button">
                   {Number(offer.price).toLocaleString('ar-EG')} ج.م
                 </span>
                 {offer.discount_percentage != null && (
-                  <span style={{
-                    background: '#fff', color: '#dc2626', fontSize: 12, fontWeight: 800,
-                    padding: '3px 10px', borderRadius: 6,
-                  }}>
+                  <span className="rounded-md bg-badge px-2.5 py-0.5 text-xs font-extrabold text-badge-foreground">
                     خصم {offer.discount_percentage}%
                   </span>
                 )}
@@ -158,14 +136,7 @@ export function OffersBanner({ offers }: { offers: OfferSlide[] }) {
 
               {offer.offer_ends_at && <CountdownTimer endsAt={offer.offer_ends_at} />}
 
-              <span
-                className="inline-flex items-center gap-2 text-xs"
-                style={{
-                  background: 'linear-gradient(135deg, #E0C170, #C9A84C)',
-                  color: '#0A1729', fontWeight: 700, letterSpacing: 1,
-                  padding: '12px 28px',
-                }}
-              >
+              <span className="inline-flex items-center gap-2 rounded-md bg-banner-button px-7 py-3 text-xs font-bold tracking-wide text-banner-button-foreground">
                 اطلب الآن <ArrowLeft size={14} />
               </span>
             </div>
@@ -174,18 +145,18 @@ export function OffersBanner({ offers }: { offers: OfferSlide[] }) {
       </div>
 
       {offers.length > 1 && (
-        <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2 z-10">
+        <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center gap-2">
           {offers.map((offer, index) => (
             <button
               key={offer.id}
+              type="button"
               aria-label={`عرض ${index + 1}`}
+              aria-current={index === active}
               onClick={(e) => { e.preventDefault(); setActive(index) }}
-              style={{
-                width: index === active ? 22 : 8, height: 8, borderRadius: 999,
-                background: index === active ? '#C9A84C' : 'rgba(245,240,224,0.35)',
-                transition: 'all 0.3s',
-                border: 'none', cursor: 'pointer', padding: 0,
-              }}
+              className={cn(
+                'h-2 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                index === active ? 'w-[22px] bg-banner-button' : 'w-2 bg-banner-foreground/40',
+              )}
             />
           ))}
         </div>
