@@ -22,7 +22,7 @@ const lastSeenByIp = new Map<string, number>()
 
 export async function POST(request: Request) {
   try {
-    const { visitorName, path } = await request.json()
+    const { visitorName, path, referrer, sessionId } = await request.json()
 
     const ip =
       request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
@@ -73,9 +73,38 @@ export async function POST(request: Request) {
     webPush.setVapidDetails('mailto:opalgallery19@gmail.com', vapidPublicKey, vapidPrivateKey)
 
     const title = 'زائر جديد على الموقع 👀'
-    const body = visitorName
-      ? `${visitorName} دخل الموقع دلوقتي`
-      : 'زائر (غير مسجل دخول) دخل الموقع دلوقتي'
+
+    // المكان التقريبي (Vercel بيضيف الـ headers دي لوحده)
+    const countryCode = request.headers.get('x-vercel-ip-country')
+    const cityRaw = request.headers.get('x-vercel-ip-city')
+    let city: string | null = null
+    try { city = cityRaw ? decodeURIComponent(cityRaw) : null } catch { city = cityRaw }
+    let country: string | null = null
+    try {
+      country = countryCode ? new Intl.DisplayNames(['ar'], { type: 'region' }).of(countryCode) ?? null : null
+    } catch { country = countryCode }
+    const place = [city, country].filter(Boolean).join('، ') || 'مكان غير معروف'
+
+    // الجهاز
+    const ua = request.headers.get('user-agent') || ''
+    const device = /iPhone|iPad/i.test(ua) ? 'آيفون'
+      : /Android/i.test(ua) ? 'أندرويد'
+      : /Windows|Macintosh|Linux/i.test(ua) ? 'كمبيوتر' : 'جهاز'
+
+    // مصدر الزيارة
+    let source = 'دخول مباشر'
+    if (referrer) {
+      if (/instagram/i.test(referrer)) source = 'Instagram'
+      else if (/facebook|fb\./i.test(referrer)) source = 'Facebook'
+      else if (/google/i.test(referrer)) source = 'Google'
+      else if (/tiktok/i.test(referrer)) source = 'TikTok'
+      else { try { source = new URL(referrer).hostname } catch { /* ignore */ } }
+    }
+
+    const who = visitorName
+      ? visitorName
+      : `زائر #${String(sessionId || '').slice(0, 4).toUpperCase() || '----'}`
+    const body = `${who} من ${place} • ${device} • ${source}`
 
     const payload = JSON.stringify({
       title,
