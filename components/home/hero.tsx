@@ -50,7 +50,7 @@ export function Hero({ slides, activeSlide, onSlideChange }: HeroProps) {
         className="absolute inset-0 -z-10 bg-gradient-to-t from-hero-overlay/90 via-hero-overlay/55 to-hero-overlay/20 lg:bg-gradient-to-r lg:from-hero-overlay/95 lg:via-hero-overlay/60 lg:to-transparent"
       />
 
-      <div className="mx-auto grid min-h-[70vh] w-full max-w-7xl items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-16">
+      <div className="mx-auto grid min-h-[min(70svh,38rem)] w-full max-w-7xl items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-16">
         {/* النص — أول على الموبايل، وعلى اليسار في الديسكتوب كما في التصميم */}
         <div className="motion-safe:animate-fade-in-up lg:order-2">
           <p className="mb-3 block text-sm font-medium text-highlight dark:hidden">لوحات فنية تحكي قصصًا</p>

@@ -181,16 +181,19 @@ export function HeroBanner({ banners }: { banners: HomeBanner[] }) {
   if (count === 0) return null
 
   return (
+    // البانر جوه نفس عرض محتوى الصفحة (max-w-7xl) وبارتفاع مايزيدش عن الشاشة،
+    // فمش بيطلع أكبر من الصفحة على أي مقاس
+    <div className="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6 lg:px-8 lg:pt-6">
     <section
       aria-roledescription="carousel"
       aria-label="البانر الرئيسي"
-      className="relative isolate overflow-hidden border-b border-border bg-banner-overlay [container-type:inline-size]"
+      className="relative isolate overflow-hidden rounded-2xl border border-border bg-banner-overlay [container-type:inline-size]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={() => setPaused(false)}
     >
-      <div className="relative h-[22rem] sm:h-[26rem] md:h-[clamp(22rem,34vw,32rem)]">
+      <div className="relative h-[min(22rem,calc(100svh-8rem))] sm:h-[min(24rem,calc(100svh-8rem))] md:h-[min(clamp(20rem,32vw,28rem),calc(100svh-8rem))]">
         {banners.map((b, i) => {
           const isActive = i === current
           return (
@@ -244,5 +247,6 @@ export function HeroBanner({ banners }: { banners: HomeBanner[] }) {
         )}
       </div>
     </section>
+    </div>
   )
 }

@@ -122,6 +122,10 @@ export function CardControls({
       {/* ── الكارت نفسه ── */}
       <section className="space-y-5 border-t border-border pt-5">
         <h3 className="text-sm font-bold text-primary">شكل الكارت</h3>
+        <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+          الألوان اللي بتختارها هنا بتظهر في الوضع الفاتح بس. في الدارك مود الكارت بياخد ألوان الثيم الداكن تلقائيًا
+          (خلفية وخط وسعر)، فمفيش لون هيبوّظ الشكل.
+        </p>
         <ColorField label="لون خلفية الكارت" value={value.cardBg} fallback={fb.cardBg} onChange={(v) => onChange({ cardBg: v })} />
         {showTitleColor && (
           <ColorField label={kind === 'category' ? 'لون اسم القسم' : 'لون اسم اللوحة'} value={value.titleColor} fallback={fb.title} onChange={(v) => onChange({ titleColor: v })} />

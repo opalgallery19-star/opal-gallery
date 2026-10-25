@@ -9,7 +9,7 @@ import { ShoppingCart, Heart } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { trackProductClick, trackAddToCart } from '@/lib/analytics'
-import { frameCss, imageCss, type ProductCardOverrides, type ResolvedCardSettings } from '@/lib/card-settings'
+import { cardColorVars, frameCss, imageCss, type ProductCardOverrides, type ResolvedCardSettings } from '@/lib/card-settings'
 import { useCardSettings } from '@/lib/use-card-settings'
 
 interface ProductCardProps {
@@ -69,18 +69,16 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
       className={cn('group block', className)}
       onClick={() => trackProductClick(product.id, product.titleAr)}
     >
-      <div style={{
-        background: cs.cardBg ?? '#FFFFFF',
-        border: '1px solid #E0D5B0',
-        overflow: 'hidden',
-        ...(cs.radius !== undefined ? { borderRadius: cs.radius } : {}),
-        transition: 'transform 0.3s, box-shadow 0.3s',
-      }}
-        className="group-hover:-translate-y-1 group-hover:shadow-xl"
+      <div
+        style={{
+          ...cardColorVars(cs),
+          ...(cs.radius !== undefined ? { borderRadius: cs.radius } : {}),
+        }}
+        className="cc-bg overflow-hidden border border-border transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl"
       >
 
         {/* ── الصورة ── */}
-        <div style={{ position: 'relative', overflow: 'hidden', background: '#f5f0e8', ...frameCss(cs) }}>
+        <div className="cc-img-bg" style={{ position: 'relative', overflow: 'hidden', ...frameCss(cs) }}>
 
           {/* البرواز */}
           <div style={{
@@ -111,24 +109,20 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
           <button
             onClick={toggleWishlist}
             disabled={wishlistLoading}
-            style={{
-              position: 'absolute', top: 10, left: 10, zIndex: 5,
-              width: 36, height: 36, borderRadius: '50%',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              background: isWishlisted ? 'rgba(220,38,38,0.92)' : 'rgba(255,255,255,0.88)',
-              border: isWishlisted ? '2px solid #dc2626' : '2px solid rgba(201,168,76,0.4)',
-              cursor: wishlistLoading ? 'not-allowed' : 'pointer',
-              transition: 'all 0.2s',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-            }}
+            className={cn(
+              'absolute left-2.5 top-2.5 z-[5] flex h-9 w-9 items-center justify-center rounded-full border-2 shadow-md backdrop-blur transition',
+              isWishlisted
+                ? 'border-destructive bg-destructive/90'
+                : 'border-highlight/40 bg-card/85 hover:bg-card',
+              wishlistLoading ? 'cursor-not-allowed' : 'cursor-pointer',
+            )}
             aria-label={isWishlisted ? 'إزالة من المفضلة' : 'إضافة للمفضلة'}
           >
             <Heart
               size={16}
+              className={cn('transition', isWishlisted ? 'text-white' : 'text-highlight')}
               style={{
-                color: isWishlisted ? '#fff' : '#C9A84C',
                 fill: isWishlisted ? '#fff' : 'none',
-                transition: 'all 0.2s',
                 transform: wishlistLoading ? 'scale(0.8)' : 'scale(1)',
               }}
             />
@@ -137,7 +131,7 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
           {/* overlay — زر السلة */}
           <div style={{
             position: 'absolute', inset: 0, zIndex: 3,
-            background: 'linear-gradient(to top, rgba(10,23,41,0.75) 0%, transparent 50%)',
+            background: 'linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 50%)',
             opacity: 0, transition: 'opacity 0.3s',
             display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
             paddingBottom: 16,
@@ -146,14 +140,12 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
           >
             <button
               onClick={handleAddToCart}
-              style={{
-                background: product.stock <= 0 ? '#888' : '#C9A84C',
-                color: '#0A1729', border: 'none',
-                padding: '10px 24px', fontWeight: 700, fontSize: 13,
-                cursor: product.stock <= 0 ? 'not-allowed' : 'pointer',
-                display: 'flex', alignItems: 'center', gap: 8,
-                letterSpacing: 0.5, fontFamily: 'inherit',
-              }}
+              className={cn(
+                'flex items-center gap-2 px-6 py-2.5 text-[13px] font-bold tracking-wide',
+                product.stock <= 0
+                  ? 'cursor-not-allowed bg-muted-foreground text-background'
+                  : 'cursor-pointer bg-brand text-brand-foreground hover:brightness-95',
+              )}
             >
               <ShoppingCart size={15} />
               {product.stock <= 0 ? 'نفذ المخزون' : 'أضف للسلة'}
@@ -163,10 +155,10 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
           {/* Badges */}
           <div style={{ position: 'absolute', top: 10, right: 10, zIndex: 4, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
             {product.featured && (
-              <Badge style={{ background: '#C9A84C', color: '#0A1729', fontWeight: 700, fontSize: 11 }}>مميز</Badge>
+              <Badge className="bg-brand text-brand-foreground" style={{ fontWeight: 700, fontSize: 11 }}>مميز</Badge>
             )}
             {hasDiscount && product.discount_percentage != null && (
-              <Badge style={{ background: '#dc2626', color: '#fff', fontWeight: 700, fontSize: 11 }}>
+              <Badge className="bg-destructive text-destructive-foreground" style={{ fontWeight: 700, fontSize: 11 }}>
                 خصم {product.discount_percentage}%
               </Badge>
             )}
@@ -174,15 +166,15 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
               <Badge variant="destructive" style={{ fontSize: 11 }}>نفذ المخزون</Badge>
             )}
             {product.stock > 0 && product.stock <= 2 && (
-              <Badge style={{ background: '#ea580c', color: '#fff', fontSize: 11 }}>آخر القطع</Badge>
+              <Badge className="bg-orange-600 text-white" style={{ fontSize: 11 }}>آخر القطع</Badge>
             )}
           </div>
         </div>
 
         {/* ── تفاصيل المنتج ── */}
-        <div style={{ padding: '14px 16px 16px', textAlign: 'right', borderTop: '1px solid #f0ead8' }}>
-          <h3 style={{
-            fontFamily: 'serif', fontSize: 16, fontWeight: 700, color: cs.titleColor ?? '#0D1F3C',
+        <div className="border-t border-border" style={{ padding: '14px 16px 16px', textAlign: 'right' }}>
+          <h3 className="cc-title" style={{
+            fontSize: 16, fontWeight: 700,
             marginBottom: product.subtitle ? 2 : 4, lineHeight: 1.3,
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}>
@@ -191,8 +183,8 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
 
           {/* ✅ subtitle — يظهر فقط لو موجود */}
           {product.subtitle ? (
-            <p style={{
-              fontSize: 12, color: '#0A1729', opacity: 0.55,
+            <p className="text-muted-foreground" style={{
+              fontSize: 12,
               marginBottom: 6, lineHeight: 1.3,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             }}>
@@ -200,40 +192,38 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
             </p>
           ) : null}
 
-          <p style={{ fontSize: 13, color: '#A07830', marginBottom: 10, fontStyle: 'italic' }}>
+          <p className="text-highlight" style={{ fontSize: 13, marginBottom: 10, fontStyle: 'italic' }}>
             {product.artistAr || '—'}
           </p>
-          <div style={{ height: 1, background: 'linear-gradient(90deg, #E0D5B0, transparent)', marginBottom: 10 }} />
+          <div style={{ height: 1, background: 'linear-gradient(90deg, hsl(var(--border)), transparent)', marginBottom: 10 }} />
           {(product.category || (product as any).year) && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
               {product.category ? (
-                <span style={{
-                  fontSize: 10, color: '#A07830',
-                  background: 'rgba(201,168,76,0.1)',
-                  border: '1px solid rgba(201,168,76,0.3)',
+                <span className="border border-highlight/30 bg-highlight/10 text-highlight" style={{
+                  fontSize: 10,
                   padding: '3px 9px', letterSpacing: 0.5,
                 }}>
                   {(product as any).category_ar || product.category}
                 </span>
               ) : <span />}
               {(product as any).year && (
-                <span style={{ fontSize: 11, color: '#999' }}>{(product as any).year}</span>
+                <span className="text-muted-foreground" style={{ fontSize: 11 }}>{(product as any).year}</span>
               )}
             </div>
           )}
           {(product.sizeAr || product.mediumAr || (product as any).medium_ar) && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, fontSize: 11, color: '#888', flexWrap: 'wrap' }}>
+            <div className="text-muted-foreground" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, fontSize: 11, flexWrap: 'wrap' }}>
               {product.sizeAr && (
                 <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ color: '#C9A84C' }}>📐</span> {product.sizeAr}
+                  <span>📐</span> {product.sizeAr}
                 </span>
               )}
               {product.sizeAr && (product.mediumAr || (product as any).medium_ar) && (
-                <span style={{ color: '#ddd' }}>•</span>
+                <span className="text-border">•</span>
               )}
               {(product.mediumAr || (product as any).medium_ar) && (
                 <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ color: '#C9A84C' }}>🎨</span> {product.mediumAr || (product as any).medium_ar}
+                  <span>🎨</span> {product.mediumAr || (product as any).medium_ar}
                 </span>
               )}
             </div>
@@ -241,19 +231,17 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {hasDiscount && (
-                <span style={{ fontSize: 12, color: '#aaa', textDecoration: 'line-through' }}>
+                <span className="text-muted-foreground" style={{ fontSize: 12, textDecoration: 'line-through' }}>
                   {formatPrice(product.old_price as number)}
                 </span>
               )}
-              <span style={{ fontSize: 20, fontWeight: 800, color: cs.priceColor ?? '#C9A84C', letterSpacing: -0.5 }}>
+              <span className="cc-price" style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5 }}>
                 {formatPrice(product.price)}
               </span>
             </div>
             {product.stock > 0 && (
-              <span style={{
-                fontSize: 11, color: '#16a34a',
-                background: 'rgba(22,163,74,0.08)',
-                border: '1px solid rgba(22,163,74,0.2)',
+              <span className="border border-green-600/25 bg-green-600/10 text-green-700 dark:text-green-400" style={{
+                fontSize: 11,
                 padding: '2px 8px',
               }}>
                 متوفر ({product.stock})

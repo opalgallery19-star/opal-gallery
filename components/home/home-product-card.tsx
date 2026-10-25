@@ -6,7 +6,7 @@ import { Heart } from 'lucide-react'
 import { useWishlist } from '@/lib/wishlist'
 import { trackProductClick } from '@/lib/analytics'
 import { cn } from '@/lib/utils'
-import { frameCss, imageCss, type ProductCardOverrides, type ResolvedCardSettings } from '@/lib/card-settings'
+import { cardColorVars, frameCss, imageCss, type ProductCardOverrides, type ResolvedCardSettings } from '@/lib/card-settings'
 import { useCardSettings } from '@/lib/use-card-settings'
 
 export type HomeProduct = {
@@ -50,12 +50,13 @@ export function HomeProductCard({
   return (
     <article
       className={cn(
-        'group relative overflow-hidden rounded-xl border border-border bg-card shadow-sm transition duration-300',
+        'cc-bg group relative overflow-hidden rounded-xl border border-border shadow-sm transition duration-300',
         'motion-safe:hover:-translate-y-1 hover:shadow-lg',
         className,
       )}
       style={{
-        ...(cs.cardBg ? { backgroundColor: cs.cardBg } : {}),
+        ...cardColorVars(cs),
+        ['--cc-price-default' as string]: 'hsl(var(--card-foreground))',
         ...(cs.radius !== undefined ? { borderRadius: cs.radius } : {}),
       }}
     >
@@ -64,7 +65,7 @@ export function HomeProductCard({
         onClick={() => trackProductClick(product.id, product.titleAr)}
         className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <div className="relative overflow-hidden bg-muted" style={frameCss(cs)}>
+        <div className="cc-img-bg relative overflow-hidden" style={frameCss(cs)}>
           <div
             className={cn(
               'absolute inset-0',
@@ -83,7 +84,7 @@ export function HomeProductCard({
         </div>
 
         <div className="space-y-1.5 p-4">
-          <h3 className="truncate text-base font-bold text-card-foreground" style={cs.titleColor ? { color: cs.titleColor } : undefined}>{product.titleAr}</h3>
+          <h3 className="cc-title truncate text-base font-bold">{product.titleAr}</h3>
           <p className="truncate text-sm text-muted-foreground">{product.categoryAr || '\u00A0'}</p>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
@@ -97,7 +98,7 @@ export function HomeProductCard({
                 {formatNumber(product.old_price as number)}
               </span>
             )}
-            <span className="text-base font-extrabold text-card-foreground" style={cs.priceColor ? { color: cs.priceColor } : undefined}>
+            <span className="cc-price text-base font-extrabold">
               {formatNumber(product.price)} <span className="text-xs font-medium text-muted-foreground">ج.م</span>
             </span>
           </div>

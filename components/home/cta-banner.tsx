@@ -18,8 +18,9 @@ function Texture({ className }: { className?: string }) {
 export function CtaBanner() {
   return (
     <section aria-labelledby="cta-title">
-      {/* الوضع الداكن: بانر بعرض الصفحة، نص في المنتصف */}
-      <div className="relative isolate hidden overflow-hidden border-y border-border text-banner-foreground dark:block">
+      {/* الوضع الداكن: بطاقة جوه عرض الصفحة (مش بعرض الشاشة كلها)، نص في المنتصف */}
+      <div className="mx-auto hidden w-full max-w-7xl px-4 pb-10 pt-4 sm:px-6 lg:px-8 dark:block">
+      <div className="relative isolate overflow-hidden rounded-2xl border border-border text-banner-foreground">
         <Texture className="inset-0 -z-10" />
         <div aria-hidden className="absolute inset-0 -z-10 bg-banner/70" />
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-14 text-center sm:py-16">
@@ -32,6 +33,7 @@ export function CtaBanner() {
             <ArrowLeft className="h-4 w-4" aria-hidden />
           </Link>
         </div>
+      </div>
       </div>
 
       {/* الوضع الفاتح: بطاقة داكنة مستديرة، النسيج على جانب والنص على الجانب الآخر */}
