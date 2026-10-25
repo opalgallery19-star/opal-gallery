@@ -9,7 +9,10 @@ import { supabase } from '@/lib/supabase'
 const VISITED_KEY = 'opal_visited_pages'
 // ✅ نتأكد إن إشعار "زائر جديد" يتبعت مرة واحدة بس لكل جلسة زيارة،
 // مش مع كل صفحة يفتحها الزائر جوه نفس الزيارة
-const ADMIN_NOTIFIED_KEY = 'opal_admin_notified_session'
+const ADMIN_NOTIFIED_KEY = 'opal_admin_notified_at'
+// ✅ نفس المتصفح مبيبعتش إشعار تاني قبل ما يعدي 30 دقيقة (localStorage مش
+// sessionStorage، فمفيش إشعار جديد لو الزائر فتح تاب جديد أو رجع بسرعة)
+const NOTIFY_WINDOW_MS = 30 * 60 * 1000
 
 export function PageTracker() {
   const pathname = usePathname()
@@ -45,10 +48,10 @@ export function PageTracker() {
 
         trackPageView(pathname, userName)
 
-        // ✅ إشعار الأدمن بزائر جديد — مرة واحدة بس لكل جلسة (أول صفحة
-        // يدخلها الزائر في الزيارة دي)
-        if (!sessionStorage.getItem(ADMIN_NOTIFIED_KEY)) {
-          sessionStorage.setItem(ADMIN_NOTIFIED_KEY, '1')
+        // ✅ إشعار الأدمن بزائر جديد — مرة واحدة بس كل 30 دقيقة لنفس المتصفح
+        const lastNotified = Number(localStorage.getItem(ADMIN_NOTIFIED_KEY) || 0)
+        if (Date.now() - lastNotified > NOTIFY_WINDOW_MS) {
+          localStorage.setItem(ADMIN_NOTIFIED_KEY, String(Date.now()))
           notifyAdminOfVisit(userName, pathname)
         }
       } finally {
