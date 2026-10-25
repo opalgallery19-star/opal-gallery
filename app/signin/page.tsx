@@ -111,7 +111,7 @@ function SignInForm() {
           style={{
             width: '100%',
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12,
-            background: '#fff',
+            background: '#F7F4ED',
             border: '1.5px solid #E0D5B0',
             borderRadius: 8,
             padding: '0.8rem 1rem',
@@ -155,7 +155,7 @@ function SignInForm() {
               id="email" type="email" placeholder="example@email.com"
               value={email} onChange={e => setEmail(e.target.value)}
               dir="ltr" disabled={isLoading}
-              style={{ background: '#fff', border: '1.5px solid #E0D5B0', borderRadius: 8, padding: '0.75rem 1rem', fontSize: 14, textAlign: 'left', transition: 'border-color 0.2s' }}
+              style={{ background: '#F7F4ED', border: '1.5px solid #E0D5B0', borderRadius: 8, padding: '0.75rem 1rem', fontSize: 14, textAlign: 'left', transition: 'border-color 0.2s' }}
               onFocus={e => e.target.style.borderColor = '#C9A84C'}
               onBlur={e => e.target.style.borderColor = '#E0D5B0'}
             />
@@ -169,7 +169,7 @@ function SignInForm() {
                 placeholder="••••••••" value={password}
                 onChange={e => setPassword(e.target.value)}
                 dir="ltr" disabled={isLoading}
-                style={{ background: '#fff', border: '1.5px solid #E0D5B0', borderRadius: 8, padding: '0.75rem 1rem', paddingLeft: '3rem', fontSize: 14, width: '100%', transition: 'border-color 0.2s' }}
+                style={{ background: '#F7F4ED', border: '1.5px solid #E0D5B0', borderRadius: 8, padding: '0.75rem 1rem', paddingLeft: '3rem', fontSize: 14, width: '100%', transition: 'border-color 0.2s' }}
                 onFocus={e => e.target.style.borderColor = '#C9A84C'}
                 onBlur={e => e.target.style.borderColor = '#E0D5B0'}
               />
@@ -201,7 +201,7 @@ function SignInForm() {
           <div style={{ flex: 1, height: 1, background: '#E0D5B0' }} />
         </div>
 
-        <div style={{ textAlign: 'center', background: '#fff', border: '1.5px solid #E0D5B0', borderRadius: 8, padding: '0.875rem' }}>
+        <div style={{ textAlign: 'center', background: '#F7F4ED', border: '1.5px solid #E0D5B0', borderRadius: 8, padding: '0.875rem' }}>
           <p style={{ fontSize: 13, color: '#888', margin: 0 }}>
             ليس لديك حساب؟{' '}
             <Link href="/signup" style={{ color: '#C9A84C', fontWeight: 700, textDecoration: 'none' }}>إنشاء حساب جديد</Link>

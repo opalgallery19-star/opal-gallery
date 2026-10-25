@@ -59,7 +59,7 @@ export default function BlogPage() {
               borderRadius: 12,
               overflow: 'hidden',
               border: '1px solid #e5e7eb',
-              background: '#fff',
+              background: '#F7F4ED',
               transition: 'transform 0.2s, box-shadow 0.2s',
             }}
             className="hover:shadow-lg hover:-translate-y-1"

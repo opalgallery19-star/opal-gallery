@@ -1,5 +1,14 @@
 import type { Metadata, Viewport } from 'next'
-import { Tajawal, Amiri } from 'next/font/google'
+import {
+  Tajawal,
+  Amiri,
+  Cairo,
+  Almarai,
+  El_Messiri,
+  Reem_Kufi,
+  Lalezar,
+  Aref_Ruqaa,
+} from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeProvider } from '@/components/theme-provider'
@@ -24,6 +33,52 @@ const amiri = Amiri({
   variable: '--font-amiri',
   display: 'swap',
 })
+// خطوط إضافية بيختار منها الأدمن لنصوص البانر (/admin/banners).
+// preload: false → المتصفح مش بيحمّل الخط غير لو البانر فعلاً استخدمه.
+// (next/font بيطلب إن القيم تتكتب حرفيًا هنا، عشان كده مفيش متغير مشترك)
+const cairo = Cairo({
+  subsets: ['arabic'],
+  weight: ['400', '500', '700', '800', '900'],
+  variable: '--font-cairo',
+  display: 'swap',
+  preload: false,
+})
+const almarai = Almarai({
+  subsets: ['arabic'],
+  weight: ['400', '700', '800'],
+  variable: '--font-almarai',
+  display: 'swap',
+  preload: false,
+})
+const elMessiri = El_Messiri({
+  subsets: ['arabic'],
+  weight: ['400', '500', '700'],
+  variable: '--font-elmessiri',
+  display: 'swap',
+  preload: false,
+})
+const reemKufi = Reem_Kufi({
+  subsets: ['arabic'],
+  weight: ['400', '500', '700'],
+  variable: '--font-reemkufi',
+  display: 'swap',
+  preload: false,
+})
+const lalezar = Lalezar({
+  subsets: ['arabic'],
+  weight: '400',
+  variable: '--font-lalezar',
+  display: 'swap',
+  preload: false,
+})
+const arefRuqaa = Aref_Ruqaa({
+  subsets: ['arabic'],
+  weight: ['400', '700'],
+  variable: '--font-arefruqaa',
+  display: 'swap',
+  preload: false,
+})
+
 // العنوان والوصف بقوا ديناميك: بيتقروا من إعدادات الموقع (site_settings)
 // اللي المطور بيعدلها من صفحة /dev، بدل ما يكونوا ثابتين هنا
 export async function generateMetadata(): Promise<Metadata> {
@@ -55,7 +110,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: 'hsl(43 29% 96%)' },
+    { media: '(prefers-color-scheme: light)', color: 'hsl(40 35% 91%)' },
     { media: '(prefers-color-scheme: dark)', color: 'hsl(220 25% 5%)' },
   ],
   width: 'device-width',
@@ -79,7 +134,7 @@ export default async function RootLayout({
       lang="ar"
       dir="rtl"
       translate="no"
-      className={`${tajawal.variable} ${amiri.variable} bg-background notranslate`}
+      className={`${tajawal.variable} ${amiri.variable} ${cairo.variable} ${almarai.variable} ${elMessiri.variable} ${reemKufi.variable} ${lalezar.variable} ${arefRuqaa.variable} bg-background notranslate`}
       suppressHydrationWarning
     >
       <head>

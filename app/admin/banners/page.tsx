@@ -12,12 +12,57 @@ import { Button } from '@/components/ui/button'
 import { ArrowDown, ArrowUp, ExternalLink, ImageIcon, Loader2, Plus, Save, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { safeBannerLink, type BannerTextPosition, type HomeBanner } from '@/lib/home-banners'
+import {
+  BANNER_DEFAULTS,
+  normalizeBannerStyles,
+  safeBannerLink,
+  type BannerStyles,
+  type BannerTextPosition,
+  type HomeBanner,
+} from '@/lib/home-banners'
+import { BannerSlide } from '@/components/home/hero-banner'
+import {
+  ColorField,
+  FontField,
+  LinkPicker,
+  SizeField,
+  WeightField,
+  type LinkProduct,
+} from '@/components/admin/banner-style-editor'
 
 const IMAGES_BUCKET = 'products' // نفس الـ bucket بتاع المنتجات، والصور تحت مجلد banners/
 const MAX_IMAGE_SIZE_MB = 10
 
 type Row = HomeBanner & { isNew?: boolean }
+
+type StyleTab = 'eyebrow' | 'title' | 'subtitle' | 'button' | 'overlay'
+
+const styleTabs: { id: StyleTab; label: string }[] = [
+  { id: 'eyebrow', label: 'السطر الصغير' },
+  { id: 'title', label: 'العنوان' },
+  { id: 'subtitle', label: 'النص التوضيحي' },
+  { id: 'button', label: 'الزر' },
+  { id: 'overlay', label: 'الطبقة الغامقة' },
+]
+
+// ألوان النص الافتراضية (بتظهر في منتقي اللون لو مفيش لون مختار)
+const DEFAULT_TEXT_COLOR = '#F6F4EE'
+const DEFAULT_BUTTON_BG = '#E3D6C0'
+const DEFAULT_BUTTON_TEXT = '#142420'
+
+// بنشيل أي عنصر ستايله فاضي قبل الحفظ عشان الـ JSON يفضل صغير ونضيف
+function pruneStyles(styles: BannerStyles | null | undefined): BannerStyles {
+  const clean = normalizeBannerStyles(styles)
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(clean)) if (v && Object.keys(v).length > 0) out[k] = v
+  return out as BannerStyles
+}
+
+const radiusOptions = [
+  { label: 'حاد', value: 0 },
+  { label: 'مُدوَّر', value: 14 },
+  { label: 'كبسولة', value: 999 },
+]
 
 const positions: { value: BannerTextPosition; label: string }[] = [
   { value: 'right', label: 'يمين' },
@@ -138,6 +183,7 @@ function BannerEditor({
   row,
   index,
   total,
+  products,
   onSaved,
   onDelete,
   onMove,
@@ -145,6 +191,7 @@ function BannerEditor({
   row: Row
   index: number
   total: number
+  products: LinkProduct[]
   onSaved: (saved: Row, previousId: string) => void
   onDelete: (row: Row) => void
   onMove: (dir: -1 | 1) => void
@@ -152,10 +199,26 @@ function BannerEditor({
   const [form, setForm] = useState<Row>(row)
   const [saving, setSaving] = useState(false)
   const set = <K extends keyof Row>(k: K, v: Row[K]) => setForm((f) => ({ ...f, [k]: v }))
+  const [tab, setTab] = useState<StyleTab>('title')
+
+  // تعديل خاصية واحدة في ستايل عنصر (undefined = رجوع للافتراضي)
+  const patchStyle = (el: StyleTab, patch: Record<string, unknown>) =>
+    setForm((f) => {
+      const cur: Record<string, unknown> = { ...((f.styles as Record<string, any> | null | undefined)?.[el] ?? {}), ...patch }
+      for (const k of Object.keys(cur)) if (cur[k] === undefined) delete cur[k]
+      return { ...f, styles: { ...(f.styles ?? {}), [el]: cur } }
+    })
+  const resetStyle = (el: StyleTab) =>
+    setForm((f) => {
+      const next = { ...(f.styles ?? {}) } as Record<string, unknown>
+      delete next[el]
+      return { ...f, styles: next as BannerStyles }
+    })
+  const st = (normalizeBannerStyles(form.styles) as Record<string, any>)
 
   // الترتيب بيتحفظ لوحده من أزرار الأسهم، فمش بيتحسب ضمن "تعديلات غير محفوظة"
   const strip = (r: Row) =>
-    JSON.stringify([r.is_active, r.image_desktop, r.image_mobile ?? null, r.eyebrow ?? '', r.title, r.subtitle ?? '', r.button_text ?? '', r.button_link ?? '', r.text_position])
+    JSON.stringify([r.is_active, r.image_desktop, r.image_mobile ?? null, r.eyebrow ?? '', r.title, r.subtitle ?? '', r.button_text ?? '', r.button_link ?? '', r.text_position, pruneStyles(r.styles)])
   const dirty = !!row.isNew || strip(form) !== strip(row)
 
   const save = async () => {
@@ -178,6 +241,7 @@ function BannerEditor({
       button_text: form.button_text?.trim() || null,
       button_link: form.button_link?.trim() || null,
       text_position: form.text_position,
+      styles: pruneStyles(form.styles),
       updated_at: new Date().toISOString(),
     }
 
@@ -234,27 +298,153 @@ function BannerEditor({
           />
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <label className="space-y-1.5 text-sm">
-            <span className="font-medium">سطر صغير فوق العنوان</span>
-            <Input value={form.eyebrow ?? ''} maxLength={60} onChange={(e) => set('eyebrow', e.target.value)} placeholder="مثال: لوحات فنية تحكي قصصًا" />
-          </label>
-          <label className="space-y-1.5 text-sm">
-            <span className="font-medium">العنوان</span>
-            <Input value={form.title} maxLength={80} onChange={(e) => set('title', e.target.value)} placeholder="مثال: حوّل مساحتك إلى لوحة فنية" />
-          </label>
-          <label className="space-y-1.5 text-sm md:col-span-2">
-            <span className="font-medium">النص التوضيحي</span>
-            <Textarea value={form.subtitle ?? ''} maxLength={200} rows={2} onChange={(e) => set('subtitle', e.target.value)} />
-          </label>
-          <label className="space-y-1.5 text-sm">
-            <span className="font-medium">نص الزر</span>
-            <Input value={form.button_text ?? ''} maxLength={30} onChange={(e) => set('button_text', e.target.value)} placeholder="تسوق الآن" />
-          </label>
-          <label className="space-y-1.5 text-sm">
-            <span className="font-medium">رابط الزر</span>
-            <Input dir="ltr" value={form.button_link ?? ''} onChange={(e) => set('button_link', e.target.value)} placeholder="/shop" className="text-left" />
-          </label>
+        {/* معاينة مباشرة — نفس مكوّن الموقع بالظبط */}
+        <div className="space-y-2">
+          <p className="text-sm font-medium">
+            معاينة مباشرة <span className="text-xs font-normal text-muted-foreground">(بتتحدّث وانت بتعدّل)</span>
+          </p>
+          {form.image_desktop ? (
+            <div
+              aria-hidden
+              className="pointer-events-none relative h-[22rem] select-none overflow-hidden rounded-lg border border-border bg-banner-overlay [container-type:inline-size] sm:h-[24rem]"
+            >
+              <BannerSlide banner={{ ...form, styles: form.styles }} isActive={false} heading="h2" />
+            </div>
+          ) : (
+            <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
+              ارفع صورة الكمبيوتر الأول عشان تظهر المعاينة
+            </div>
+          )}
+        </div>
+
+        {/* اختار العنصر اللي عاوز تعدّله */}
+        <div className="space-y-4 rounded-lg border border-border p-4">
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium">اختار العنصر اللي عاوز تعدّله</p>
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="عناصر البانر">
+              {styleTabs.map((t) => (
+                <Button
+                  key={t.id}
+                  type="button"
+                  size="sm"
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  variant={tab === t.id ? 'default' : 'outline'}
+                  onClick={() => setTab(t.id)}
+                >
+                  {t.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {/* ── العناصر النصية ── */}
+          {(tab === 'eyebrow' || tab === 'title' || tab === 'subtitle') && (
+            <div className="space-y-4" role="tabpanel">
+              {tab === 'eyebrow' && (
+                <label className="block space-y-1.5 text-sm">
+                  <span className="font-medium">النص</span>
+                  <Input value={form.eyebrow ?? ''} maxLength={60} onChange={(e) => set('eyebrow', e.target.value)} placeholder="مثال: لوحات فنية تحكي قصصًا" />
+                </label>
+              )}
+              {tab === 'title' && (
+                <label className="block space-y-1.5 text-sm">
+                  <span className="font-medium">النص</span>
+                  <Input value={form.title} maxLength={80} onChange={(e) => set('title', e.target.value)} placeholder="مثال: حوّل مساحتك إلى لوحة فنية" />
+                </label>
+              )}
+              {tab === 'subtitle' && (
+                <label className="block space-y-1.5 text-sm">
+                  <span className="font-medium">النص</span>
+                  <Textarea value={form.subtitle ?? ''} maxLength={200} rows={2} onChange={(e) => set('subtitle', e.target.value)} />
+                </label>
+              )}
+
+              <div className="grid gap-5 md:grid-cols-2">
+                <ColorField label="لون الخط" value={st[tab]?.color} fallback={DEFAULT_TEXT_COLOR} onChange={(v) => patchStyle(tab, { color: v })} />
+                <FontField value={st[tab]?.font} onChange={(v) => patchStyle(tab, { font: v })} />
+                <SizeField
+                  label="حجم الخط (على الكمبيوتر — الموبايل بيصغّر تلقائيًا)"
+                  value={st[tab]?.size}
+                  fallback={BANNER_DEFAULTS[tab].size}
+                  onChange={(v) => patchStyle(tab, { size: v })}
+                />
+                <WeightField value={st[tab]?.weight} fallback={BANNER_DEFAULTS[tab].weight} onChange={(v) => patchStyle(tab, { weight: v })} />
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => resetStyle(tab)}>
+                رجوع للشكل الافتراضي لـ «{styleTabs.find((t) => t.id === tab)?.label}»
+              </Button>
+            </div>
+          )}
+
+          {/* ── الزر ── */}
+          {tab === 'button' && (
+            <div className="space-y-5" role="tabpanel">
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="block space-y-1.5 text-sm">
+                  <span className="font-medium">نص الزر</span>
+                  <Input value={form.button_text ?? ''} maxLength={30} onChange={(e) => set('button_text', e.target.value)} placeholder="تسوق الآن" />
+                </label>
+                <LinkPicker value={form.button_link ?? ''} products={products} onChange={(v) => set('button_link', v)} />
+              </div>
+
+              <div className="grid gap-5 md:grid-cols-2">
+                <ColorField label="لون كتابة الزر" value={st.button?.color} fallback={DEFAULT_BUTTON_TEXT} onChange={(v) => patchStyle('button', { color: v })} />
+                <ColorField label="لون خلفية الزر" value={st.button?.bg} fallback={DEFAULT_BUTTON_BG} onChange={(v) => patchStyle('button', { bg: v })} />
+                <FontField value={st.button?.font} onChange={(v) => patchStyle('button', { font: v })} />
+                <SizeField label="حجم الخط" value={st.button?.size} fallback={BANNER_DEFAULTS.button.size} min={10} max={40} onChange={(v) => patchStyle('button', { size: v })} />
+                <WeightField value={st.button?.weight} fallback={BANNER_DEFAULTS.button.weight} onChange={(v) => patchStyle('button', { weight: v })} />
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">شكل حواف الزر</p>
+                  <div className="flex gap-2" role="radiogroup" aria-label="شكل حواف الزر">
+                    {radiusOptions.map((o) => {
+                      const cur = st.button?.radius ?? BANNER_DEFAULTS.button.radius
+                      return (
+                        <Button
+                          key={o.value}
+                          type="button"
+                          size="sm"
+                          role="radio"
+                          aria-checked={cur === o.value}
+                          variant={cur === o.value ? 'default' : 'outline'}
+                          onClick={() => patchStyle('button', { radius: o.value === BANNER_DEFAULTS.button.radius ? undefined : o.value })}
+                        >
+                          {o.label}
+                        </Button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => resetStyle('button')}>
+                رجوع للشكل الافتراضي للزر
+              </Button>
+            </div>
+          )}
+
+          {/* ── الطبقة الغامقة فوق الصورة ── */}
+          {tab === 'overlay' && (
+            <div className="space-y-4" role="tabpanel">
+              <p className="text-sm text-muted-foreground">
+                الطبقة دي بتخلي الكلام مقروء فوق الصورة. لونها ثابت ومش بيتغير بين اللايت والدارك مود. قلّل القوة لو عاوز اللوحة تظهر بألوانها الطبيعية.
+              </p>
+              <div className="grid gap-5 md:grid-cols-2">
+                <ColorField label="لون الطبقة" value={st.overlay?.color} fallback={BANNER_DEFAULTS.overlay.color} onChange={(v) => patchStyle('overlay', { color: v })} />
+                <SizeField
+                  label="قوة الطبقة"
+                  value={st.overlay?.opacity}
+                  fallback={BANNER_DEFAULTS.overlay.opacity}
+                  min={0}
+                  max={100}
+                  unit="%"
+                  onChange={(v) => patchStyle('overlay', { opacity: v })}
+                />
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => resetStyle('overlay')}>
+                رجوع للشكل الافتراضي للطبقة
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
@@ -297,6 +487,17 @@ export default function AdminBannersPage() {
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [products, setProducts] = useState<LinkProduct[]>([]) // لقايمة اختيار رابط الزر
+
+  useEffect(() => {
+    ;(async () => {
+      const { data: prods } = await supabase
+        .from('products')
+        .select('id,title_ar,category,category_ar,image')
+        .order('created_at', { ascending: false })
+      if (prods) setProducts(prods as LinkProduct[])
+    })()
+  }, [])
 
   useEffect(() => {
     ;(async () => {
@@ -327,6 +528,7 @@ export default function AdminBannersPage() {
         button_text: 'تسوق الآن',
         button_link: '/shop',
         text_position: 'right',
+        styles: {},
       },
     ])
 
@@ -411,6 +613,7 @@ export default function AdminBannersPage() {
                 row={row}
                 index={i}
                 total={rows.length}
+                products={products}
                 onSaved={onSaved}
                 onDelete={onDelete}
                 onMove={(dir) => onMove(i, dir)}

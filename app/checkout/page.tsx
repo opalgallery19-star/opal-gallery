@@ -784,7 +784,7 @@ export default function CheckoutPage() {
                             {paymentMethod === 'mobile_wallet' && (
                               <div className="mt-4 p-4 bg-muted rounded-lg space-y-4">
                                 <p className="text-sm">يرجى تحويل المبلغ الإجمالي إلى الرقم التالي:</p>
-                                <div className="bg-white p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">01027482706</div>
+                                <div className="bg-[#F7F4ED] text-[#142420] p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">01027482706</div>
                                 <p className="text-xs text-muted-foreground">بعد إتمام التحويل، يرجى إرسال صورة الإيصال عبر واتساب لتوثيق طلبك.</p>
                                 <Button
                                   className="w-full bg-green-600 hover:bg-green-700 mt-2"
@@ -813,7 +813,7 @@ export default function CheckoutPage() {
                             {paymentMethod === 'instapay' && (
                               <div className="mt-4 p-4 bg-muted rounded-lg space-y-4">
                                 <p className="text-sm">يرجى تحويل المبلغ الإجمالي عبر إنستاباي إلى الحساب التالي:</p>
-                                <div className="bg-white p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">
+                                <div className="bg-[#F7F4ED] text-[#142420] p-3 rounded font-mono font-bold text-center border text-lg" dir="ltr">
                                   zeyad — 01027482706
                                 </div>
                                 <p className="text-xs text-muted-foreground">بعد إتمام التحويل، يرجى إرسال صورة الإيصال عبر واتساب لتوثيق طلبك.</p>

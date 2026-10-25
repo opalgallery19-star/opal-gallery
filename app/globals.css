@@ -7,8 +7,8 @@
    All colour tokens are HSL triplets ("H S% L%") so they work with hsl(var(--x) / alpha). */
 :root {
   /* Legacy palette (still referenced by admin/other pages) */
-  --cream: 43 29% 96%;
-  --cream-dark: 40 22% 91%;
+  --cream: 40 35% 91%;
+  --cream-dark: 40 26% 85%;
   --gold: 43 74% 49%;
   --gold-light: 45 80% 60%;
   --gold-dark: 40 70% 40%;
@@ -16,24 +16,24 @@
   --charcoal-light: 160 8% 24%;
 
   /* Core tokens */
-  --background: 43 29% 96%;
+  --background: 40 35% 91%;           /* بيج سكري بدل الأبيض الفاتح */
   --foreground: 160 12% 9%;
-  --card: 0 0% 100%;
+  --card: 40 40% 95%;                 /* كريمي هادي — مفيش أبيض صريح */
   --card-foreground: 160 12% 9%;
-  --popover: 0 0% 100%;
+  --popover: 40 40% 95%;
   --popover-foreground: 160 12% 9%;
   --primary: 163 31% 18%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 40 22% 91%;
+  --primary-foreground: 40 40% 96%;
+  --secondary: 40 26% 85%;
   --secondary-foreground: 160 12% 9%;
-  --muted: 40 22% 91%;
-  --muted-foreground: 160 6% 38%;
+  --muted: 40 26% 85%;
+  --muted-foreground: 160 6% 36%;
   --accent: 163 31% 18%;
-  --accent-foreground: 0 0% 100%;
+  --accent-foreground: 40 40% 96%;
   --destructive: 0 72% 46%;
   --destructive-foreground: 0 0% 100%;
-  --border: 40 16% 86%;
-  --input: 40 16% 86%;
+  --border: 38 20% 79%;
+  --input: 38 20% 79%;
   --ring: 163 31% 30%;
   --chart-1: 163 31% 18%;
   --chart-2: 72 26% 27%;
@@ -52,19 +52,20 @@
 
   /* Brand / home-page tokens (NOT overridable from site settings) */
   --brand: 163 31% 18%;               /* CTA fill */
-  --brand-foreground: 0 0% 100%;
+  --brand-foreground: 40 40% 96%;
   --highlight: 72 28% 27%;            /* accent text/links on the page background */
   --badge: 72 26% 27%;                /* discount badge */
-  --badge-foreground: 0 0% 100%;
-  --surface-muted: 40 22% 91%;        /* feature cards / "why" container */
-  --header: 43 29% 96%;
-  --hero-overlay: 43 29% 96%;         /* gradient colour that keeps hero text readable */
-  --wall-from: 38 30% 84%;
-  --wall-to: 40 36% 93%;
+  --badge-foreground: 40 40% 96%;
+  --surface-muted: 40 26% 86%;        /* feature cards / "why" container */
+  --header: 40 35% 91%;
+  --hero-overlay: 40 35% 91%;         /* gradient colour that keeps hero text readable */
+  --wall-from: 38 30% 78%;
+  --wall-to: 40 36% 89%;
   --lamp: 38 92% 68%;
   --frame: 28 48% 24%;
   --frame-light: 36 62% 46%;
   --banner: 163 30% 11%;
+  --banner-overlay: 163 30% 11%;      /* الطبقة فوق صورة البانر — ثابتة في اللايت والدارك */
   --banner-foreground: 40 30% 95%;
   --banner-button: 38 38% 82%;
   --banner-button-foreground: 163 30% 11%;
@@ -118,6 +119,7 @@
   --frame: 30 52% 22%;
   --frame-light: 38 66% 42%;
   --banner: 220 25% 5%;
+  --banner-overlay: 163 30% 11%;      /* نفس قيمة اللايت: لون اللوحة مايتغيّرش مع الثيم */
   --banner-foreground: 40 30% 94%;
   --banner-button: 37 63% 67%;
   --banner-button-foreground: 220 25% 6%;
@@ -186,6 +188,7 @@
   --color-frame: hsl(var(--frame));
   --color-frame-light: hsl(var(--frame-light));
   --color-banner: hsl(var(--banner));
+  --color-banner-overlay: hsl(var(--banner-overlay));
   --color-banner-foreground: hsl(var(--banner-foreground));
   --color-banner-button: hsl(var(--banner-button));
   --color-banner-button-foreground: hsl(var(--banner-button-foreground));
