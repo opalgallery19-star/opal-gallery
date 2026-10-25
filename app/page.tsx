@@ -6,26 +6,48 @@ import { ArrowLeft } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
-import { OffersBanner } from '@/components/home/offers-banner'
 import { Hero } from '@/components/home/hero'
+import { HeroBanner } from '@/components/home/hero-banner'
+import { CategoriesSection, type HomeCategory } from '@/components/home/categories-section'
 import { HomeProductCard } from '@/components/home/home-product-card'
 import { WhySection } from '@/components/home/why-section'
 import { CtaBanner } from '@/components/home/cta-banner'
 import { TrackOrderStrip } from '@/components/home/track-order-strip'
 import { useSiteSettings } from '@/components/site-settings-provider'
 import { DEFAULT_SIZES, DEFAULT_FRAMING } from '@/lib/types'
+import type { HomeBanner } from '@/lib/home-banners'
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 export default function HomePage() {
   const [products, setProducts] = useState<any[]>([])
   const [featuredProducts, setFeaturedProducts] = useState<any[]>([])
   const [newProducts, setNewProducts] = useState<any[]>([])   // ✅ جديد
-  const [bannerOffers, setBannerOffers] = useState<any[]>([]) // ✅ عروض البانر المتحرك
-  const [dynamicCategories, setDynamicCategories] = useState<{ id: string; nameAr: string }[]>([])
+  const [dynamicCategories, setDynamicCategories] = useState<HomeCategory[]>([])
+  const [banners, setBanners] = useState<HomeBanner[]>([])   // بانرات الهيرو (من /admin/banners)
+  const [bannersReady, setBannersReady] = useState(false)
   const [isMounted, setIsMounted] = useState(false)
   const [activeSlide, setActiveSlide] = useState(0)
   const sliderRef = useRef<HTMLDivElement>(null)
   const { siteName } = useSiteSettings()
+
+  // بانرات الهيرو: لو الجلب فشل أو الجدول فاضي بنرجع للهيرو القديم (لوحة مميزة في إطار)
+  useEffect(() => {
+    ;(async () => {
+      try {
+        const { data, error } = await supabase
+          .from('home_banners')
+          .select('*')
+          .eq('is_active', true)
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: true })
+        if (!error && data) setBanners(data as HomeBanner[])
+      } catch {
+        // نتجاهل — الهيرو القديم هو الاحتياطي
+      } finally {
+        setBannersReady(true)
+      }
+    })()
+  }, [])
 
   useEffect(() => {
     // ✅ مهم: الصفحة كانت بتفضل بيضا لو الطلب فشل بـ exception (مش error عادي)
@@ -70,18 +92,12 @@ export default function HomePage() {
       setFeaturedProducts(mapped.filter(p => p.featured))
       setNewProducts(mapped.filter(p => p.is_new))   // ✅ فلتر المنتجات الجديدة
 
-      // ✅ عروض البانر المتحرك — المنتجات المتعلّمة "عرض" واللي الأدمن فعّل ظهورها في البانر
-      const banner = mapped
-        .filter(p => p.is_offer && p.show_in_banner)
-        .sort((a, b) => (a.banner_order ?? 999) - (b.banner_order ?? 999))
-      setBannerOffers(banner)
-
       const seen = new Set<string>()
-      const cats: { id: string; nameAr: string }[] = []
+      const cats: HomeCategory[] = []
       mapped.forEach(p => {
         const catId = (p.category || '').trim()
         const catName = (p.category_ar || p.category || '').trim()
-        if (catId && !seen.has(catId)) { seen.add(catId); cats.push({ id: catId, nameAr: catName }) }
+        if (catId && !seen.has(catId)) { seen.add(catId); cats.push({ id: catId, nameAr: catName, image: p.image || null }) } // أول منتج = الأحدث، فصورته هي صورة التصنيف
       })
       setDynamicCategories(cats)
       setIsMounted(true)
@@ -98,7 +114,7 @@ export default function HomePage() {
     return () => clearInterval(timer)
   }, [featuredProducts.length])
 
-  if (!isMounted) {
+  if (!isMounted || !bannersReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div
@@ -121,14 +137,18 @@ export default function HomePage() {
       <Header />
 
       <main className="flex-1">
-        <Hero
-          slides={heroSlides}
-          activeSlide={Math.min(activeSlide, Math.max(heroSlides.length - 1, 0))}
-          onSlideChange={setActiveSlide}
-        />
+        {banners.length > 0 ? (
+          <HeroBanner banners={banners} />
+        ) : (
+          <Hero
+            slides={heroSlides}
+            activeSlide={Math.min(activeSlide, Math.max(heroSlides.length - 1, 0))}
+            onSlideChange={setActiveSlide}
+          />
+        )}
 
-        {/* بانر العروض المتحرك (بيتحكم فيه من /admin/offers) — بيظهر بس لما فيه عروض */}
-        <OffersBanner offers={bannerOffers} />
+        {/* تسوق حسب القسم — مكان بانر العروض المتحرك القديم */}
+        <CategoriesSection categories={dynamicCategories} />
 
         {/* ── أحدث اللوحات ── */}
         <section aria-labelledby="latest-title" className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
