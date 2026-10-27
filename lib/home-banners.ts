@@ -36,6 +36,13 @@ export type BannerBox = {
 
 export type BannerLayout = { desktop?: BannerBox; mobile?: BannerBox }
 
+/**
+ * ضبط صورة البانر نفسها لكل جهاز: تكبير + النقطة اللي بتبان من الصورة.
+ * x / y من 0 (الشمال/فوق) لـ100 (اليمين/تحت)، والافتراضي 50. الصورة بتملا الإطار دايمًا من غير فراغ.
+ */
+export type BannerImageBox = { zoom?: number; x?: number; y?: number }
+export type BannerImageSettings = { desktop?: BannerImageBox; mobile?: BannerImageBox }
+
 export type BannerStyles = {
   eyebrow?: BannerElementStyle
   title?: BannerElementStyle
@@ -43,6 +50,7 @@ export type BannerStyles = {
   button?: BannerButtonStyle
   overlay?: BannerOverlayStyle
   layout?: BannerLayout
+  image?: BannerImageSettings
 }
 
 export type HomeBanner = {
@@ -173,6 +181,28 @@ function cleanBox(raw: unknown): BannerBox {
   }
 }
 
+function cleanImageBox(raw: unknown): BannerImageBox {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const zoom = cleanNum(r.zoom, 100, 300)
+  const x = cleanNum(r.x, 0, 100)
+  const y = cleanNum(r.y, 0, 100)
+  return { ...(zoom !== undefined && { zoom }), ...(x !== undefined && { x }), ...(y !== undefined && { y }) }
+}
+
+function cleanImage(raw: unknown): BannerImageSettings {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const desktop = cleanImageBox(r.desktop)
+  const mobile = cleanImageBox(r.mobile)
+  return {
+    ...(Object.keys(desktop).length > 0 && { desktop }),
+    ...(Object.keys(mobile).length > 0 && { mobile }),
+  }
+}
+
+export function resolveImage(img: BannerImageSettings | undefined, device: BannerDevice): Required<BannerImageBox> {
+  return { zoom: 100, x: 50, y: 50, ...(img?.[device] ?? {}) }
+}
+
 function cleanLayout(raw: unknown): BannerLayout {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const desktop = cleanBox(r.desktop)
@@ -204,6 +234,7 @@ export function normalizeBannerStyles(raw: unknown): BannerStyles {
       ...(opacity !== undefined && { opacity }),
     },
     layout: cleanLayout(r.layout),
+    image: cleanImage(r.image),
   }
 }
 

@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Maximize2, Minus, Move, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { frameCss, imageCss, type CardSettings, type ResolvedCardSettings } from '@/lib/card-settings'
+import { MIN_CARD_ZOOM, frameCss, imageCss, type CardSettings, type ResolvedCardSettings } from '@/lib/card-settings'
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
@@ -24,6 +24,9 @@ export function ImagePositioner({
   const frameRef = useRef<HTMLDivElement>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const start = useRef<{ px: number; py: number; x: number; y: number; zoom: number; dist: number } | null>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
+  const [nat, setNat] = useState<{ w: number; h: number } | null>(null)
+  useEffect(() => setNat(null), [src])
   const live = useRef(settings)
   live.current = settings
   const emit = useRef(onChange)
@@ -33,7 +36,7 @@ export function ImagePositioner({
     const out: CardSettings = {}
     if (patch.x !== undefined) out.x = clamp(Math.round(patch.x), -50, 50)
     if (patch.y !== undefined) out.y = clamp(Math.round(patch.y), -50, 50)
-    if (patch.zoom !== undefined) out.zoom = clamp(Math.round(patch.zoom), 50, 300)
+    if (patch.zoom !== undefined) out.zoom = clamp(Math.round(patch.zoom), MIN_CARD_ZOOM, 300)
     emit.current(out)
   }
 
@@ -78,9 +81,17 @@ export function ImagePositioner({
     }
     const rect = frameRef.current?.getBoundingClientRect()
     if (!rect || !rect.width || !rect.height) return
+    // المدى الحقيقي اللي الصورة تتحرك فيه = (حجم الصورة بعد الملء والتكبير) − حجم الإطار
+    const n = nat ?? (imgRef.current?.naturalWidth ? { w: imgRef.current.naturalWidth, h: imgRef.current.naturalHeight } : null)
+    const cover = n ? Math.max(rect.width / n.w, rect.height / n.h) : 1
+    const cw = n ? n.w * cover : rect.width
+    const ch = n ? n.h * cover : rect.height
+    const z = start.current.zoom / 100
+    const rangeX = Math.max(cw * z - rect.width, rect.width * 0.1)
+    const rangeY = Math.max(ch * z - rect.height, rect.height * 0.1)
     set({
-      x: start.current.x + ((e.clientX - start.current.px) / rect.width) * 100,
-      y: start.current.y + ((e.clientY - start.current.py) / rect.height) * 100,
+      x: start.current.x + ((e.clientX - start.current.px) / rangeX) * 100,
+      y: start.current.y + ((e.clientY - start.current.py) / rangeY) * 100,
     })
   }
 
@@ -142,7 +153,15 @@ export function ImagePositioner({
             style={{ ...frame, backgroundColor: settings.imgBg ?? 'hsl(var(--muted))' }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt="" draggable={false} className="h-full w-full select-none" style={img} />
+            <img
+              ref={imgRef}
+              src={src}
+              alt=""
+              draggable={false}
+              onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+              className="h-full w-full select-none"
+              style={img}
+            />
             <span className="pointer-events-none absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
               <Move className="h-3 w-3" aria-hidden /> اسحب
             </span>
@@ -164,7 +183,7 @@ export function ImagePositioner({
           <Maximize2 className="ml-1.5 h-3.5 w-3.5" /> توسيط وملء
         </Button>
       </div>
-      <p className="text-center text-xs text-muted-foreground">اسحب الصورة جوه الإطار لتحريكها · عجلة الماوس أو قرصة بصباعين للتكبير</p>
+      <p className="text-center text-xs text-muted-foreground">اسحب الصورة جوه الإطار لتحريكها · عجلة الماوس أو قرصة بصباعين للتكبير · الصورة دايمًا بتملا الإطار من غير فراغ</p>
     </div>
   )
 }

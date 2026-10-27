@@ -60,7 +60,7 @@ export function CardControls({
         <h3 className="text-sm font-bold text-primary">الصورة جوه الكارت</h3>
         <ImagePositioner src={sampleImage} settings={resolved} onChange={onChange} />
         <p className="text-xs font-medium text-muted-foreground">ضبط دقيق بالأرقام</p>
-        <SizeField label="تكبير / تصغير الصورة" value={value.zoom} fallback={base.zoom} min={50} max={300} unit="%" onChange={(v) => onChange({ zoom: v })} />
+        <SizeField label="تكبير / تصغير الصورة" value={value.zoom} fallback={base.zoom} min={100} max={300} unit="%" onChange={(v) => onChange({ zoom: v })} />
         <SizeField label="تحريك يمين (+) / شمال (−)" value={value.x} fallback={base.x} min={-50} max={50} unit="%" onChange={(v) => onChange({ x: v })} />
         <SizeField label="تحريك تحت (+) / فوق (−)" value={value.y} fallback={base.y} min={-50} max={50} unit="%" onChange={(v) => onChange({ y: v })} />
 

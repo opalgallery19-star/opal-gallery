@@ -22,7 +22,7 @@ export const CARD_FITS: { value: CardFit; label: string; hint: string }[] = [
 
 /** أي قيمة ناقصة = بتورّث من إعدادات الكل ثم من الافتراضي */
 export type CardSettings = {
-  zoom?: number // 50..300 (%)
+  zoom?: number // 100..300 (%) — أقل من 100 مش مسموح عشان ما يظهرش فراغ ورا الصورة
   x?: number // -50..50 (% من عرض الإطار)
   y?: number // -50..50
   fit?: CardFit
@@ -73,7 +73,7 @@ const imageUrl = (v: unknown) => {
 export function normalizeCardSettings(raw: unknown): CardSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const out: CardSettings = {}
-  const zoom = num(r.zoom, 50, 300)
+  const zoom = num(r.zoom, 100, 300)
   const x = num(r.x, -50, 50)
   const y = num(r.y, -50, 50)
   const height = num(r.height, 80, 900)
@@ -137,12 +137,33 @@ export function cardColorVars(s: ResolvedCardSettings): CSSProperties {
   return vars as CSSProperties
 }
 
-/** ستايل الصورة نفسها (طريقة العرض + التكبير + الإزاحة + الدمج) */
+/** أقل تكبير مسموح (الصورة لازم تملا الإطار دايمًا) */
+export const MIN_CARD_ZOOM = 100
+
+/**
+ * ستايل الصورة نفسها.
+ * في «ملء الإطار» و«تمديد» الصورة دايمًا بتملا الإطار من غير أي فراغ: التحريك بيتم بـ object-position
+ * (بيكشف الجزء الحقيقي من الصورة اللي كان مقصوص) والتكبير بـ scale حوالين نفس النقطة، فمهما حرّكت
+ * أو كبّرت الحواف مش بتبان. القيم x / y المحفوظة (-50..50) بتتحوّل لنقطة 0..100%.
+ * «احتواء» بيفضل زي ما هو (الفراغ فيه مقصود ولونه من «لون خلف الصورة»).
+ */
 export function imageCss(s: ResolvedCardSettings): CSSProperties {
-  const moved = s.zoom !== 100 || s.x !== 0 || s.y !== 0
+  const blend = s.blend ? { mixBlendMode: 'multiply' as const } : {}
+  if (s.fit === 'contain') {
+    const moved = s.zoom !== 100 || s.x !== 0 || s.y !== 0
+    return {
+      objectFit: s.fit,
+      ...(moved ? { transform: `translate(${s.x}%, ${s.y}%) scale(${s.zoom / 100})` } : {}),
+      ...blend,
+    }
+  }
+  const px = Math.min(100, Math.max(0, 50 - s.x))
+  const py = Math.min(100, Math.max(0, 50 - s.y))
+  const zoom = Math.max(MIN_CARD_ZOOM, s.zoom)
   return {
     objectFit: s.fit,
-    ...(moved ? { transform: `translate(${s.x}%, ${s.y}%) scale(${s.zoom / 100})` } : {}),
-    ...(s.blend ? { mixBlendMode: 'multiply' as const } : {}),
+    ...(px !== 50 || py !== 50 ? { objectPosition: `${px}% ${py}%` } : {}),
+    ...(zoom !== 100 ? { transform: `scale(${zoom / 100})`, transformOrigin: `${px}% ${py}%` } : {}),
+    ...blend,
   }
 }

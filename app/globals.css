@@ -361,3 +361,17 @@
     transform: translate(calc(var(--bx-d) * -1), calc(var(--by-d) * -1));
   }
 }
+
+/* ── ضبط صورة البانر (تكبير + نقطة التركيز) — -m للموبايل و -d للكمبيوتر ── */
+.banner-img {
+  object-position: var(--ix-m) var(--iy-m);
+  transform: scale(var(--iz-m));
+  transform-origin: var(--ix-m) var(--iy-m);
+}
+@media (min-width: 768px) {
+  .banner-img {
+    object-position: var(--ix-d) var(--iy-d);
+    transform: scale(var(--iz-d));
+    transform-origin: var(--ix-d) var(--iy-d);
+  }
+}

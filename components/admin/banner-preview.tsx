@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { BannerSlide } from '@/components/home/hero-banner'
-import type { BannerBox, BannerDevice, HomeBanner } from '@/lib/home-banners'
+import type { BannerBox, BannerDevice, BannerImageBox, HomeBanner } from '@/lib/home-banners'
 
 /** المقاسات الحقيقية للبانر في الموقع (بالبكسل) — المعاينة بتتعمل بيها وبعدين بتتصغّر لعرض الشاشة */
 const FRAME: Record<BannerDevice, { w: number; h: number }> = {
@@ -18,10 +18,14 @@ export function BannerDevicePreview({
   banner,
   device,
   onBoxChange,
+  editTarget,
+  onImageChange,
 }: {
   banner: HomeBanner
   device: BannerDevice
   onBoxChange: (patch: Pick<BannerBox, 'x' | 'y'>) => void
+  editTarget: 'text' | 'image'
+  onImageChange: (patch: BannerImageBox) => void
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [hostW, setHostW] = useState(0)
@@ -47,7 +51,7 @@ export function BannerDevicePreview({
           className="absolute left-0 top-0 overflow-hidden bg-banner-overlay [container-type:inline-size]"
           style={{ width: w, height: h, transform: `scale(${scale})`, transformOrigin: 'top left' }}
         >
-          <BannerSlide banner={banner} isActive={false} heading="h2" device={device} onBoxChange={onBoxChange} />
+          <BannerSlide banner={banner} isActive={false} heading="h2" device={device} onBoxChange={onBoxChange} editTarget={editTarget} onImageChange={onImageChange} />
         </div>
       </div>
     </div>

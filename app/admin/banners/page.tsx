@@ -17,9 +17,11 @@ import {
   MOBILE_DEFAULT_SIZE,
   normalizeBannerStyles,
   resolveBox,
+  resolveImage,
   safeBannerLink,
   type BannerBox,
   type BannerDevice,
+  type BannerImageBox,
   type BannerStyles,
   type BannerTextPosition,
   type HomeBanner,
@@ -39,11 +41,12 @@ const MAX_IMAGE_SIZE_MB = 10
 
 type Row = HomeBanner & { isNew?: boolean }
 
-type StyleTab = 'layout' | 'eyebrow' | 'title' | 'subtitle' | 'button' | 'overlay'
-type ElementTab = Exclude<StyleTab, 'layout'>
+type StyleTab = 'layout' | 'image' | 'eyebrow' | 'title' | 'subtitle' | 'button' | 'overlay'
+type ElementTab = Exclude<StyleTab, 'layout' | 'image'>
 
 const styleTabs: { id: StyleTab; label: string }[] = [
   { id: 'layout', label: 'مكان النص' },
+  { id: 'image', label: 'الصورة' },
   { id: 'eyebrow', label: 'السطر الصغير' },
   { id: 'title', label: 'العنوان' },
   { id: 'subtitle', label: 'النص التوضيحي' },
@@ -225,6 +228,16 @@ function BannerEditor({
       else delete layout[dev]
       return { ...f, styles: { ...(f.styles ?? {}), layout } }
     })
+  // تكبير/تحريك الصورة نفسها لجهاز معين (undefined = رجوع للافتراضي)
+  const patchImg = (dev: BannerDevice, patch: Partial<BannerImageBox>) =>
+    setForm((f) => {
+      const image = { ...((f.styles as BannerStyles | null | undefined)?.image ?? {}) } as Record<string, BannerImageBox>
+      const cur: Record<string, unknown> = { ...(image[dev] ?? {}), ...patch }
+      for (const k of Object.keys(cur)) if (cur[k] === undefined) delete cur[k]
+      if (Object.keys(cur).length) image[dev] = cur as BannerImageBox
+      else delete image[dev]
+      return { ...f, styles: { ...(f.styles ?? {}), image } }
+    })
   const resetBox = (dev: BannerDevice) => patchBox(dev, { x: undefined, y: undefined, w: undefined, align: undefined })
   const setPreset = (p: BannerTextPosition) => {
     set('text_position', p)
@@ -247,6 +260,8 @@ function BannerEditor({
   const st = (normalizeBannerStyles(form.styles) as Record<string, any>)
   const ownBox: BannerBox = st.layout?.[device] ?? {}
   const box = resolveBox(st.layout, form.text_position, device)
+  const ownImg: BannerImageBox = st.image?.[device] ?? {}
+  const img = resolveImage(st.image, device)
   const isMobile = device === 'mobile'
 
   // الترتيب بيتحفظ لوحده من أزرار الأسهم، فمش بيتحسب ضمن "تعديلات غير محفوظة"
@@ -384,6 +399,8 @@ function BannerEditor({
               banner={{ ...form, styles: form.styles }}
               device={device}
               onBoxChange={(patch) => patchBox(device, patch)}
+              editTarget={tab === 'image' ? 'image' : 'text'}
+              onImageChange={(patch) => patchImg(device, patch)}
             />
           ) : (
             <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
@@ -391,7 +408,7 @@ function BannerEditor({
             </div>
           )}
           <p className="text-center text-xs text-muted-foreground">
-            {isMobile ? 'شكل الموبايل' : 'شكل الكمبيوتر'} — اسحب النص على الصورة بصباعك لتحريكه، والتعديلات بتظهر فورًا
+            {isMobile ? 'شكل الموبايل' : 'شكل الكمبيوتر'} — {tab === 'image' ? 'اسحب الصورة بصباعك لتحريكها' : 'اسحب النص على الصورة بصباعك لتحريكه'}، والتعديلات بتظهر فورًا
           </p>
         </div>
 
@@ -415,6 +432,24 @@ function BannerEditor({
               ))}
             </div>
           </div>
+
+          {/* ── تكبير وتحريك الصورة نفسها ── */}
+          {tab === 'image' && (
+            <div className="space-y-5" role="tabpanel">
+              <p className="text-sm text-muted-foreground">
+                بتظبط الصورة على <b>{isMobile ? 'الموبايل' : 'الكمبيوتر'}</b> لوحدها (بدّل من فوق)، فتقدر تنسّق نفس الصورة على الشاشتين.
+                اسحب الصورة على المعاينة أو استخدم الأزرار. الصورة دايمًا بتملا الإطار من غير فراغ.
+              </p>
+              <div className="grid gap-5 md:grid-cols-2">
+                <SizeField label="تكبير الصورة" value={ownImg.zoom} fallback={img.zoom} min={100} max={300} unit="%" onChange={(v) => patchImg(device, { zoom: v })} />
+                <SizeField label="الجزء الظاهر أفقيًا (0 = الشمال، 100 = اليمين)" value={ownImg.x} fallback={img.x} min={0} max={100} unit="%" onChange={(v) => patchImg(device, { x: v })} />
+                <SizeField label="الجزء الظاهر رأسيًا (0 = فوق، 100 = تحت)" value={ownImg.y} fallback={img.y} min={0} max={100} unit="%" onChange={(v) => patchImg(device, { y: v })} />
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => patchImg(device, { zoom: undefined, x: undefined, y: undefined })}>
+                رجوع لوضع الصورة الافتراضي ({isMobile ? 'الموبايل' : 'الكمبيوتر'})
+              </Button>
+            </div>
+          )}
 
           {/* ── مكان وعرض صندوق النص ── */}
           {tab === 'layout' && (

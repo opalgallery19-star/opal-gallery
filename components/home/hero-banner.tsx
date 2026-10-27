@@ -11,8 +11,10 @@ import {
   elementCss,
   normalizeBannerStyles,
   resolveBox,
+  resolveImage,
   safeBannerLink,
   type BannerBox,
+  type BannerImageBox,
   type BannerDevice,
   type HomeBanner,
 } from '@/lib/home-banners'
@@ -23,7 +25,7 @@ const AUTOPLAY_MS = 6000
  * صورة البانر بتتبدل بين نسخة الكمبيوتر والموبايل (art direction) عن طريق <picture>،
  * فالمتصفح بيحمّل صورة واحدة بس. لو مفيش صورة موبايل بنستخدم صورة الكمبيوتر.
  */
-function BannerPicture({ banner, priority, device }: { banner: HomeBanner; priority: boolean; device?: BannerDevice }) {
+function BannerPicture({ banner, priority, device, imgVars }: { banner: HomeBanner; priority: boolean; device?: BannerDevice; imgVars: CSSProperties }) {
   const common = { alt: '', fill: true, sizes: '100vw', priority } as const
   // في معاينة الأدمن (device محدد) بنعرض صورة الجهاز المطلوب مباشرة بدل media query
   const wantMobile = device === 'mobile' && !!banner.image_mobile
@@ -37,7 +39,7 @@ function BannerPicture({ banner, priority, device }: { banner: HomeBanner; prior
         <source media="(max-width: 767px)" srcSet={mobile.srcSet ?? mobile.src} />
       )}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img {...desktop} alt="" className="object-cover" />
+      <img {...desktop} alt="" className="banner-img object-cover" style={{ ...desktop.style, ...imgVars }} />
     </picture>
   )
 }
@@ -91,6 +93,8 @@ export function BannerSlide({
   heading: Title = 'h2',
   device,
   onBoxChange,
+  editTarget = 'text',
+  onImageChange,
 }: {
   banner: HomeBanner
   priority?: boolean
@@ -98,6 +102,9 @@ export function BannerSlide({
   heading?: 'h1' | 'h2'
   device?: BannerDevice
   onBoxChange?: (patch: Pick<BannerBox, 'x' | 'y'>) => void
+  /** إيه اللي بيتسحب في المعاينة: النص ولا الصورة نفسها */
+  editTarget?: 'text' | 'image'
+  onImageChange?: (patch: BannerImageBox) => void
 }) {
   const link = safeBannerLink(b.button_link)
   const isExternal = !!link && !link.startsWith('/')
@@ -109,6 +116,15 @@ export function BannerSlide({
     overlaySide(boxD.x),
   )
   const overlayOpacity = (st.overlay?.opacity ?? BANNER_DEFAULTS.overlay.opacity) / 100
+
+  const imM = resolveImage(st.image, device ?? 'mobile')
+  const imD = resolveImage(st.image, device ?? 'desktop')
+  const imVars = (m: typeof imM, d: typeof imD) =>
+    ({
+      '--ix-m': `${m.x}%`, '--iy-m': `${m.y}%`, '--iz-m': m.zoom / 100,
+      '--ix-d': `${d.x}%`, '--iy-d': `${d.y}%`, '--iz-d': d.zoom / 100,
+    }) as CSSProperties
+  const imgVars = device === 'mobile' ? imVars(imM, imM) : device === 'desktop' ? imVars(imD, imD) : imVars(imM, imD)
 
   const vars = (m: typeof boxM, d: typeof boxD) =>
     ({
@@ -124,7 +140,38 @@ export function BannerSlide({
   const wrapRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ px: number; py: number; x: number; y: number; dw: number; dh: number } | null>(null)
   const current = device === 'mobile' ? boxM : boxD
-  const editable = !!onBoxChange && !!device
+  const editable = !!onBoxChange && !!device && editTarget === 'text'
+  const imgEditable = !!onImageChange && !!device && editTarget === 'image'
+  const curImg = device === 'mobile' ? imM : imD
+  const imgDrag = useRef<{ px: number; py: number; x: number; y: number; rx: number; ry: number } | null>(null)
+
+  const onImgDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const im = e.currentTarget.parentElement?.querySelector('img')
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const nw = im?.naturalWidth || rect.width
+    const nh = im?.naturalHeight || rect.height
+    const cover = Math.max(rect.width / nw, rect.height / nh)
+    const z = curImg.zoom / 100
+    // المدى الحقيقي: حجم الصورة بعد الملء والتكبير − حجم الإطار
+    imgDrag.current = {
+      px: e.clientX,
+      py: e.clientY,
+      x: curImg.x,
+      y: curImg.y,
+      rx: Math.max(nw * cover * z - rect.width, rect.width * 0.1),
+      ry: Math.max(nh * cover * z - rect.height, rect.height * 0.1),
+    }
+  }
+  const onImgMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = imgDrag.current
+    if (!d || !onImageChange) return
+    // الصورة بتمشي مع الصباع، فالنقطة المعروضة بتتحرك عكسها
+    onImageChange({ x: clamp(d.x - ((e.clientX - d.px) / d.rx) * 100), y: clamp(d.y - ((e.clientY - d.py) / d.ry) * 100) })
+  }
+  const onImgUp = () => {
+    imgDrag.current = null
+  }
   const clamp = (n: number) => Math.min(100, Math.max(0, Math.round(n)))
 
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -165,7 +212,7 @@ export function BannerSlide({
 
   return (
     <>
-      <BannerPicture banner={b} priority={priority} device={device} />
+      <BannerPicture banner={b} priority={priority} device={device} imgVars={imgVars} />
 
       {/* طبقة تضمن تباين النص فوق أي صورة (WCAG AA) — لونها ثابت في الوضعين */}
       {device !== 'desktop' && (
@@ -175,7 +222,19 @@ export function BannerSlide({
         <div aria-hidden className={cn('absolute inset-0', !device && 'hidden md:block')} style={{ background: overlay.desktop, opacity: overlayOpacity }} />
       )}
 
-      <div ref={wrapRef} className={cn('absolute', inset)} onClickCapture={editable ? (e) => e.preventDefault() : undefined}>
+      {imgEditable && (
+        <div
+          role="application"
+          aria-label="اسحب الصورة لتحريكها"
+          className="absolute inset-0 z-20 cursor-grab touch-none select-none outline-dashed outline-2 -outline-offset-4 outline-white/80 active:cursor-grabbing"
+          onPointerDown={onImgDown}
+          onPointerMove={onImgMove}
+          onPointerUp={onImgUp}
+          onPointerCancel={onImgUp}
+        />
+      )}
+
+      <div ref={wrapRef} className={cn('absolute', inset, imgEditable && 'pointer-events-none')} onClickCapture={editable ? (e) => e.preventDefault() : undefined}>
         <div
           className={cn(
             'banner-box text-banner-foreground',
