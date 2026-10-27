@@ -389,6 +389,7 @@ export default function AdminCardsPage() {
                     kind={tab}
                     value={draft[tab]}
                     base={resolveCardSettings(tab)}
+                    sampleImage={tab === 'category' ? categories[0]?.image : sample?.image}
                     onChange={(patch) => setDraft((d) => ({ ...d, [tab]: applyPatch(d[tab], patch) }))}
                     onReset={() => setDraft((d) => ({ ...d, [tab]: {} }))}
                   />
@@ -561,6 +562,7 @@ export default function AdminCardsPage() {
                           kind="category"
                           value={catCur}
                           base={resolveCardSettings('category', saved.category)}
+                          sampleImage={catCur.image ?? selectedCategory.image}
                           onChange={patchCategory}
                           onReset={() => setCatDraft((d) => ({ ...d, [selectedCategory.id]: {} }))}
                         />
@@ -676,6 +678,7 @@ export default function AdminCardsPage() {
                         kind={productKind}
                         value={curOverride[productKind] ?? {}}
                         base={resolveCardSettings(productKind, saved[productKind])}
+                        sampleImage={selected.image}
                         onChange={(patch) => patchOverride(productKind, patch)}
                         onReset={() =>
                           setOverrides((o) => {

@@ -12,6 +12,7 @@ import {
   type ResolvedCardSettings,
 } from '@/lib/card-settings'
 import { ColorField, SizeField } from '@/components/admin/banner-style-editor'
+import { ImagePositioner } from '@/components/admin/image-positioner'
 
 // القيم اللي بتظهر في منتقي اللون لو مفيش لون مختار (نفس ألوان الكروت الحالية)
 const COLOR_FALLBACK: Record<CardKind, { cardBg: string; title: string; price: string; radius: number }> = {
@@ -31,17 +32,24 @@ export function CardControls({
   base,
   onChange,
   onReset,
+  sampleImage,
 }: {
   kind: CardKind
   value: CardSettings
   base: ResolvedCardSettings
   onChange: (patch: CardSettings) => void
   onReset: () => void
+  /** صورة للمعاينة في محرر «اسحب وكبّر» — لو مفيش، المحرر مش بيظهر */
+  sampleImage?: string | null
 }) {
   const fb = COLOR_FALLBACK[kind]
   const hasHeight = (value.height ?? base.height) !== undefined
   const fit = value.fit ?? base.fit
   const aspect = value.aspect ?? base.aspect
+  // القيمة الفعلية = اللي اتعدّل فعلاً فوق الأساس (الافتراضي أو إعدادات الكل)
+  const effective = { ...base } as Record<string, unknown>
+  for (const [k, v] of Object.entries(value)) if (v !== undefined) effective[k] = v
+  const resolved = effective as unknown as ResolvedCardSettings
   const showTitleColor = true
   const showPrice = kind !== 'category'
 
@@ -50,6 +58,8 @@ export function CardControls({
       {/* ── الصورة ── */}
       <section className="space-y-5">
         <h3 className="text-sm font-bold text-primary">الصورة جوه الكارت</h3>
+        <ImagePositioner src={sampleImage} settings={resolved} onChange={onChange} />
+        <p className="text-xs font-medium text-muted-foreground">ضبط دقيق بالأرقام</p>
         <SizeField label="تكبير / تصغير الصورة" value={value.zoom} fallback={base.zoom} min={50} max={300} unit="%" onChange={(v) => onChange({ zoom: v })} />
         <SizeField label="تحريك يمين (+) / شمال (−)" value={value.x} fallback={base.x} min={-50} max={50} unit="%" onChange={(v) => onChange({ x: v })} />
         <SizeField label="تحريك تحت (+) / فوق (−)" value={value.y} fallback={base.y} min={-50} max={50} unit="%" onChange={(v) => onChange({ y: v })} />
