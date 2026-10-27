@@ -246,7 +246,7 @@ export default function AdminDashboard() {
   // توزيع طرق الدفع
   // ================================================================
   const paymentData = orders.reduce((acc, o) => {
-    const method = o.payment_method || 'غير محدد'
+    const method = o.payment_method || 'غير محد'
     const existing = acc.find(p => p.method === method)
     if (existing) existing.count++
     else acc.push({ method, count: 1 })
