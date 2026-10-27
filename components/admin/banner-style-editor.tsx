@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Check, ChevronsUpDown, Link2, RotateCcw } from 'lucide-react'
+import { Check, ChevronsUpDown, Link2, Minus, Plus, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
@@ -68,6 +68,45 @@ export function ColorField({
   )
 }
 
+/** خانة رقم بتقبل الكتابة بحرية (من غير ما تتقيّد وانت بتكتب) وبتثبّت القيمة لما تخلص */
+function NumberBox({
+  value,
+  min,
+  max,
+  onCommit,
+  label,
+}: {
+  value: number
+  min: number
+  max: number
+  onCommit: (n: number) => void
+  label: string
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft !== null) {
+      const n = Number(draft)
+      if (draft.trim() !== '' && Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, Math.round(n))))
+      setDraft(null)
+    }
+  }
+  return (
+    <Input
+      type="number"
+      inputMode="numeric"
+      dir="ltr"
+      min={min}
+      max={max}
+      aria-label={label}
+      value={draft ?? String(value)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget.blur(), undefined)}
+      className="h-9 w-[4.5rem] px-1 text-center text-sm tabular-nums"
+    />
+  )
+}
+
 export function SizeField({
   label,
   value,
@@ -86,23 +125,26 @@ export function SizeField({
   onChange: (v: number | undefined) => void
 }) {
   const shown = value ?? fallback
+  const bump = (d: number) => onChange(Math.min(max, Math.max(min, shown + d)))
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">{label}</p>
-        <div className="flex items-center gap-1">
-          <span dir="ltr" className="min-w-14 rounded bg-muted px-2 py-0.5 text-center text-xs tabular-nums">
-            {shown}
-            {unit}
-          </span>
-          {value !== undefined && (
-            <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => onChange(undefined)} aria-label="رجوع للحجم الافتراضي">
-              <RotateCcw className="h-3.5 w-3.5" />
-            </Button>
-          )}
-        </div>
+      <p className="text-sm font-medium">{label}</p>
+      <div className="flex items-center gap-1.5">
+        <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => bump(-1)} disabled={shown <= min} aria-label={`تقليل ${label}`}>
+          <Minus className="h-4 w-4" />
+        </Button>
+        <NumberBox value={shown} min={min} max={max} label={label} onCommit={(n) => onChange(n)} />
+        <span dir="ltr" className="text-xs text-muted-foreground">{unit}</span>
+        <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => bump(1)} disabled={shown >= max} aria-label={`زيادة ${label}`}>
+          <Plus className="h-4 w-4" />
+        </Button>
+        {value !== undefined && (
+          <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => onChange(undefined)} aria-label="رجوع للقيمة الافتراضية">
+            <RotateCcw className="h-3.5 w-3.5" />
+          </Button>
+        )}
       </div>
-      <Slider dir="ltr" min={min} max={max} step={1} value={[shown]} onValueChange={([n]) => onChange(n)} aria-label={label} />
+      <Slider dir="ltr" min={min} max={max} step={1} value={[shown]} onValueChange={([n]) => onChange(n)} aria-label={label} className="touch-none" />
     </div>
   )
 }

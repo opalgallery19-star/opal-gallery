@@ -9,18 +9,22 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
-import { ArrowDown, ArrowUp, ExternalLink, ImageIcon, Loader2, Plus, Save, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, ExternalLink, ImageIcon, Loader2, Monitor, Pin, PinOff, Plus, Save, Smartphone, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import {
   BANNER_DEFAULTS,
+  MOBILE_DEFAULT_SIZE,
   normalizeBannerStyles,
+  resolveBox,
   safeBannerLink,
+  type BannerBox,
+  type BannerDevice,
   type BannerStyles,
   type BannerTextPosition,
   type HomeBanner,
 } from '@/lib/home-banners'
-import { BannerSlide } from '@/components/home/hero-banner'
+import { BannerDevicePreview } from '@/components/admin/banner-preview'
 import {
   ColorField,
   FontField,
@@ -35,9 +39,11 @@ const MAX_IMAGE_SIZE_MB = 10
 
 type Row = HomeBanner & { isNew?: boolean }
 
-type StyleTab = 'eyebrow' | 'title' | 'subtitle' | 'button' | 'overlay'
+type StyleTab = 'layout' | 'eyebrow' | 'title' | 'subtitle' | 'button' | 'overlay'
+type ElementTab = Exclude<StyleTab, 'layout'>
 
 const styleTabs: { id: StyleTab; label: string }[] = [
+  { id: 'layout', label: 'مكان النص' },
   { id: 'eyebrow', label: 'السطر الصغير' },
   { id: 'title', label: 'العنوان' },
   { id: 'subtitle', label: 'النص التوضيحي' },
@@ -64,6 +70,7 @@ const radiusOptions = [
   { label: 'كبسولة', value: 999 },
 ]
 
+const POSITION_X: Record<BannerTextPosition, number> = { right: 100, center: 50, left: 0 }
 const positions: { value: BannerTextPosition; label: string }[] = [
   { value: 'right', label: 'يمين' },
   { value: 'center', label: 'منتصف' },
@@ -199,22 +206,48 @@ function BannerEditor({
   const [form, setForm] = useState<Row>(row)
   const [saving, setSaving] = useState(false)
   const set = <K extends keyof Row>(k: K, v: Row[K]) => setForm((f) => ({ ...f, [k]: v }))
-  const [tab, setTab] = useState<StyleTab>('title')
+  const [tab, setTab] = useState<StyleTab>('layout')
+  const [device, setDevice] = useState<BannerDevice>('desktop')
+  const [pinned, setPinned] = useState(true)
+
+  // على التليفون نبدأ بمعاينة الموبايل (هو اللي بتشوفه قدامك)
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 767px)').matches) setDevice('mobile')
+  }, [])
+
+  // مكان/عرض/محاذاة صندوق النص للجهاز المختار (undefined = رجوع للافتراضي)
+  const patchBox = (dev: BannerDevice, patch: Partial<BannerBox>) =>
+    setForm((f) => {
+      const layout = { ...((f.styles as BannerStyles | null | undefined)?.layout ?? {}) } as Record<string, BannerBox>
+      const cur: Record<string, unknown> = { ...(layout[dev] ?? {}), ...patch }
+      for (const k of Object.keys(cur)) if (cur[k] === undefined) delete cur[k]
+      if (Object.keys(cur).length) layout[dev] = cur as BannerBox
+      else delete layout[dev]
+      return { ...f, styles: { ...(f.styles ?? {}), layout } }
+    })
+  const resetBox = (dev: BannerDevice) => patchBox(dev, { x: undefined, y: undefined, w: undefined, align: undefined })
+  const setPreset = (p: BannerTextPosition) => {
+    set('text_position', p)
+    patchBox(device, { x: POSITION_X[p], align: p })
+  }
 
   // تعديل خاصية واحدة في ستايل عنصر (undefined = رجوع للافتراضي)
-  const patchStyle = (el: StyleTab, patch: Record<string, unknown>) =>
+  const patchStyle = (el: ElementTab, patch: Record<string, unknown>) =>
     setForm((f) => {
       const cur: Record<string, unknown> = { ...((f.styles as Record<string, any> | null | undefined)?.[el] ?? {}), ...patch }
       for (const k of Object.keys(cur)) if (cur[k] === undefined) delete cur[k]
       return { ...f, styles: { ...(f.styles ?? {}), [el]: cur } }
     })
-  const resetStyle = (el: StyleTab) =>
+  const resetStyle = (el: ElementTab) =>
     setForm((f) => {
       const next = { ...(f.styles ?? {}) } as Record<string, unknown>
       delete next[el]
       return { ...f, styles: next as BannerStyles }
     })
   const st = (normalizeBannerStyles(form.styles) as Record<string, any>)
+  const ownBox: BannerBox = st.layout?.[device] ?? {}
+  const box = resolveBox(st.layout, form.text_position, device)
+  const isMobile = device === 'mobile'
 
   // الترتيب بيتحفظ لوحده من أزرار الأسهم، فمش بيتحسب ضمن "تعديلات غير محفوظة"
   const strip = (r: Row) =>
@@ -257,6 +290,28 @@ function BannerEditor({
     onSaved(data as Row, row.id)
   }
 
+  const imagesBlock = (
+        <div className="grid gap-5 md:grid-cols-[2fr_1fr]">
+          <ImageSlot
+            label="صورة الكمبيوتر"
+            hint="المقاس المقترح 2400×800 بكسل (نسبة 3:1). اترك مساحة فاضية في الجهة اللي هيظهر فيها النص."
+            value={form.image_desktop || null}
+            maxWidth={2400}
+            aspect="aspect-[3/1]"
+            onChange={(u) => set('image_desktop', u ?? '')}
+          />
+          <ImageSlot
+            label="صورة الموبايل"
+            hint="المقاس المقترح 1200×1100 بكسل. لو سيبتها فاضية هتظهر صورة الكمبيوتر."
+            value={form.image_mobile}
+            maxWidth={1200}
+            aspect="aspect-[12/11]"
+            onChange={(u) => set('image_mobile', u)}
+            optional
+          />
+        </div>
+  )
+
   return (
     <Card className={cn(!form.is_active && 'opacity-80')}>
       <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
@@ -278,43 +333,66 @@ function BannerEditor({
       </CardHeader>
 
       <CardContent className="space-y-5">
-        <div className="grid gap-5 md:grid-cols-[2fr_1fr]">
-          <ImageSlot
-            label="صورة الكمبيوتر"
-            hint="المقاس المقترح 2400×800 بكسل (نسبة 3:1). اترك مساحة فاضية في الجهة اللي هيظهر فيها النص."
-            value={form.image_desktop || null}
-            maxWidth={2400}
-            aspect="aspect-[3/1]"
-            onChange={(u) => set('image_desktop', u ?? '')}
-          />
-          <ImageSlot
-            label="صورة الموبايل"
-            hint="المقاس المقترح 1200×1100 بكسل. لو سيبتها فاضية هتظهر صورة الكمبيوتر."
-            value={form.image_mobile}
-            maxWidth={1200}
-            aspect="aspect-[12/11]"
-            onChange={(u) => set('image_mobile', u)}
-            optional
-          />
-        </div>
+        {/* لو لسه مفيش صورة، الرفع الأول */}
+        {!form.image_desktop && imagesBlock}
 
-        {/* معاينة مباشرة — نفس مكوّن الموقع بالظبط */}
-        <div className="space-y-2">
-          <p className="text-sm font-medium">
-            معاينة مباشرة <span className="text-xs font-normal text-muted-foreground">(بتتحدّث وانت بتعدّل)</span>
-          </p>
-          {form.image_desktop ? (
-            <div
-              aria-hidden
-              className="pointer-events-none relative h-[22rem] select-none overflow-hidden rounded-lg border border-border bg-banner-overlay [container-type:inline-size] sm:h-[24rem]"
-            >
-              <BannerSlide banner={{ ...form, styles: form.styles }} isActive={false} heading="h2" />
+        {/* معاينة مباشرة ثابتة فوق وانت بتعدّل — نفس مكوّن الموقع بالظبط */}
+        <div
+          className={cn(
+            'z-30 -mx-2 space-y-2 rounded-lg border border-border bg-background/95 p-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/85',
+            pinned && 'sticky top-16',
+          )}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="شكل المعاينة">
+              {([
+                { v: 'mobile', label: 'موبايل', Icon: Smartphone },
+                { v: 'desktop', label: 'كمبيوتر', Icon: Monitor },
+              ] as const).map(({ v, label, Icon }) => (
+                <Button
+                  key={v}
+                  type="button"
+                  size="sm"
+                  role="radio"
+                  aria-checked={device === v}
+                  variant={device === v ? 'default' : 'ghost'}
+                  className="h-8 gap-1.5 px-3"
+                  onClick={() => setDevice(v)}
+                >
+                  <Icon className="h-4 w-4" aria-hidden /> {label}
+                </Button>
+              ))}
             </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => setPinned((v) => !v)}
+              aria-label={pinned ? 'إلغاء تثبيت المعاينة' : 'تثبيت المعاينة فوق'}
+              aria-pressed={pinned}
+            >
+              {pinned ? <Pin className="h-4 w-4" /> : <PinOff className="h-4 w-4" />}
+            </Button>
+            <Button type="button" size="sm" onClick={save} disabled={saving || !dirty} className="mr-auto h-8">
+              {saving ? <Loader2 className="ml-1.5 h-4 w-4 animate-spin" /> : <Save className="ml-1.5 h-4 w-4" />}
+              {dirty ? 'حفظ' : 'محفوظ'}
+            </Button>
+          </div>
+          {form.image_desktop ? (
+            <BannerDevicePreview
+              banner={{ ...form, styles: form.styles }}
+              device={device}
+              onBoxChange={(patch) => patchBox(device, patch)}
+            />
           ) : (
-            <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
+            <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
               ارفع صورة الكمبيوتر الأول عشان تظهر المعاينة
             </div>
           )}
+          <p className="text-center text-xs text-muted-foreground">
+            {isMobile ? 'شكل الموبايل' : 'شكل الكمبيوتر'} — اسحب النص على الصورة بصباعك لتحريكه، والتعديلات بتظهر فورًا
+          </p>
         </div>
 
         {/* اختار العنصر اللي عاوز تعدّله */}
@@ -337,6 +415,60 @@ function BannerEditor({
               ))}
             </div>
           </div>
+
+          {/* ── مكان وعرض صندوق النص ── */}
+          {tab === 'layout' && (
+            <div className="space-y-5" role="tabpanel">
+              <p className="text-sm text-muted-foreground">
+                بتظبط مكان النص على <b>{isMobile ? 'الموبايل' : 'الكمبيوتر'}</b> (بدّل من فوق). تقدر كمان تسحب النص مباشرة على المعاينة.
+                {isMobile && ' الموبايل بياخد مكان الكمبيوتر لحد ما تظبطه لوحده.'}
+              </p>
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">أماكن جاهزة</p>
+                <div className="flex gap-2" role="radiogroup" aria-label="مكان النص">
+                  {positions.map((p) => (
+                    <Button
+                      key={p.value}
+                      type="button"
+                      size="sm"
+                      role="radio"
+                      aria-checked={box.x === POSITION_X[p.value]}
+                      variant={box.x === POSITION_X[p.value] ? 'default' : 'outline'}
+                      onClick={() => setPreset(p.value)}
+                    >
+                      {p.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid gap-5 md:grid-cols-2">
+                <SizeField label="أفقي (0 = أقصى الشمال، 100 = أقصى اليمين)" value={ownBox.x} fallback={box.x} min={0} max={100} unit="%" onChange={(v) => patchBox(device, { x: v })} />
+                <SizeField label="رأسي (0 = فوق، 100 = تحت)" value={ownBox.y} fallback={box.y} min={0} max={100} unit="%" onChange={(v) => patchBox(device, { y: v })} />
+                <SizeField label="عرض صندوق النص" value={ownBox.w} fallback={box.w} min={20} max={100} unit="%" onChange={(v) => patchBox(device, { w: v })} />
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">محاذاة السطور جوه الصندوق</p>
+                  <div className="flex gap-2" role="radiogroup" aria-label="محاذاة النص">
+                    {positions.map((p) => (
+                      <Button
+                        key={p.value}
+                        type="button"
+                        size="sm"
+                        role="radio"
+                        aria-checked={box.align === p.value}
+                        variant={box.align === p.value ? 'default' : 'outline'}
+                        onClick={() => patchBox(device, { align: p.value })}
+                      >
+                        {p.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => resetBox(device)}>
+                رجوع للمكان الافتراضي ({isMobile ? 'الموبايل' : 'الكمبيوتر'})
+              </Button>
+            </div>
+          )}
 
           {/* ── العناصر النصية ── */}
           {(tab === 'eyebrow' || tab === 'title' || tab === 'subtitle') && (
@@ -363,12 +495,23 @@ function BannerEditor({
               <div className="grid gap-5 md:grid-cols-2">
                 <ColorField label="لون الخط" value={st[tab]?.color} fallback={DEFAULT_TEXT_COLOR} onChange={(v) => patchStyle(tab, { color: v })} />
                 <FontField value={st[tab]?.font} onChange={(v) => patchStyle(tab, { font: v })} />
-                <SizeField
-                  label="حجم الخط (على الكمبيوتر — الموبايل بيصغّر تلقائيًا)"
-                  value={st[tab]?.size}
-                  fallback={BANNER_DEFAULTS[tab].size}
-                  onChange={(v) => patchStyle(tab, { size: v })}
-                />
+                {isMobile ? (
+                  <SizeField
+                    label="حجم الخط على الموبايل"
+                    value={st[tab]?.mobileSize}
+                    fallback={st[tab]?.size ? Math.max(12, Math.round(st[tab].size * 0.6)) : MOBILE_DEFAULT_SIZE[tab]}
+                    min={8}
+                    max={100}
+                    onChange={(v) => patchStyle(tab, { mobileSize: v })}
+                  />
+                ) : (
+                  <SizeField
+                    label="حجم الخط على الكمبيوتر"
+                    value={st[tab]?.size}
+                    fallback={BANNER_DEFAULTS[tab].size}
+                    onChange={(v) => patchStyle(tab, { size: v })}
+                  />
+                )}
                 <WeightField value={st[tab]?.weight} fallback={BANNER_DEFAULTS[tab].weight} onChange={(v) => patchStyle(tab, { weight: v })} />
               </div>
               <Button type="button" variant="ghost" size="sm" onClick={() => resetStyle(tab)}>
@@ -392,7 +535,18 @@ function BannerEditor({
                 <ColorField label="لون كتابة الزر" value={st.button?.color} fallback={DEFAULT_BUTTON_TEXT} onChange={(v) => patchStyle('button', { color: v })} />
                 <ColorField label="لون خلفية الزر" value={st.button?.bg} fallback={DEFAULT_BUTTON_BG} onChange={(v) => patchStyle('button', { bg: v })} />
                 <FontField value={st.button?.font} onChange={(v) => patchStyle('button', { font: v })} />
-                <SizeField label="حجم الخط" value={st.button?.size} fallback={BANNER_DEFAULTS.button.size} min={10} max={40} onChange={(v) => patchStyle('button', { size: v })} />
+                {isMobile ? (
+                  <SizeField
+                    label="حجم الخط على الموبايل"
+                    value={st.button?.mobileSize}
+                    fallback={st.button?.size ? Math.max(12, Math.round(st.button.size * 0.6)) : MOBILE_DEFAULT_SIZE.button}
+                    min={8}
+                    max={40}
+                    onChange={(v) => patchStyle('button', { mobileSize: v })}
+                  />
+                ) : (
+                  <SizeField label="حجم الخط على الكمبيوتر" value={st.button?.size} fallback={BANNER_DEFAULTS.button.size} min={10} max={40} onChange={(v) => patchStyle('button', { size: v })} />
+                )}
                 <WeightField value={st.button?.weight} fallback={BANNER_DEFAULTS.button.weight} onChange={(v) => patchStyle('button', { weight: v })} />
                 <div className="space-y-2">
                   <p className="text-sm font-medium">شكل حواف الزر</p>
@@ -447,26 +601,9 @@ function BannerEditor({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-          <div className="space-y-1.5">
-            <p className="text-sm font-medium">مكان النص على الصورة</p>
-            <div className="flex gap-2" role="radiogroup" aria-label="مكان النص">
-              {positions.map((p) => (
-                <Button
-                  key={p.value}
-                  type="button"
-                  size="sm"
-                  role="radio"
-                  aria-checked={form.text_position === p.value}
-                  variant={form.text_position === p.value ? 'default' : 'outline'}
-                  onClick={() => set('text_position', p.value)}
-                >
-                  {p.label}
-                </Button>
-              ))}
-            </div>
-          </div>
+        {form.image_desktop && imagesBlock}
 
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
           <div className="flex items-center gap-2">
             <Switch checked={form.is_active} onCheckedChange={(v) => set('is_active', v)} aria-label="إظهار البانر في الموقع" />
             <span className="text-sm">ظاهر في الموقع</span>

@@ -235,7 +235,7 @@ export default function AdminLayout({
           </SidebarFooter>
         </Sidebar>
 
-        <main className="flex-1 min-w-0 flex flex-col min-h-screen bg-background overflow-x-hidden">
+        <main className="flex-1 min-w-0 flex flex-col min-h-screen bg-background overflow-x-clip">
           <header className="sticky top-0 z-40 flex h-14 items-center gap-2 sm:gap-4 border-b bg-background/95 px-3 sm:px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60">
             <SidebarTrigger className="-mr-2" />
             <div className="flex-1" />

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { getImageProps } from 'next/image'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -10,7 +10,10 @@ import {
   buttonCss,
   elementCss,
   normalizeBannerStyles,
+  resolveBox,
   safeBannerLink,
+  type BannerBox,
+  type BannerDevice,
   type HomeBanner,
 } from '@/lib/home-banners'
 
@@ -20,12 +23,13 @@ const AUTOPLAY_MS = 6000
  * صورة البانر بتتبدل بين نسخة الكمبيوتر والموبايل (art direction) عن طريق <picture>،
  * فالمتصفح بيحمّل صورة واحدة بس. لو مفيش صورة موبايل بنستخدم صورة الكمبيوتر.
  */
-function BannerPicture({ banner, priority }: { banner: HomeBanner; priority: boolean }) {
+function BannerPicture({ banner, priority, device }: { banner: HomeBanner; priority: boolean; device?: BannerDevice }) {
   const common = { alt: '', fill: true, sizes: '100vw', priority } as const
-  const desktop = getImageProps({ ...common, src: banner.image_desktop }).props
-  const mobile = banner.image_mobile
-    ? getImageProps({ ...common, src: banner.image_mobile }).props
-    : null
+  // في معاينة الأدمن (device محدد) بنعرض صورة الجهاز المطلوب مباشرة بدل media query
+  const wantMobile = device === 'mobile' && !!banner.image_mobile
+  const desktop = getImageProps({ ...common, src: wantMobile ? banner.image_mobile! : banner.image_desktop }).props
+  const mobile =
+    !device && banner.image_mobile ? getImageProps({ ...common, src: banner.image_mobile }).props : null
 
   return (
     <picture>
@@ -38,11 +42,11 @@ function BannerPicture({ banner, priority }: { banner: HomeBanner; priority: boo
   )
 }
 
-const positionClasses: Record<HomeBanner['text_position'], { row: string; col: string; text: string }> = {
-  // في RTL: justify-start = يمين الشاشة
-  right: { row: 'justify-start', col: 'items-start', text: 'text-right' },
-  center: { row: 'justify-center', col: 'items-center', text: 'text-center' },
-  left: { row: 'justify-end', col: 'items-end', text: 'text-right' },
+const ALIGN_ITEMS = { right: 'flex-start', center: 'center', left: 'flex-end' } as const // في RTL: flex-start = يمين
+
+/** اتجاه الطبقة الغامقة على الكمبيوتر حسب مكان النص الفعلي (مش بس يمين/منتصف/يسار) */
+function overlaySide(x: number): HomeBanner['text_position'] {
+  return x >= 67 ? 'right' : x <= 33 ? 'left' : 'center'
 }
 
 /**
@@ -75,39 +79,127 @@ const navBtn =
  * محتوى شريحة واحدة: الصورة + الطبقة الغامقة + النصوص والزر.
  * بتتستخدم في الموقع وفي معاينة الأدمن، فاللي بتشوفه في الأدمن هو اللي بيظهر للزوار.
  * (الأب لازم يكون relative وفيه container-type عشان وحدات cqw تشتغل.)
+ *
+ * في الأدمن:
+ *  - `device` بيجبر الشريحة تتعرض بشكل الكمبيوتر أو الموبايل (بدل ما تتحدد بعرض شاشة الأدمن).
+ *  - `onBoxChange` بيخلي صندوق النص يتسحب بالماوس/الصباع (أو بالأسهم) ويرجّع x و y الجداد.
  */
 export function BannerSlide({
   banner: b,
   priority = false,
   isActive = true,
   heading: Title = 'h2',
+  device,
+  onBoxChange,
 }: {
   banner: HomeBanner
   priority?: boolean
   isActive?: boolean
   heading?: 'h1' | 'h2'
+  device?: BannerDevice
+  onBoxChange?: (patch: Pick<BannerBox, 'x' | 'y'>) => void
 }) {
-  const pos = positionClasses[b.text_position] ?? positionClasses.right
   const link = safeBannerLink(b.button_link)
   const isExternal = !!link && !link.startsWith('/')
   const st = normalizeBannerStyles(b.styles)
-  const overlay = overlayBackgrounds(st.overlay?.color ?? BANNER_DEFAULTS.overlay.color, b.text_position)
+  const boxM = resolveBox(st.layout, b.text_position, device ?? 'mobile')
+  const boxD = resolveBox(st.layout, b.text_position, device ?? 'desktop')
+  const overlay = overlayBackgrounds(
+    st.overlay?.color ?? BANNER_DEFAULTS.overlay.color,
+    overlaySide(boxD.x),
+  )
   const overlayOpacity = (st.overlay?.opacity ?? BANNER_DEFAULTS.overlay.opacity) / 100
+
+  const vars = (m: typeof boxM, d: typeof boxD) =>
+    ({
+      '--bx-m': `${m.x}%`, '--by-m': `${m.y}%`, '--bw-m': `${m.w}%`,
+      '--ai-m': ALIGN_ITEMS[m.align], '--ta-m': m.align,
+      '--bx-d': `${d.x}%`, '--by-d': `${d.y}%`, '--bw-d': `${d.w}%`,
+      '--ai-d': ALIGN_ITEMS[d.align], '--ta-d': d.align,
+    }) as CSSProperties
+  // لو الجهاز محدد، الاتنين بياخدوا نفس قيم الجهاز ده (فمفيش media query)
+  const boxVars = device === 'mobile' ? vars(boxM, boxM) : device === 'desktop' ? vars(boxD, boxD) : vars(boxM, boxD)
+
+  // ── سحب النص (الأدمن بس) ──
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ px: number; py: number; x: number; y: number; dw: number; dh: number } | null>(null)
+  const current = device === 'mobile' ? boxM : boxD
+  const editable = !!onBoxChange && !!device
+  const clamp = (n: number) => Math.min(100, Math.max(0, Math.round(n)))
+
+  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const wrap = wrapRef.current?.getBoundingClientRect()
+    if (!editable || !wrap) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const box = e.currentTarget.getBoundingClientRect()
+    // المدى اللي الصندوق يتحرك فيه = المساحة الفاضية حواليه (بحد أدنى عشان الحركة ماتبقاش متهوّرة)
+    drag.current = {
+      px: e.clientX,
+      py: e.clientY,
+      x: current.x,
+      y: current.y,
+      dw: Math.max(wrap.width - box.width, wrap.width * 0.2),
+      dh: Math.max(wrap.height - box.height, wrap.height * 0.2),
+    }
+  }
+  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d || !onBoxChange) return
+    onBoxChange({ x: clamp(d.x + ((e.clientX - d.px) / d.dw) * 100), y: clamp(d.y + ((e.clientY - d.py) / d.dh) * 100) })
+  }
+  const onUp = () => {
+    drag.current = null
+  }
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!onBoxChange) return
+    const step = e.shiftKey ? 5 : 1
+    const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
+    const v = d[e.key]
+    if (!v) return
+    e.preventDefault()
+    onBoxChange({ x: clamp(current.x + v[0]), y: clamp(current.y + v[1]) })
+  }
+
+  const clampSub = device === 'mobile' ? 'line-clamp-3' : device === 'desktop' ? '' : 'line-clamp-3 sm:line-clamp-none'
+  const inset = device === 'mobile' ? 'inset-4' : device === 'desktop' ? 'inset-8' : 'inset-4 sm:inset-6 lg:inset-8'
 
   return (
     <>
-      <BannerPicture banner={b} priority={priority} />
+      <BannerPicture banner={b} priority={priority} device={device} />
 
       {/* طبقة تضمن تباين النص فوق أي صورة (WCAG AA) — لونها ثابت في الوضعين */}
-      <div aria-hidden className="absolute inset-0 md:hidden" style={{ background: overlay.mobile, opacity: overlayOpacity }} />
-      <div aria-hidden className="absolute inset-0 hidden md:block" style={{ background: overlay.desktop, opacity: overlayOpacity }} />
+      {device !== 'desktop' && (
+        <div aria-hidden className={cn('absolute inset-0', !device && 'md:hidden')} style={{ background: overlay.mobile, opacity: overlayOpacity }} />
+      )}
+      {device !== 'mobile' && (
+        <div aria-hidden className={cn('absolute inset-0', !device && 'hidden md:block')} style={{ background: overlay.desktop, opacity: overlayOpacity }} />
+      )}
 
-      <div className={cn('relative mx-auto flex h-full w-full max-w-7xl items-center px-4 sm:px-6 lg:px-8', pos.row)}>
-        <div className={cn('flex max-w-xl flex-col text-banner-foreground', pos.col, pos.text)}>
+      <div ref={wrapRef} className={cn('absolute', inset)} onClickCapture={editable ? (e) => e.preventDefault() : undefined}>
+        <div
+          className={cn(
+            'banner-box text-banner-foreground',
+            editable &&
+              'cursor-move touch-none select-none rounded-md outline-dashed outline-2 outline-offset-4 outline-white/80 focus-visible:outline-solid focus-visible:outline-primary',
+          )}
+          style={boxVars}
+          {...(editable
+            ? {
+                role: 'application',
+                tabIndex: 0,
+                'aria-label': 'صندوق النص: اسحبه لتحريكه، أو استخدم الأسهم',
+                onPointerDown: onDown,
+                onPointerMove: onMove,
+                onPointerUp: onUp,
+                onPointerCancel: onUp,
+                onKeyDown: onKey,
+              }
+            : {})}
+        >
           {b.eyebrow && (
             <p
               className="mb-3 text-sm font-medium text-banner-foreground/90 sm:text-base"
-              style={elementCss(st.eyebrow)}
+              style={elementCss(st.eyebrow, device, 'eyebrow')}
             >
               {b.eyebrow}
             </p>
@@ -115,15 +207,15 @@ export function BannerSlide({
           {b.title && (
             <Title
               className="text-balance text-3xl font-extrabold leading-[1.25] sm:text-4xl lg:text-5xl"
-              style={elementCss(st.title)}
+              style={elementCss(st.title, device, 'title')}
             >
               {b.title}
             </Title>
           )}
           {b.subtitle && (
             <p
-              className="mt-4 line-clamp-3 max-w-md text-base leading-[1.8] text-banner-foreground/90 sm:line-clamp-none sm:text-lg"
-              style={elementCss(st.subtitle)}
+              className={cn('mt-4 text-base leading-[1.8] text-banner-foreground/90 sm:text-lg', clampSub)}
+              style={elementCss(st.subtitle, device, 'subtitle')}
             >
               {b.subtitle}
             </p>
@@ -135,15 +227,15 @@ export function BannerSlide({
                 href={link}
                 target="_blank"
                 rel="noopener noreferrer"
-                tabIndex={isActive ? 0 : -1}
+                tabIndex={isActive && !editable ? 0 : -1}
                 className={ctaClass}
-                style={buttonCss(st.button)}
+                style={buttonCss(st.button, device)}
               >
                 {b.button_text}
                 <ArrowLeft className="h-4 w-4" aria-hidden />
               </a>
             ) : (
-              <Link href={link} tabIndex={isActive ? 0 : -1} className={ctaClass} style={buttonCss(st.button)}>
+              <Link href={link} tabIndex={isActive && !editable ? 0 : -1} className={ctaClass} style={buttonCss(st.button, device)}>
                 {b.button_text}
                 <ArrowLeft className="h-4 w-4" aria-hidden />
               </Link>

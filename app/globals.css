@@ -336,3 +336,28 @@
 /* وصف اللوحة: اللون اللي اختاره الأدمن بيظهر في اللايت بس، والدارك مود بياخد لون الثيم */
 .pd-desc { color: var(--pd-color, hsl(var(--muted-foreground))); }
 .dark .pd-desc { color: hsl(var(--foreground) / 0.85); }
+
+/* ── صندوق نص البانر (مكان حر بالنسبة المئوية) ──────────────────────────
+   المتغيرات -m للموبايل و -d للكمبيوتر (من 768px). الأدمن بيحدد القيم من BannerSlide.
+   translate(-x%, -y%) بيخلي 0 = لاصق في الحافة و100 = لاصق في الحافة التانية من غير ما يخرج بره. */
+.banner-box {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  left: var(--bx-m);
+  top: var(--by-m);
+  width: var(--bw-m);
+  align-items: var(--ai-m);
+  text-align: var(--ta-m);
+  transform: translate(calc(var(--bx-m) * -1), calc(var(--by-m) * -1));
+}
+@media (min-width: 768px) {
+  .banner-box {
+    left: var(--bx-d);
+    top: var(--by-d);
+    width: var(--bw-d);
+    align-items: var(--ai-d);
+    text-align: var(--ta-d);
+    transform: translate(calc(var(--bx-d) * -1), calc(var(--by-d) * -1));
+  }
+}

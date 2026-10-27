@@ -6,7 +6,8 @@ export type BannerTextPosition = 'right' | 'center' | 'left'
 /** ستايل عنصر نصي واحد. أي قيمة ناقصة = الشكل الافتراضي. */
 export type BannerElementStyle = {
   color?: string // #rrggbb
-  size?: number // px على الكمبيوتر (الموبايل بيصغّر تلقائيًا)
+  size?: number // px على الكمبيوتر
+  mobileSize?: number // px على الموبايل — لو فاضي بيتحسب تلقائيًا (≈ 60% من حجم الكمبيوتر)
   weight?: number // 400..900
   font?: string // مفتاح من BANNER_FONTS
 }
@@ -21,12 +22,27 @@ export type BannerOverlayStyle = {
   opacity?: number // 0..100 (100 = القوة الافتراضية)
 }
 
+/**
+ * مكان وعرض صندوق النص (العنوان + السطور + الزر) على الصورة.
+ * x / y نسبة مئوية: x=0 لاصق في الشمال و100 لاصق في اليمين و50 في النص بالظبط،
+ * y=0 فوق و100 تحت و50 في النص. (الاتجاهات فيزيائية: شمال/يمين الشاشة.)
+ */
+export type BannerBox = {
+  x?: number // 0..100
+  y?: number // 0..100
+  w?: number // عرض الصندوق كنسبة من عرض البانر 20..100
+  align?: BannerTextPosition // محاذاة السطور جوه الصندوق
+}
+
+export type BannerLayout = { desktop?: BannerBox; mobile?: BannerBox }
+
 export type BannerStyles = {
   eyebrow?: BannerElementStyle
   title?: BannerElementStyle
   subtitle?: BannerElementStyle
   button?: BannerButtonStyle
   overlay?: BannerOverlayStyle
+  layout?: BannerLayout
 }
 
 export type HomeBanner = {
@@ -83,6 +99,40 @@ export const BANNER_DEFAULTS = {
   overlay: { color: '#142420', opacity: 100 },
 } as const
 
+export type BannerDevice = 'desktop' | 'mobile'
+
+/** المكان الافتراضي لكل جهاز لو الأدمن ما حرّكش النص (بيتحسب من يمين/منتصف/يسار القديمة) */
+const POSITION_X: Record<BannerTextPosition, number> = { right: 100, center: 50, left: 0 }
+
+export function defaultBox(position: BannerTextPosition, device: BannerDevice): Required<BannerBox> {
+  const p = POSITION_X[position] !== undefined ? position : 'right'
+  return { x: POSITION_X[p], y: 50, w: device === 'mobile' ? 100 : 46, align: p }
+}
+
+/**
+ * الصندوق النهائي لجهاز معين: الإعدادات المحفوظة فوق الافتراضي.
+ * الموبايل بياخد x / y / المحاذاة من الكمبيوتر لحد ما تتظبط له لوحده (العرض مش بيتورّث).
+ */
+export function resolveBox(
+  layout: BannerLayout | undefined,
+  position: BannerTextPosition,
+  device: BannerDevice,
+): Required<BannerBox> {
+  const base = defaultBox(position, device)
+  if (device === 'desktop') return { ...base, ...pickDefined(layout?.desktop, ['x', 'y', 'w', 'align']) }
+  return {
+    ...base,
+    ...pickDefined(layout?.desktop, ['x', 'y', 'align']),
+    ...pickDefined(layout?.mobile, ['x', 'y', 'w', 'align']),
+  }
+}
+
+function pickDefined<T extends object>(o: T | undefined, keys: (keyof T)[]): Partial<T> {
+  const out: Partial<T> = {}
+  if (o) for (const k of keys) if (o[k] !== undefined) out[k] = o[k]
+  return out
+}
+
 const HEX = /^#[0-9a-fA-F]{6}$/
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
@@ -99,11 +149,37 @@ function cleanElement(raw: unknown): BannerElementStyle {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const font = typeof r.font === 'string' && BANNER_FONTS.some((f) => f.value === r.font) ? r.font : undefined
   const weight = cleanNum(r.weight, 300, 900)
+  const mobileSize = cleanNum(r.mobileSize, 8, 140)
   return {
     ...(cleanHex(r.color) && { color: cleanHex(r.color) }),
     ...(cleanNum(r.size, 10, 140) !== undefined && { size: cleanNum(r.size, 10, 140) }),
+    ...(mobileSize !== undefined && { mobileSize }),
     ...(weight !== undefined && { weight }),
     ...(font && { font }),
+  }
+}
+
+function cleanBox(raw: unknown): BannerBox {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const x = cleanNum(r.x, 0, 100)
+  const y = cleanNum(r.y, 0, 100)
+  const w = cleanNum(r.w, 20, 100)
+  const align = r.align === 'right' || r.align === 'center' || r.align === 'left' ? r.align : undefined
+  return {
+    ...(x !== undefined && { x }),
+    ...(y !== undefined && { y }),
+    ...(w !== undefined && { w }),
+    ...(align && { align }),
+  }
+}
+
+function cleanLayout(raw: unknown): BannerLayout {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const desktop = cleanBox(r.desktop)
+  const mobile = cleanBox(r.mobile)
+  return {
+    ...(Object.keys(desktop).length > 0 && { desktop }),
+    ...(Object.keys(mobile).length > 0 && { mobile }),
   }
 }
 
@@ -127,6 +203,7 @@ export function normalizeBannerStyles(raw: unknown): BannerStyles {
       ...(cleanHex(ovRaw.color) && { color: cleanHex(ovRaw.color) }),
       ...(opacity !== undefined && { opacity }),
     },
+    layout: cleanLayout(r.layout),
   }
 }
 
@@ -136,30 +213,49 @@ export function normalizeBannerStyles(raw: unknown): BannerStyles {
  * `cqw` = نسبة من عرض البانر نفسه (البانر معرّف كـ container)، فالمعاينة في الأدمن
  * بتطلع بنفس شكل الموقع.
  */
-export function elementCss(s: BannerElementStyle | undefined): CSSProperties {
-  if (!s) return {}
+export type BannerElementKey = 'eyebrow' | 'title' | 'subtitle' | 'button'
+
+/** أحجام الموبايل الافتراضية القديمة (px) — بتتستخدم في المعاينة المحاكية بس */
+export const MOBILE_DEFAULT_SIZE: Record<BannerElementKey, number> = { eyebrow: 14, title: 30, subtitle: 16, button: 16 }
+
+/**
+ * `device` بيتمرر في معاينة الأدمن بس (عشان نحاكي الكمبيوتر أو الموبايل بحجمه الحقيقي
+ * بغض النظر عن عرض شاشة الأدمن). في الموقع نفسه بيتساب فاضي والحجم بيتدرّج مع عرض البانر.
+ */
+export function elementCss(
+  s: BannerElementStyle | undefined,
+  device?: BannerDevice,
+  key?: BannerElementKey,
+): CSSProperties {
   const css: CSSProperties = {}
-  if (s.color) css.color = s.color
-  if (s.weight) css.fontWeight = s.weight
-  if (s.font) {
+  if (s?.color) css.color = s.color
+  if (s?.weight) css.fontWeight = s.weight
+  if (s?.font) {
     const f = BANNER_FONTS.find((x) => x.value === s.font)
     if (f) css.fontFamily = `${f.css}, var(--font-tajawal), sans-serif`
   }
-  if (s.size) {
-    const desktop = s.size
-    const mobile = Math.max(12, Math.round(desktop * 0.6))
+
+  const dDef = key ? BANNER_DEFAULTS[key].size : undefined
+  const desktop = s?.size ?? (s?.mobileSize || device ? dDef : undefined)
+  const autoMobile = s?.size ? Math.max(12, Math.round(s.size * 0.6)) : key ? MOBILE_DEFAULT_SIZE[key] : undefined
+  const mobile = s?.mobileSize ?? (s?.size || device ? autoMobile : undefined)
+
+  if (device === 'desktop') {
+    if (desktop) css.fontSize = `${desktop}px`
+  } else if (device === 'mobile') {
+    if (mobile) css.fontSize = `${mobile}px`
+  } else if (desktop && mobile) {
     css.fontSize =
       mobile >= desktop
-        ? `${desktop}px`
+        ? `${mobile}px`
         : `clamp(${mobile}px, calc(${mobile}px + ${desktop - mobile} * (100cqw - 400px) / 624), ${desktop}px)`
   }
   return css
 }
 
-export function buttonCss(s: BannerButtonStyle | undefined): CSSProperties {
-  if (!s) return {}
-  const css = elementCss(s)
-  if (s.bg) css.backgroundColor = s.bg
-  if (s.radius !== undefined) css.borderRadius = s.radius
+export function buttonCss(s: BannerButtonStyle | undefined, device?: BannerDevice): CSSProperties {
+  const css = elementCss(s, device, 'button')
+  if (s?.bg) css.backgroundColor = s.bg
+  if (s?.radius !== undefined) css.borderRadius = s.radius
   return css
 }
