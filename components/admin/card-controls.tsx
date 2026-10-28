@@ -7,11 +7,13 @@ import { cn } from '@/lib/utils'
 import {
   CARD_ASPECTS,
   CARD_FITS,
+  applySize,
   baseFieldsOf,
   mergeSettings,
   type CardDevice,
   type CardKind,
   type CardSettings,
+  type CardSizeSettings,
   type ResolvedCardSettings,
 } from '@/lib/card-settings'
 import { ColorField, SizeField } from '@/components/admin/banner-style-editor'
@@ -69,6 +71,7 @@ export function CardControls({
   kind,
   value,
   baseByDevice,
+  size,
   device,
   onDeviceChange,
   onChange,
@@ -80,6 +83,8 @@ export function CardControls({
   value: CardSettings
   /** القيمة الفعلية لكل جهاز لو الطبقة دي فاضية (الافتراضي أو إعدادات الكل) */
   baseByDevice: Record<CardDevice, ResolvedCardSettings>
+  /** حجم الكروت الموحد (عرض + ارتفاع لكل جهاز) — بيغلب أي قيمة تانية */
+  size?: CardSizeSettings
   device: CardDevice
   onDeviceChange: (d: CardDevice) => void
   onChange: (patch: CardSettings) => void
@@ -93,8 +98,11 @@ export function CardControls({
   const layer: CardSettings = isBase ? baseFieldsOf(value) : (value[device] ?? {})
   // اللي هيتطبّق على الجهاز ده لو الطبقة دي ما اتلمسـتش
   const inherited = isBase ? baseByDevice.desktop : mergeSettings(baseByDevice[device], baseFieldsOf(value))
-  const resolved = mergeSettings(inherited, layer)
-  const hasHeight = resolved.height !== undefined
+  const sizeBox = size?.[device]
+  const resolved = applySize(mergeSettings(inherited, layer), sizeBox)
+  const unifiedHeight = sizeBox?.height !== undefined
+  // ارتفاع قديم متخزن جوه الكارت نفسه (قبل ما الحجم يبقى موحد)
+  const legacyHeight = !unifiedHeight && resolved.height !== undefined
   const fit = resolved.fit
   const aspect = resolved.aspect
   const showTitleColor = true
@@ -139,12 +147,14 @@ export function CardControls({
       {/* ── الصورة ── */}
       <section className="space-y-5">
         <h3 className="text-sm font-bold text-primary">الصورة وحجم الكارت</h3>
+        <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+          حجم الكارت (العرض والارتفاع) موحد لكل الكروت على نفس الجهاز، وبتعدّله من تبويب «حجم الكروت (موحد)». هنا بتظبط الصورة جوه الكارت بس.
+        </p>
         <ImagePositioner src={sampleImage} settings={resolved} onChange={emitLayout} previewWidth={deviceMeta.width} />
         <p className="text-xs font-medium text-muted-foreground">ضبط دقيق بالأرقام</p>
         <SizeField label="تكبير / تصغير الصورة" value={layer.zoom} fallback={inherited.zoom} min={100} max={300} unit="%" onChange={(v) => emitLayout({ zoom: v })} />
         <SizeField label="تحريك يمين (+) / شمال (−)" value={layer.x} fallback={inherited.x} min={-50} max={50} unit="%" onChange={(v) => emitLayout({ x: v })} />
         <SizeField label="تحريك تحت (+) / فوق (−)" value={layer.y} fallback={inherited.y} min={-50} max={50} unit="%" onChange={(v) => emitLayout({ y: v })} />
-        <SizeField label="عرض الكارت (من المساحة المتاحة له)" value={layer.cardWidth} fallback={inherited.cardWidth ?? 100} min={50} max={100} unit="%" onChange={(v) => emitLayout({ cardWidth: v })} />
 
         <div className="space-y-2">
           <p className="text-sm font-medium">طريقة عرض الصورة</p>
@@ -168,35 +178,34 @@ export function CardControls({
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium">شكل إطار الصورة</p>
-            <label className="flex items-center gap-2 text-xs">
-              <Switch
-                checked={hasHeight}
-                onCheckedChange={(on) => emitLayout(on ? { height: inherited.height ?? 260 } : { height: undefined, aspect: resolved.aspect })}
-                aria-label="تحديد ارتفاع خاص"
-              />
-              تحديد ارتفاع خاص (px)
-            </label>
-          </div>
-          {hasHeight ? (
-            <SizeField label="ارتفاع الصورة" value={layer.height} fallback={inherited.height ?? 260} min={80} max={600} onChange={(v) => emitLayout(v === undefined ? { height: undefined, aspect: resolved.aspect } : { height: v })} />
+          <p className="text-sm font-medium">نسبة إطار الصورة</p>
+          {unifiedHeight ? (
+            <p className="text-xs text-muted-foreground">
+              ارتفاع الإطار موحد ({resolved.height}px) من تبويب «حجم الكروت»، فالنسبة مش بتأثر على {deviceMeta.short}.
+            </p>
           ) : (
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="نسبة الإطار">
-              {CARD_ASPECTS.map((a) => (
-                <Button
-                  key={a.value}
-                  type="button"
-                  size="sm"
-                  role="radio"
-                  aria-checked={aspect === a.value}
-                  variant={aspect === a.value ? 'default' : 'outline'}
-                  onClick={() => emitLayout({ aspect: a.value })}
-                >
-                  {a.label}
-                </Button>
-              ))}
-            </div>
+            <>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="نسبة الإطار">
+                {CARD_ASPECTS.map((a) => (
+                  <Button
+                    key={a.value}
+                    type="button"
+                    size="sm"
+                    role="radio"
+                    aria-checked={!legacyHeight && aspect === a.value}
+                    variant={!legacyHeight && aspect === a.value ? 'default' : 'outline'}
+                    onClick={() => emitLayout({ aspect: a.value, height: undefined })}
+                  >
+                    {a.label}
+                  </Button>
+                ))}
+              </div>
+              {legacyHeight && (
+                <p className="text-xs text-muted-foreground">
+                  الكارت ده عليه ارتفاع ثابت قديم ({resolved.height}px). اختار نسبة من فوق عشان يرجع للنسبة، أو حدّد ارتفاع موحد من تبويب «حجم الكروت».
+                </p>
+              )}
+            </>
           )}
         </div>
 

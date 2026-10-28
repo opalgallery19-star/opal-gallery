@@ -5,7 +5,7 @@ import Image from 'next/image'
 import { ArrowLeft, ChevronLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { buildCardStyle, type ResolvedCardSettings } from '@/lib/card-settings'
-import { useGlobalCardSettings, useCategoryOverride } from '@/lib/use-card-settings'
+import { useGlobalCardSettings, useCategoryOverride, useCardSize } from '@/lib/use-card-settings'
 
 export type HomeCategory = { id: string; nameAr: string; image?: string | null }
 
@@ -17,7 +17,8 @@ export type HomeCategory = { id: string; nameAr: string; image?: string | null }
 export function CategoryCard({ category: c, settings }: { category: HomeCategory; settings?: ResolvedCardSettings }) {
   const global = useGlobalCardSettings('category')
   const override = useCategoryOverride(c.id)
-  const { cs, vars } = buildCardStyle('category', settings, global, override)
+  const size = useCardSize()
+  const { cs, vars } = buildCardStyle('category', settings, size, global, override)
   const image = cs.image ?? c.image
 
   return (

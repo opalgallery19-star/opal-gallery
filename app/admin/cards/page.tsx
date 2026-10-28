@@ -14,23 +14,28 @@ import { HomeProductCard } from '@/components/home/home-product-card'
 import { CategoriesSection, CategoryCard } from '@/components/home/categories-section'
 import { ProductCard } from '@/components/shop/product-card'
 import { CardControls, DEVICE_OPTIONS } from '@/components/admin/card-controls'
+import { CardSizeEditor } from '@/components/admin/card-size-editor'
 import {
+  CARD_SIZE_ROW_ID,
   CATEGORY_ROW_PREFIX,
   categoryRowId,
   normalizeCardSettings,
   normalizeOverrides,
+  normalizeSizeSettings,
   resolveAllDevices,
   resolveForDevice,
   type CardKind,
   type CardSettings,
   type ProductCardOverrides,
+  type CardSizeSettings,
   type ResolvedCardSettings,
 } from '@/lib/card-settings'
 
-type Tab = CardKind | 'products' | 'categories'
+type Tab = CardKind | 'products' | 'categories' | 'size'
 type Device = 'desktop' | 'tablet' | 'mobile'
 
 const tabs: { id: Tab; label: string }[] = [
+  { id: 'size', label: 'حجم الكروت (موحد)' },
   { id: 'home', label: 'كروت الرئيسية' },
   { id: 'shop', label: 'كروت المتجر' },
   { id: 'category', label: 'كروت الأقسام (الكل)' },
@@ -109,6 +114,10 @@ export default function AdminCardsPage() {
   const [device, setDevice] = useState<Device>('desktop')
   const [sampleId, setSampleId] = useState<string | null>(null)
 
+  // حجم الكروت الموحد (عرض + ارتفاع لكل جهاز) — بيتطبّق على كل الكروت
+  const [sizeSaved, setSizeSaved] = useState<CardSizeSettings>({})
+  const [sizeDraft, setSizeDraft] = useState<CardSizeSettings>({})
+
   // تخصيص كل لوحة
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -135,7 +144,11 @@ export default function AdminCardsPage() {
         const next: Record<CardKind, CardSettings> = { home: {}, shop: {}, category: {} }
         const cats: Record<string, CardSettings> = {}
         for (const row of (cs.data ?? []) as { id: string; settings: unknown }[]) {
-          if (row.id.startsWith(CATEGORY_ROW_PREFIX)) {
+          if (row.id === CARD_SIZE_ROW_ID) {
+            const sz = normalizeSizeSettings(row.settings)
+            setSizeSaved(sz)
+            setSizeDraft(sz)
+          } else if (row.id.startsWith(CATEGORY_ROW_PREFIX)) {
             cats[row.id.slice(CATEGORY_ROW_PREFIX.length)] = normalizeCardSettings(row.settings)
           } else if (row.id in next) {
             next[row.id as CardKind] = normalizeCardSettings(row.settings)
@@ -251,6 +264,23 @@ export default function AdminCardsPage() {
   const customCategoryCount = Object.values(catSaved).filter((o) => Object.keys(o).length > 0).length
 
   const width = devices.find((d) => d.id === device)!.width
+
+  // ── حجم الكروت الموحد ─────────────────────────────────
+  const sizeDirty = JSON.stringify(normalizeSizeSettings(sizeDraft)) !== JSON.stringify(sizeSaved)
+
+  const saveSize = async () => {
+    setSaving(true)
+    const settings = normalizeSizeSettings(sizeDraft)
+    const { error } = await supabase
+      .from('card_settings')
+      .upsert({ id: CARD_SIZE_ROW_ID, settings, updated_at: new Date().toISOString() })
+    setSaving(false)
+    if (error) return toast.error('فشل الحفظ: ' + error.message + ' — تأكد إنك شغّلت ملف 20261028_card_size.sql')
+    setSizeSaved(settings)
+    setSizeDraft(settings)
+    mutate('card_settings')
+    toast.success('تم حفظ حجم الكروت لكل الأجهزة')
+  }
 
   // ── إعدادات الكل ─────────────────────────────────────
   const saveGlobal = async (kind: CardKind) => {
@@ -377,7 +407,7 @@ export default function AdminCardsPage() {
           </div>
 
           {/* ═════ إعدادات الكل ═════ */}
-          {tab !== 'products' && tab !== 'categories' && (
+          {tab !== 'products' && tab !== 'categories' && tab !== 'size' && (
             <div className="grid gap-6 lg:grid-cols-[1fr_minmax(0,24rem)]" role="tabpanel">
               <Card>
                 <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
@@ -394,7 +424,8 @@ export default function AdminCardsPage() {
                   <CardControls
                     kind={tab}
                     value={draft[tab]}
-                    baseByDevice={resolveAllDevices(tab)}
+                    baseByDevice={resolveAllDevices(tab, sizeSaved)}
+                    size={sizeSaved}
                     device={device}
                     onDeviceChange={setDevice}
                     sampleImage={tab === 'category' ? categories[0]?.image : sample?.image}
@@ -429,17 +460,51 @@ export default function AdminCardsPage() {
                   <div aria-hidden className="pointer-events-none mx-auto select-none overflow-hidden" style={{ width: tab === 'category' ? undefined : width }}>
                     {tab === 'category' ? (
                       categories.length > 0 ? (
-                        <CategoriesSection categories={categories.slice(0, device === 'mobile' ? 2 : 3)} settings={resolveForDevice('category', device, draft.category)} />
+                        <CategoriesSection categories={categories.slice(0, device === 'mobile' ? 2 : 3)} settings={resolveForDevice('category', device, sizeSaved, draft.category)} />
                       ) : (
                         <p className="py-10 text-center text-sm text-muted-foreground">مفيش أقسام لسه</p>
                       )
                     ) : (
-                      renderPreview(tab, resolveForDevice(tab, device, draft[tab]), sample)
+                      renderPreview(tab, resolveForDevice(tab, device, sizeSaved, draft[tab]), sample)
                     )}
                   </div>
                 </CardContent>
               </Card>
             </div>
+          )}
+
+          {/* ═════ حجم الكروت الموحد ═════ */}
+          {tab === 'size' && (
+            <CardSizeEditor
+              device={device}
+              onDeviceChange={setDevice}
+              size={sizeDraft}
+              onChange={setSizeDraft}
+              dirty={sizeDirty}
+              saving={saving}
+              onSave={saveSize}
+              resolvedByKind={{
+                home: resolveForDevice('home', device, sizeDraft, saved.home),
+                shop: resolveForDevice('shop', device, sizeDraft, saved.shop),
+                category: resolveForDevice('category', device, sizeDraft, saved.category),
+              }}
+              previewWidths={{
+                home: devices.find((d) => d.id === device)!.width,
+                shop: devices.find((d) => d.id === device)!.width,
+                category: catWidths[device],
+              }}
+              renderCard={(k, r) =>
+                k === 'category' ? (
+                  categories[0] ? (
+                    <CategoryCard category={categories[0]} settings={r} />
+                  ) : (
+                    <p className="py-10 text-center text-sm text-muted-foreground">مفيش أقسام لسه</p>
+                  )
+                ) : (
+                  renderPreview(k, r, sample)
+                )
+              }
+            />
           )}
 
           {/* ═════ كل قسم لوحده ═════ */}
@@ -569,7 +634,8 @@ export default function AdminCardsPage() {
                         <CardControls
                           kind="category"
                           value={catCur}
-                          baseByDevice={resolveAllDevices('category', saved.category)}
+                          baseByDevice={resolveAllDevices('category', sizeSaved, saved.category)}
+                          size={sizeSaved}
                           device={device}
                           onDeviceChange={setDevice}
                           sampleImage={catCur.image ?? selectedCategory.image}
@@ -589,7 +655,7 @@ export default function AdminCardsPage() {
                       <div aria-hidden className="pointer-events-none mx-auto select-none" style={{ width: catWidths[device] }}>
                         <CategoryCard
                           category={selectedCategory}
-                          settings={resolveForDevice('category', device, saved.category, catCur)}
+                          settings={resolveForDevice('category', device, sizeSaved, saved.category, catCur)}
                         />
                       </div>
                     </CardContent>
@@ -688,7 +754,8 @@ export default function AdminCardsPage() {
                       <CardControls
                         kind={productKind}
                         value={curOverride[productKind] ?? {}}
-                        baseByDevice={resolveAllDevices(productKind, saved[productKind])}
+                        baseByDevice={resolveAllDevices(productKind, sizeSaved, saved[productKind])}
+                        size={sizeSaved}
                         device={device}
                         onDeviceChange={setDevice}
                         sampleImage={selected.image}
@@ -715,7 +782,7 @@ export default function AdminCardsPage() {
                           <div key={k} className="space-y-2">
                             <p className="text-xs text-muted-foreground">{k === 'home' ? 'كارت الرئيسية' : 'كارت المتجر'}</p>
                             <div style={{ width }} className="overflow-hidden">
-                              {renderPreview(k, resolveForDevice(k, device, saved[k], curOverride[k]), selected)}
+                              {renderPreview(k, resolveForDevice(k, device, sizeSaved, saved[k], curOverride[k]), selected)}
                             </div>
                           </div>
                         ))}
