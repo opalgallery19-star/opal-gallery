@@ -6,8 +6,8 @@ import { Heart } from 'lucide-react'
 import { useWishlist } from '@/lib/wishlist'
 import { trackProductClick } from '@/lib/analytics'
 import { cn } from '@/lib/utils'
-import { cardColorVars, frameCss, imageCss, type ProductCardOverrides, type ResolvedCardSettings } from '@/lib/card-settings'
-import { useCardSettings } from '@/lib/use-card-settings'
+import type { ProductCardOverrides, ResolvedCardSettings } from '@/lib/card-settings'
+import { useCardStyle } from '@/lib/use-card-settings'
 
 export type HomeProduct = {
   id: string
@@ -39,7 +39,7 @@ export function HomeProductCard({
   /** معاينة الأدمن: إعدادات جاهزة بدل ما تتقرا من الداتابيز */
   settings?: ResolvedCardSettings
 }) {
-  const cs = useCardSettings('home', product.card_settings?.home, settings)
+  const { cs, vars } = useCardStyle('home', product.card_settings?.home, settings)
   const { isWishlisted, toggleWishlist, loading } = useWishlist(product.id, {
     name: product.titleAr,
     image: product.image,
@@ -50,12 +50,12 @@ export function HomeProductCard({
   return (
     <article
       className={cn(
-        'cc-bg group relative overflow-hidden rounded-xl border border-border shadow-sm transition duration-300',
+        'cc-bg cc-card-w group relative overflow-hidden rounded-xl border border-border shadow-sm transition duration-300',
         'motion-safe:hover:-translate-y-1 hover:shadow-lg',
         className,
       )}
       style={{
-        ...cardColorVars(cs),
+        ...vars,
         ['--cc-price-default' as string]: 'hsl(var(--card-foreground))',
         ...(cs.radius !== undefined ? { borderRadius: cs.radius } : {}),
       }}
@@ -65,7 +65,7 @@ export function HomeProductCard({
         onClick={() => trackProductClick(product.id, product.titleAr)}
         className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <div className="cc-img-bg relative overflow-hidden" style={frameCss(cs)}>
+        <div className="cc-img-bg cc-frame relative overflow-hidden">
           <div
             className={cn(
               'absolute inset-0',
@@ -78,7 +78,7 @@ export function HomeProductCard({
               fill
               loading="lazy"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
-              style={imageCss(cs)}
+              className="cc-img"
             />
           </div>
         </div>

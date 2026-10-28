@@ -9,8 +9,8 @@ import { ShoppingCart, Heart } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { trackProductClick, trackAddToCart } from '@/lib/analytics'
-import { cardColorVars, frameCss, imageCss, type ProductCardOverrides, type ResolvedCardSettings } from '@/lib/card-settings'
-import { useCardSettings } from '@/lib/use-card-settings'
+import type { ProductCardOverrides, ResolvedCardSettings } from '@/lib/card-settings'
+import { useCardStyle } from '@/lib/use-card-settings'
 
 interface ProductCardProps {
   product: Product & {
@@ -36,7 +36,7 @@ const FRAME_STYLES: Record<string, { border: string; shadow: string }> = {
 }
 
 export function ProductCard({ product, className, settings }: ProductCardProps) {
-  const cs = useCardSettings('shop', product.card_settings?.shop, settings)
+  const { cs, vars } = useCardStyle('shop', product.card_settings?.shop, settings)
   const { addItem } = useCartStore()
 
   const { isWishlisted, toggleWishlist, loading: wishlistLoading } = useWishlist(product.id, {
@@ -71,14 +71,14 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
     >
       <div
         style={{
-          ...cardColorVars(cs),
+          ...vars,
           ...(cs.radius !== undefined ? { borderRadius: cs.radius } : {}),
         }}
-        className="cc-bg overflow-hidden border border-border transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl"
+        className="cc-bg cc-card-w overflow-hidden border border-border transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl"
       >
 
         {/* ── الصورة ── */}
-        <div className="cc-img-bg" style={{ position: 'relative', overflow: 'hidden', ...frameCss(cs) }}>
+        <div className="cc-img-bg cc-frame" style={{ position: 'relative', overflow: 'hidden' }}>
 
           {/* البرواز */}
           <div style={{
@@ -97,10 +97,10 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
             <img
               src={product.image}
               alt={product.titleAr}
+              className="cc-img"
               style={{
                 width: '100%', height: '100%',
                 display: 'block',
-                ...imageCss(cs),
               }}
             />
           </div>

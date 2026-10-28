@@ -333,6 +333,40 @@
 .dark .cc-price { color: var(--cc-price-default, hsl(var(--highlight))); }
 .dark .cc-img-bg { background-color: hsl(var(--muted)); }
 
+/* ── شكل الكارت لكل جهاز (المتغيرات --cc-d/t/m-* بتتحط من lib/card-settings.ts) ──
+   ديسكتوب = الأساس، تابلت ≤1023px، موبايل ≤639px */
+.cc-frame { height: var(--cc-d-h, auto); aspect-ratio: var(--cc-d-ar, auto); }
+.cc-img {
+  object-fit: var(--cc-d-fit, cover);
+  object-position: var(--cc-d-pos, 50% 50%);
+  transform: var(--cc-d-tf, none);
+  transform-origin: var(--cc-d-origin, 50% 50%);
+  mix-blend-mode: var(--cc-d-blend, normal);
+}
+.cc-card-w { width: var(--cc-d-w, 100%); margin-inline: auto; }
+@media (max-width: 1023.98px) {
+  .cc-frame { height: var(--cc-t-h, var(--cc-d-h, auto)); aspect-ratio: var(--cc-t-ar, var(--cc-d-ar, auto)); }
+  .cc-img {
+    object-fit: var(--cc-t-fit, var(--cc-d-fit, cover));
+    object-position: var(--cc-t-pos, var(--cc-d-pos, 50% 50%));
+    transform: var(--cc-t-tf, var(--cc-d-tf, none));
+    transform-origin: var(--cc-t-origin, var(--cc-d-origin, 50% 50%));
+    mix-blend-mode: var(--cc-t-blend, var(--cc-d-blend, normal));
+  }
+  .cc-card-w { width: var(--cc-t-w, var(--cc-d-w, 100%)); }
+}
+@media (max-width: 639.98px) {
+  .cc-frame { height: var(--cc-m-h, var(--cc-t-h, var(--cc-d-h, auto))); aspect-ratio: var(--cc-m-ar, var(--cc-t-ar, var(--cc-d-ar, auto))); }
+  .cc-img {
+    object-fit: var(--cc-m-fit, var(--cc-t-fit, var(--cc-d-fit, cover)));
+    object-position: var(--cc-m-pos, var(--cc-t-pos, var(--cc-d-pos, 50% 50%)));
+    transform: var(--cc-m-tf, var(--cc-t-tf, var(--cc-d-tf, none)));
+    transform-origin: var(--cc-m-origin, var(--cc-t-origin, var(--cc-d-origin, 50% 50%)));
+    mix-blend-mode: var(--cc-m-blend, var(--cc-t-blend, var(--cc-d-blend, normal)));
+  }
+  .cc-card-w { width: var(--cc-m-w, var(--cc-t-w, var(--cc-d-w, 100%))); }
+}
+
 /* وصف اللوحة: اللون اللي اختاره الأدمن بيظهر في اللايت بس، والدارك مود بياخد لون الثيم */
 .pd-desc { color: var(--pd-color, hsl(var(--muted-foreground))); }
 .dark .pd-desc { color: hsl(var(--foreground) / 0.85); }

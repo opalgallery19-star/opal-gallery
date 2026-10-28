@@ -4,6 +4,7 @@ import useSWR from 'swr'
 import { supabase } from '@/lib/supabase'
 import {
   CATEGORY_ROW_PREFIX,
+  buildCardStyle,
   normalizeCardSettings,
   resolveCardSettings,
   type CardKind,
@@ -63,4 +64,10 @@ export function useCardSettings(
 ): ResolvedCardSettings {
   const global = useGlobalCardSettings(kind)
   return forced ?? resolveCardSettings(kind, global, productOverride)
+}
+
+/** زي useCardSettings بس بيرجّع كمان متغيرات CSS الخاصة بكل جهاز (ديسكتوب/تابلت/موبايل) */
+export function useCardStyle(kind: CardKind, productOverride?: CardSettings | null, forced?: ResolvedCardSettings) {
+  const global = useGlobalCardSettings(kind)
+  return buildCardStyle(kind, forced, global, productOverride)
 }

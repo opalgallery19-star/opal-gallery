@@ -5,6 +5,8 @@ import type { CSSProperties } from 'react'
 export type CardKind = 'home' | 'shop' | 'category'
 export type CardFit = 'cover' | 'contain' | 'fill'
 export type CardAspect = '4/5' | '1/1' | '4/3' | '3/4' | '16/9'
+export type CardDevice = 'desktop' | 'tablet' | 'mobile'
+export const CARD_DEVICES: CardDevice[] = ['desktop', 'tablet', 'mobile']
 
 export const CARD_ASPECTS: { value: CardAspect; label: string }[] = [
   { value: '4/5', label: 'طولي 4:5' },
@@ -36,12 +38,20 @@ export type CardSettings = {
   radius?: number // px
   hoverZoom?: boolean
   image?: string // صورة مخصّصة للكارت (للأقسام بس) — رابط http(s) أو مسار داخلي
+  cardWidth?: number // 50..100 (% من عرض مكان الكارت) — الكارت بيتوسّط لو أقل من 100
+  /** تخصيص التابلت / الموبايل لوحدهم (الديسكتوب = الحقول اللي فوق). أي قيمة ناقصة بتورّث من الديسكتوب. */
+  tablet?: CardDeviceSettings
+  mobile?: CardDeviceSettings
 }
+
+/** الحقول اللي بتتغيّر من جهاز للتاني (الصورة + إطارها + عرض الكارت) */
+export const DEVICE_KEYS = ['zoom', 'x', 'y', 'fit', 'aspect', 'height', 'blend', 'cardWidth'] as const
+export type CardDeviceSettings = Pick<CardSettings, (typeof DEVICE_KEYS)[number]>
 
 export type ProductCardOverrides = Partial<Record<'home' | 'shop', CardSettings>>
 
 export type ResolvedCardSettings = Required<Pick<CardSettings, 'zoom' | 'x' | 'y' | 'fit' | 'aspect' | 'blend' | 'hoverZoom'>> &
-  Pick<CardSettings, 'height' | 'imgBg' | 'cardBg' | 'titleColor' | 'priceColor' | 'radius' | 'image'>
+  Pick<CardSettings, 'height' | 'imgBg' | 'cardBg' | 'titleColor' | 'priceColor' | 'radius' | 'image' | 'cardWidth'>
 
 /** صف تخصيص قسم واحد في جدول card_settings بيبقى id = 'category:<id القسم>' */
 export const CATEGORY_ROW_PREFIX = 'category:'
@@ -69,8 +79,7 @@ const imageUrl = (v: unknown) => {
   return undefined
 }
 
-/** بينضّف JSON جاي من الداتابيز: أرقام داخل حدودها، ألوان hex، وقيم معروفة بس */
-export function normalizeCardSettings(raw: unknown): CardSettings {
+function normalizeFields(raw: unknown): CardSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const out: CardSettings = {}
   const zoom = num(r.zoom, 100, 300)
@@ -78,11 +87,13 @@ export function normalizeCardSettings(raw: unknown): CardSettings {
   const y = num(r.y, -50, 50)
   const height = num(r.height, 80, 900)
   const radius = num(r.radius, 0, 40)
+  const cardWidth = num(r.cardWidth, 50, 100)
   if (zoom !== undefined) out.zoom = zoom
   if (x !== undefined) out.x = x
   if (y !== undefined) out.y = y
   if (height !== undefined) out.height = height
   if (radius !== undefined) out.radius = radius
+  if (cardWidth !== undefined) out.cardWidth = cardWidth
   if (r.fit === 'cover' || r.fit === 'contain' || r.fit === 'fill') out.fit = r.fit
   if (CARD_ASPECTS.some((a) => a.value === r.aspect)) out.aspect = r.aspect as CardAspect
   if (typeof r.blend === 'boolean') out.blend = r.blend
@@ -92,6 +103,19 @@ export function normalizeCardSettings(raw: unknown): CardSettings {
   for (const k of ['imgBg', 'cardBg', 'titleColor', 'priceColor'] as const) {
     const c = hex(r[k])
     if (c) out[k] = c
+  }
+  return out
+}
+
+/** بينضّف JSON جاي من الداتابيز: أرقام داخل حدودها، ألوان hex، وقيم معروفة بس (وتخصيص التابلت/الموبايل) */
+export function normalizeCardSettings(raw: unknown): CardSettings {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const out = normalizeFields(r)
+  for (const dev of ['tablet', 'mobile'] as const) {
+    const f = normalizeFields(r[dev]) as Record<string, unknown>
+    const picked: Record<string, unknown> = {}
+    for (const k of DEVICE_KEYS) if (f[k] !== undefined) picked[k] = f[k]
+    if (Object.keys(picked).length > 0) out[dev] = picked as CardDeviceSettings
   }
   return out
 }
@@ -106,14 +130,55 @@ export function normalizeOverrides(raw: unknown): ProductCardOverrides {
   return out
 }
 
-/** الافتراضي ← إعدادات الكل ← تخصيص اللوحة (الأخير بيغلب) */
-export function resolveCardSettings(kind: CardKind, ...layers: (CardSettings | null | undefined)[]): ResolvedCardSettings {
-  const merged: Record<string, unknown> = { ...CARD_DEFAULTS[kind] }
-  for (const layer of layers) {
-    if (!layer) continue
-    for (const [k, v] of Object.entries(normalizeCardSettings(layer))) merged[k] = v
+/**
+ * بيطبّق طبقة إعدادات فوق قيم جاهزة. لو الطبقة حدّدت «ارتفاع» بيغلب النسبة، ولو حدّدت «نسبة» من غير ارتفاع
+ * بتلغي الارتفاع الموروث (عشان الأدمن يقدر يرجع للنسبة في جهاز معيّن).
+ */
+export function mergeSettings(base: ResolvedCardSettings, layer: CardSettings | CardDeviceSettings | null | undefined): ResolvedCardSettings {
+  const merged: Record<string, unknown> = { ...base }
+  if (!layer) return merged as ResolvedCardSettings
+  const fields = layer as Record<string, unknown>
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === undefined || k === 'tablet' || k === 'mobile') continue
+    merged[k] = v
   }
+  if (fields.height === undefined && fields.aspect !== undefined) delete merged.height
   return merged as ResolvedCardSettings
+}
+
+/** الحقول الأساسية (الديسكتوب) من غير تخصيص التابلت/الموبايل */
+export function baseFieldsOf(layer: CardSettings | null | undefined): CardSettings {
+  if (!layer) return {}
+  const { tablet: _t, mobile: _m, ...rest } = layer
+  return rest
+}
+
+/**
+ * الإعدادات النهائية لجهاز معيّن. كل طبقة (إعدادات الكل ← القسم/اللوحة) بتتطبّق كأساسها ثم تخصيصها للجهاز،
+ * والأخيرة هي الأقوى: الافتراضي ← الكل ← الكل[جهاز] ← اللوحة ← اللوحة[جهاز]
+ */
+export function resolveForDevice(kind: CardKind, device: CardDevice, ...layers: (CardSettings | null | undefined)[]): ResolvedCardSettings {
+  let out: ResolvedCardSettings = { ...CARD_DEFAULTS[kind] }
+  for (const raw of layers) {
+    if (!raw) continue
+    const layer = normalizeCardSettings(raw)
+    out = mergeSettings(out, baseFieldsOf(layer))
+    if (device !== 'desktop') out = mergeSettings(out, layer[device])
+  }
+  return out
+}
+
+export function resolveAllDevices(kind: CardKind, ...layers: (CardSettings | null | undefined)[]): Record<CardDevice, ResolvedCardSettings> {
+  return {
+    desktop: resolveForDevice(kind, 'desktop', ...layers),
+    tablet: resolveForDevice(kind, 'tablet', ...layers),
+    mobile: resolveForDevice(kind, 'mobile', ...layers),
+  }
+}
+
+/** الافتراضي ← إعدادات الكل ← تخصيص اللوحة (الأخير بيغلب) — نسخة الديسكتوب */
+export function resolveCardSettings(kind: CardKind, ...layers: (CardSettings | null | undefined)[]): ResolvedCardSettings {
+  return resolveForDevice(kind, 'desktop', ...layers)
 }
 
 /** ستايل إطار الصورة (النسبة أو الارتفاع الثابت + لون الخلفية) */
@@ -166,4 +231,41 @@ export function imageCss(s: ResolvedCardSettings): CSSProperties {
     ...(zoom !== 100 ? { transform: `scale(${zoom / 100})`, transformOrigin: `${px}% ${py}%` } : {}),
     ...blend,
   }
+}
+
+/**
+ * متغيرات CSS لكل جهاز (d = ديسكتوب، t = تابلت ≤1023px، m = موبايل ≤639px).
+ * الكلاسات .cc-frame / .cc-img / .cc-card-w في globals.css بتختار المتغيرات المناسبة بـ media query،
+ * فالشكل بيتظبط على كل جهاز من غير JavaScript ومن غير وميض وقت التحميل.
+ */
+export function responsiveCardVars(by: Record<CardDevice, ResolvedCardSettings>): CSSProperties {
+  const keys: Record<CardDevice, string> = { desktop: 'd', tablet: 't', mobile: 'm' }
+  const v: Record<string, string> = {}
+  for (const dev of CARD_DEVICES) {
+    const s = by[dev]
+    const k = keys[dev]
+    const img = imageCss(s)
+    v[`--cc-${k}-h`] = s.height ? `${s.height}px` : 'auto'
+    v[`--cc-${k}-ar`] = s.height ? 'auto' : s.aspect.replace('/', ' / ')
+    v[`--cc-${k}-fit`] = String(img.objectFit ?? 'cover')
+    v[`--cc-${k}-pos`] = String(img.objectPosition ?? '50% 50%')
+    v[`--cc-${k}-tf`] = String(img.transform ?? 'none')
+    v[`--cc-${k}-origin`] = String(img.transformOrigin ?? '50% 50%')
+    v[`--cc-${k}-blend`] = String(img.mixBlendMode ?? 'normal')
+    v[`--cc-${k}-w`] = `${s.cardWidth ?? 100}%`
+  }
+  return v as CSSProperties
+}
+
+/**
+ * ستايل الكارت كله: `cs` = إعدادات الديسكتوب (ألوان، تدوير، hover) و`vars` = المتغيرات اللي بتتحط على الكارت.
+ * `forced` = معاينة الأدمن (إعدادات جهاز واحد جاهزة بتتطبّق على كل المقاسات).
+ */
+export function buildCardStyle(
+  kind: CardKind,
+  forced: ResolvedCardSettings | undefined,
+  ...layers: (CardSettings | null | undefined)[]
+): { cs: ResolvedCardSettings; vars: CSSProperties } {
+  const by = forced ? { desktop: forced, tablet: forced, mobile: forced } : resolveAllDevices(kind, ...layers)
+  return { cs: by.desktop, vars: { ...cardColorVars(by.desktop), ...responsiveCardVars(by) } }
 }

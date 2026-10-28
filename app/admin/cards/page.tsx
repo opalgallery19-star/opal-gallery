@@ -13,16 +13,18 @@ import { Input } from '@/components/ui/input'
 import { HomeProductCard } from '@/components/home/home-product-card'
 import { CategoriesSection, CategoryCard } from '@/components/home/categories-section'
 import { ProductCard } from '@/components/shop/product-card'
-import { CardControls } from '@/components/admin/card-controls'
+import { CardControls, DEVICE_OPTIONS } from '@/components/admin/card-controls'
 import {
   CATEGORY_ROW_PREFIX,
   categoryRowId,
   normalizeCardSettings,
   normalizeOverrides,
-  resolveCardSettings,
+  resolveAllDevices,
+  resolveForDevice,
   type CardKind,
   type CardSettings,
   type ProductCardOverrides,
+  type ResolvedCardSettings,
 } from '@/lib/card-settings'
 
 type Tab = CardKind | 'products' | 'categories'
@@ -42,11 +44,15 @@ const kindLabel: Record<CardKind, string> = {
   category: 'كروت الأقسام (تسوق حسب القسم)',
 }
 
-const devices: { id: Device; label: string; icon: typeof Monitor; width: number }[] = [
-  { id: 'desktop', label: 'ديسكتوب', icon: Monitor, width: 280 },
-  { id: 'tablet', label: 'تابلت', icon: Tablet, width: 220 },
-  { id: 'mobile', label: 'موبايل', icon: Smartphone, width: 168 },
-]
+const devices: { id: Device; label: string; icon: typeof Monitor; width: number }[] = DEVICE_OPTIONS.map((d) => ({
+  id: d.id,
+  label: d.short,
+  icon: d.icon,
+  width: d.width,
+}))
+
+// عرض كارت القسم في المعاينة (على الموقع w-40 / sm:w-40 / w-36)
+const catWidths: Record<Device, number> = { desktop: 160, tablet: 160, mobile: 144 }
 
 // صف المنتج من الداتابيز → الشكل اللي الكروت مستنياه (زي صفحة الرئيسية والمتجر)
 function mapProduct(p: any) {
@@ -319,7 +325,7 @@ export default function AdminCardsPage() {
   const filtered = products.filter((p) => !search.trim() || (p.title_ar ?? '').includes(search.trim()))
 
   // ── المعاينة ─────────────────────────────────────────
-  const renderPreview = (kind: CardKind | 'home' | 'shop', resolved: ReturnType<typeof resolveCardSettings>, p: any) => {
+  const renderPreview = (kind: CardKind | 'home' | 'shop', resolved: ResolvedCardSettings, p: any) => {
     if (!p) return <p className="py-10 text-center text-sm text-muted-foreground">أضف لوحة الأول عشان تظهر المعاينة</p>
     const mapped = mapProduct(p)
     if (kind === 'shop') return <ProductCard product={mapped} settings={resolved} />
@@ -334,8 +340,8 @@ export default function AdminCardsPage() {
           تنسيق الكروت
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          اتحكم في شكل صورة الكارت (تكبير، تحريك، ارتفاع، طريقة العرض) وألوانه. تقدر تظبط كل الكروت من نوع معيّن مع بعض، أو تخصّص
-          كل لوحة لوحدها.
+          اتحكم في شكل صورة الكارت (تكبير، تحريك، ارتفاع، طريقة العرض) وحجم الكارت وألوانه، وكل ده تقدر تظبطه لكل جهاز لوحده
+          (ديسكتوب / تابلت / موبايل). اختار نوع الكارت من التبويبات، وبعدين اختار الجهاز من فوق جوه أدوات التحكم.
         </p>
       </div>
 
@@ -388,7 +394,9 @@ export default function AdminCardsPage() {
                   <CardControls
                     kind={tab}
                     value={draft[tab]}
-                    base={resolveCardSettings(tab)}
+                    baseByDevice={resolveAllDevices(tab)}
+                    device={device}
+                    onDeviceChange={setDevice}
                     sampleImage={tab === 'category' ? categories[0]?.image : sample?.image}
                     onChange={(patch) => setDraft((d) => ({ ...d, [tab]: applyPatch(d[tab], patch) }))}
                     onReset={() => setDraft((d) => ({ ...d, [tab]: {} }))}
@@ -421,12 +429,12 @@ export default function AdminCardsPage() {
                   <div aria-hidden className="pointer-events-none mx-auto select-none overflow-hidden" style={{ width: tab === 'category' ? undefined : width }}>
                     {tab === 'category' ? (
                       categories.length > 0 ? (
-                        <CategoriesSection categories={categories.slice(0, device === 'mobile' ? 2 : 3)} settings={resolveCardSettings('category', draft.category)} />
+                        <CategoriesSection categories={categories.slice(0, device === 'mobile' ? 2 : 3)} settings={resolveForDevice('category', device, draft.category)} />
                       ) : (
                         <p className="py-10 text-center text-sm text-muted-foreground">مفيش أقسام لسه</p>
                       )
                     ) : (
-                      renderPreview(tab, resolveCardSettings(tab, draft[tab]), sample)
+                      renderPreview(tab, resolveForDevice(tab, device, draft[tab]), sample)
                     )}
                   </div>
                 </CardContent>
@@ -561,7 +569,9 @@ export default function AdminCardsPage() {
                         <CardControls
                           kind="category"
                           value={catCur}
-                          base={resolveCardSettings('category', saved.category)}
+                          baseByDevice={resolveAllDevices('category', saved.category)}
+                          device={device}
+                          onDeviceChange={setDevice}
                           sampleImage={catCur.image ?? selectedCategory.image}
                           onChange={patchCategory}
                           onReset={() => setCatDraft((d) => ({ ...d, [selectedCategory.id]: {} }))}
@@ -573,12 +583,13 @@ export default function AdminCardsPage() {
                   <Card>
                     <CardHeader className="space-y-3">
                       <CardTitle className="text-base">المعاينة</CardTitle>
+                      <DeviceToggle value={device} onChange={setDevice} />
                     </CardHeader>
                     <CardContent>
-                      <div aria-hidden className="pointer-events-none mx-auto w-40 select-none">
+                      <div aria-hidden className="pointer-events-none mx-auto select-none" style={{ width: catWidths[device] }}>
                         <CategoryCard
                           category={selectedCategory}
-                          settings={resolveCardSettings('category', saved.category, catCur)}
+                          settings={resolveForDevice('category', device, saved.category, catCur)}
                         />
                       </div>
                     </CardContent>
@@ -677,7 +688,9 @@ export default function AdminCardsPage() {
                       <CardControls
                         kind={productKind}
                         value={curOverride[productKind] ?? {}}
-                        base={resolveCardSettings(productKind, saved[productKind])}
+                        baseByDevice={resolveAllDevices(productKind, saved[productKind])}
+                        device={device}
+                        onDeviceChange={setDevice}
                         sampleImage={selected.image}
                         onChange={(patch) => patchOverride(productKind, patch)}
                         onReset={() =>
@@ -702,7 +715,7 @@ export default function AdminCardsPage() {
                           <div key={k} className="space-y-2">
                             <p className="text-xs text-muted-foreground">{k === 'home' ? 'كارت الرئيسية' : 'كارت المتجر'}</p>
                             <div style={{ width }} className="overflow-hidden">
-                              {renderPreview(k, resolveCardSettings(k, saved[k], curOverride[k]), selected)}
+                              {renderPreview(k, resolveForDevice(k, device, saved[k], curOverride[k]), selected)}
                             </div>
                           </div>
                         ))}

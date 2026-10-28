@@ -7,6 +7,12 @@ export default function P() {
   const [d, setD] = useState<BannerDevice>('mobile')
   return (<div style={{ padding: 16 }}>
     <button id="tg" onClick={() => setD(d === 'mobile' ? 'desktop' : 'mobile')}>toggle</button>
-    <BannerDevicePreview banner={b} device={d} onBoxChange={(p) => setB((x) => ({ ...x, styles: { ...x.styles, layout: { ...x.styles?.layout, [d]: { ...(x.styles?.layout as any)?.[d], ...p } } } }))} />
+    <BannerDevicePreview
+      banner={b}
+      device={d}
+      editTarget="text"
+      onImageChange={() => {}}
+      onBoxChange={(p) => setB((x) => ({ ...x, styles: { ...x.styles, layout: { ...x.styles?.layout, [d]: { ...(x.styles?.layout as any)?.[d], ...p } } } }))}
+    />
     <pre id="s" style={{whiteSpace:"pre-wrap",wordBreak:"break-all"}}>{JSON.stringify(b.styles)}</pre></div>)
 }

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { ArrowLeft, ChevronLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { cardColorVars, frameCss, imageCss, resolveCardSettings, type ResolvedCardSettings } from '@/lib/card-settings'
+import { buildCardStyle, type ResolvedCardSettings } from '@/lib/card-settings'
 import { useGlobalCardSettings, useCategoryOverride } from '@/lib/use-card-settings'
 
 export type HomeCategory = { id: string; nameAr: string; image?: string | null }
@@ -17,19 +17,19 @@ export type HomeCategory = { id: string; nameAr: string; image?: string | null }
 export function CategoryCard({ category: c, settings }: { category: HomeCategory; settings?: ResolvedCardSettings }) {
   const global = useGlobalCardSettings('category')
   const override = useCategoryOverride(c.id)
-  const cs = settings ?? resolveCardSettings('category', global, override)
+  const { cs, vars } = buildCardStyle('category', settings, global, override)
   const image = cs.image ?? c.image
 
   return (
     <Link
       href={`/shop?category=${encodeURIComponent(c.id)}`}
-      className="cc-bg group flex h-full flex-col gap-3 rounded-xl border border-border p-2.5 shadow-sm transition duration-300 hover:border-highlight/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:hover:-translate-y-0.5"
+      className="cc-bg cc-card-w group flex h-full flex-col gap-3 rounded-xl border border-border p-2.5 shadow-sm transition duration-300 hover:border-highlight/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:hover:-translate-y-0.5"
       style={{
-        ...cardColorVars(cs),
+        ...vars,
         ...(cs.radius !== undefined ? { borderRadius: cs.radius } : {}),
       }}
     >
-      <div className="cc-img-bg relative overflow-hidden rounded-lg" style={frameCss(cs)}>
+      <div className="cc-img-bg cc-frame relative overflow-hidden rounded-lg">
         {image && (
           <div
             className={cn(
@@ -43,7 +43,7 @@ export function CategoryCard({ category: c, settings }: { category: HomeCategory
               fill
               loading="lazy"
               sizes="(max-width: 640px) 144px, (max-width: 1024px) 160px, 14vw"
-              style={imageCss(cs)}
+              className="cc-img"
             />
           </div>
         )}

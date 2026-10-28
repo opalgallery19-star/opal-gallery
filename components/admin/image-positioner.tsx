@@ -16,11 +16,16 @@ export function ImagePositioner({
   src,
   settings,
   onChange,
+  previewWidth = 280,
 }: {
   src: string | null | undefined
   settings: ResolvedCardSettings
   onChange: (patch: CardSettings) => void
+  /** عرض الكارت الحقيقي (px) على الجهاز المختار — عشان المقاس اللي بتسحبه يطابق المقاس الفعلي */
+  previewWidth?: number
 }) {
+  const outerRef = useRef<HTMLDivElement>(null)
+  const resize = useRef<{ kind: 'h' | 'w'; p: number; v: number } | null>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const start = useRef<{ px: number; py: number; x: number; y: number; zoom: number; dist: number } | null>(null)
@@ -122,6 +127,45 @@ export function ImagePositioner({
     }
   }
 
+  // مقابض تغيير حجم الكارت بالإيد: السفلي = ارتفاع الإطار (px)، الجانبي = عرض الكارت (%)
+  const onHandleDown = (kind: 'h' | 'w') => (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const rect = frameRef.current?.getBoundingClientRect()
+    resize.current = {
+      kind,
+      p: kind === 'h' ? e.clientY : e.clientX,
+      v: kind === 'h' ? (live.current.height ?? Math.round(rect?.height ?? 200)) : (live.current.cardWidth ?? 100),
+    }
+  }
+  const onHandleMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const r = resize.current
+    if (!r) return
+    if (r.kind === 'h') {
+      emit.current({ height: clamp(Math.round(r.v + (e.clientY - r.p)), 80, 600) })
+    } else {
+      const avail = outerRef.current?.getBoundingClientRect().width || previewWidth
+      // الكارت متوسّط، فالسحب على جنب واحد بيغيّر العرض من الناحيتين (×2)
+      emit.current({ cardWidth: clamp(Math.round(r.v + (((e.clientX - r.p) * 2) / avail) * 100), 50, 100) })
+    }
+  }
+  const onHandleUp = () => {
+    resize.current = null
+  }
+  const onHandleKey = (kind: 'h' | 'w') => (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? 10 : 2
+    const s = live.current
+    if (kind === 'h' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault()
+      const cur = s.height ?? Math.round(frameRef.current?.getBoundingClientRect().height ?? 200)
+      emit.current({ height: clamp(cur + (e.key === 'ArrowDown' ? step : -step), 80, 600) })
+    }
+    if (kind === 'w' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      e.preventDefault()
+      emit.current({ cardWidth: clamp((s.cardWidth ?? 100) + (e.key === 'ArrowRight' ? step : -step), 50, 100) })
+    }
+  }
+
   if (!src) {
     return <p className="rounded-md bg-muted px-3 py-6 text-center text-xs text-muted-foreground">أضف لوحة أو صورة عشان تقدر تعدّل الصورة من جوه الكارت</p>
   }
@@ -132,8 +176,9 @@ export function ImagePositioner({
 
   return (
     <div className="space-y-3">
-      <div className="mx-auto w-full max-w-[18rem] overflow-hidden rounded-lg bg-muted/60 p-6">
-        <div className="relative">
+      <div className="mx-auto w-full max-w-[22rem] overflow-hidden rounded-lg bg-muted/60 p-6">
+        <div ref={outerRef} className="mx-auto max-w-full" style={{ width: previewWidth }}>
+        <div className="relative mx-auto" style={{ width: `${settings.cardWidth ?? 100}%` }}>
           {/* الصورة كاملة بشكل باهت — بتبيّن الجزء اللي خارج الإطار */}
           <div aria-hidden className="pointer-events-none absolute inset-0" style={frame}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -166,6 +211,32 @@ export function ImagePositioner({
               <Move className="h-3 w-3" aria-hidden /> اسحب
             </span>
           </div>
+
+          {/* مقبض الارتفاع (تحت) */}
+          <button
+            type="button"
+            aria-label="اسحب لتغيير ارتفاع إطار الصورة (الأسهم لفوق وتحت للضبط)"
+            title="اسحب لتغيير الارتفاع"
+            onPointerDown={onHandleDown('h')}
+            onPointerMove={onHandleMove}
+            onPointerUp={onHandleUp}
+            onPointerCancel={onHandleUp}
+            onKeyDown={onHandleKey('h')}
+            className="absolute -bottom-4 left-1/2 z-10 h-3.5 w-14 -translate-x-1/2 cursor-ns-resize touch-none rounded-full bg-primary shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          {/* مقبض العرض (يمين) */}
+          <button
+            type="button"
+            aria-label="اسحب لتغيير عرض الكارت (الأسهم يمين وشمال للضبط)"
+            title="اسحب لتغيير عرض الكارت"
+            onPointerDown={onHandleDown('w')}
+            onPointerMove={onHandleMove}
+            onPointerUp={onHandleUp}
+            onPointerCancel={onHandleUp}
+            onKeyDown={onHandleKey('w')}
+            className="absolute -right-4 top-1/2 z-10 h-14 w-3.5 -translate-y-1/2 cursor-ew-resize touch-none rounded-full bg-primary shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
         </div>
       </div>
 
@@ -183,7 +254,7 @@ export function ImagePositioner({
           <Maximize2 className="ml-1.5 h-3.5 w-3.5" /> توسيط وملء
         </Button>
       </div>
-      <p className="text-center text-xs text-muted-foreground">اسحب الصورة جوه الإطار لتحريكها · عجلة الماوس أو قرصة بصباعين للتكبير · الصورة دايمًا بتملا الإطار من غير فراغ</p>
+      <p className="text-center text-xs text-muted-foreground">اسحب الصورة جوه الإطار لتحريكها · عجلة الماوس أو قرصة بصباعين للتكبير · المقبض اللي تحت يغيّر الارتفاع واللي على اليمين يغيّر عرض الكارت</p>
     </div>
   )
 }
