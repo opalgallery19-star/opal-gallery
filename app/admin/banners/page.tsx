@@ -10,12 +10,16 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
-import { ArrowDown, ArrowUp, ExternalLink, ImageIcon, Loader2, Monitor, Pin, PinOff, Play, Plus, Save, Smartphone, Trash2, Upload } from 'lucide-react'
+import { Sparkles, ArrowDown, ArrowUp, ExternalLink, ImageIcon, Loader2, Monitor, Pin, PinOff, Play, Plus, Save, Smartphone, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import {
   ANIM_DEFAULTS,
   BANNER_ANIM_DIRECTIONS,
+  BANNER_PRESETS,
+  SLIDE_DEFAULTS,
+  type BannerAnimation,
+  type BannerSlideTiming,
   BANNER_DEFAULTS,
   MOBILE_DEFAULT_SIZE,
   normalizeBannerStyles,
@@ -44,13 +48,13 @@ const MAX_IMAGE_SIZE_MB = 10
 
 type Row = HomeBanner & { isNew?: boolean }
 
-type StyleTab = 'layout' | 'image' | 'animation' | 'eyebrow' | 'title' | 'subtitle' | 'button' | 'overlay'
+type StyleTab = 'layout' | 'image' | 'animation' | 'slide' | 'eyebrow' | 'title' | 'subtitle' | 'button' | 'overlay'
 type ElementTab = Exclude<StyleTab, 'layout' | 'image'>
 
 const styleTabs: { id: StyleTab; label: string }[] = [
   { id: 'layout', label: 'مكان النص' },
   { id: 'image', label: 'الصورة' },
-  { id: 'animation', label: 'حركة النص' },
+  { id: 'animation', label: 'الحركة والتوقيت' },
   { id: 'eyebrow', label: 'السطر الصغير' },
   { id: 'title', label: 'العنوان' },
   { id: 'subtitle', label: 'النص التوضيحي' },
@@ -201,6 +205,7 @@ function BannerEditor({
   onSaved,
   onDelete,
   onMove,
+  onApplyToAll,
 }: {
   row: Row
   index: number
@@ -209,9 +214,25 @@ function BannerEditor({
   onSaved: (saved: Row, previousId: string) => void
   onDelete: (row: Row) => void
   onMove: (dir: -1 | 1) => void
+  onApplyToAll: (animation: BannerAnimation, slide: BannerSlideTiming) => Promise<void>
 }) {
   const [form, setForm] = useState<Row>(row)
   const [saving, setSaving] = useState(false)
+
+  // لو إعدادات الحركة/التوقيت اتغيّرت من برّه («طبّق على كل البانرات») نزامنها في النموذج
+  // عشان ما نحفظش القديم فوق الجديد بالغلط
+  const outerTiming = JSON.stringify([row.styles?.animation ?? null, row.styles?.slide ?? null])
+  useEffect(() => {
+    const [an, sl] = JSON.parse(outerTiming) as [BannerAnimation | null, BannerSlideTiming | null]
+    setForm((f) => {
+      const styles = { ...(f.styles ?? {}) } as Record<string, unknown>
+      if (an) styles.animation = an
+      else delete styles.animation
+      if (sl) styles.slide = sl
+      else delete styles.slide
+      return { ...f, styles: styles as BannerStyles }
+    })
+  }, [outerTiming])
   const set = <K extends keyof Row>(k: K, v: Row[K]) => setForm((f) => ({ ...f, [k]: v }))
   const [tab, setTab] = useState<StyleTab>('layout')
   const [device, setDevice] = useState<BannerDevice>('desktop')
@@ -268,6 +289,20 @@ function BannerEditor({
   const img = resolveImage(st.image, device)
   const isMobile = device === 'mobile'
   const anim = { ...ANIM_DEFAULTS, ...(st.animation ?? {}) }
+  const slide = { ...SLIDE_DEFAULTS, ...(st.slide ?? {}) }
+  const [applyingAll, setApplyingAll] = useState(false)
+  // ضغطة واحدة: اتجاه الكلام + سرعته + توقيت الصور كلها مع بعض
+  const applyPreset = (p: (typeof BANNER_PRESETS)[number]) => {
+    patchStyle('animation', { ...p.animation })
+    patchStyle('slide', { ...p.slide })
+    replay()
+  }
+  const applyAll = async () => {
+    if (!window.confirm('هتتطبق إعدادات الحركة والتوقيت دي على كل البانرات المحفوظة وتتحفظ فورًا. متأكد؟')) return
+    setApplyingAll(true)
+    await onApplyToAll(pruneStyles(form.styles).animation ?? {}, pruneStyles(form.styles).slide ?? {})
+    setApplyingAll(false)
+  }
   const [replayKey, setReplayKey] = useState(0)
   const replay = () => setReplayKey((k) => k + 1)
 
@@ -619,12 +654,33 @@ function BannerEditor({
             </div>
           )}
 
-          {/* ── حركة دخول النص على الصورة ── */}
+          {/* ── الحركة والتوقيت ── */}
           {tab === 'animation' && (
-            <div className="space-y-5" role="tabpanel">
+            <div className="space-y-6" role="tabpanel">
               <p className="text-sm text-muted-foreground">
-                أول ما الصورة تظهر، الكلام (السطر الصغير ← العنوان ← النص ← الزر) بيدخل عليها واحد ورا التاني من الاتجاه اللي تختاره. الحركة بتتعاد مع كل شريحة بتظهر، وبتتقفل تلقائيًا لو زائر مفعّل «تقليل الحركة» في جهازه.
+                أول ما الصورة تظهر، الكلام (السطر الصغير ← العنوان ← النص ← الزر) بيدخل عليها واحد ورا التاني من الاتجاه اللي تختاره. الحركة بتتعاد مع كل بانر بيظهر، وبتتقفل تلقائيًا لو زائر مفعّل «تقليل الحركة» في جهازه.
               </p>
+
+              {/* إعدادات جاهزة: ضغطة واحدة تظبط كل حاجة */}
+              <div className="space-y-2">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <Sparkles className="h-4 w-4 text-highlight" aria-hidden /> إعدادات جاهزة (ضغطة واحدة تظبط الكلام والسرعة وتوقيت الصور)
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {BANNER_PRESETS.map((p) => (
+                    <Button
+                      key={p.id}
+                      type="button"
+                      variant="outline"
+                      className="h-auto flex-col items-start gap-0.5 whitespace-normal py-2.5 text-right"
+                      onClick={() => applyPreset(p)}
+                    >
+                      <span className="font-bold">{p.label}</span>
+                      <span className="text-xs font-normal text-muted-foreground">{p.hint}</span>
+                    </Button>
+                  ))}
+                </div>
+              </div>
 
               <div className="space-y-2">
                 <p className="text-sm font-medium">اتجاه دخول الكلام</p>
@@ -675,12 +731,69 @@ function BannerEditor({
                 ))}
               </div>
 
+              {/* توقيت الصور نفسها */}
+              <div className="space-y-4 rounded-lg border border-border p-4">
+                <p className="text-sm font-medium">توقيت ظهور الصورة (البانر ده)</p>
+                <div className="grid gap-5 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <span>مدة بقاء الصورة قبل ما تتغيّر</span>
+                      <span dir="ltr" className="tabular-nums text-muted-foreground">{(slide.duration / 1000).toFixed(1)}s</span>
+                    </div>
+                    <Slider
+                      dir="ltr"
+                      min={2000}
+                      max={20000}
+                      step={500}
+                      value={[slide.duration]}
+                      onValueChange={([v]) => patchStyle('slide', { duration: v === SLIDE_DEFAULTS.duration ? undefined : v })}
+                      aria-label="مدة بقاء الصورة"
+                      className="touch-none"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <span>سرعة ظهورها (الانتقال من اللي قبلها)</span>
+                      <span dir="ltr" className="tabular-nums text-muted-foreground">
+                        {slide.transition === 0 ? 'فوري' : `${(slide.transition / 1000).toFixed(1)}s`}
+                      </span>
+                    </div>
+                    <Slider
+                      dir="ltr"
+                      min={0}
+                      max={3000}
+                      step={100}
+                      value={[slide.transition]}
+                      onValueChange={([v]) => patchStyle('slide', { transition: v === SLIDE_DEFAULTS.transition ? undefined : v })}
+                      aria-label="سرعة الانتقال بين الصورتين"
+                      className="touch-none"
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  التوقيت بيظهر على الموقع نفسه بعد الحفظ (المعاينة بتوريك حركة الكلام بس). لو في بانر واحد بس فمدة البقاء مالهاش تأثير.
+                </p>
+              </div>
+
               <div className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" onClick={replay} disabled={anim.direction === 'none'}>
                   <Play className="ml-1.5 h-4 w-4" /> شغّل الحركة في المعاينة
                 </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => { resetStyle('animation'); replay() }}>
-                  رجوع للافتراضي (بدون حركة)
+                <Button type="button" variant="outline" size="sm" onClick={applyAll} disabled={applyingAll || !!row.isNew}>
+                  {applyingAll ? <Loader2 className="ml-1.5 h-4 w-4 animate-spin" /> : <Sparkles className="ml-1.5 h-4 w-4" />}
+                  طبّق نفس الحركة والتوقيت على كل البانرات
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    resetStyle('animation')
+                    resetStyle('slide')
+                    replay()
+                  }}
+                >
+                  رجوع للافتراضي
                 </Button>
               </div>
             </div>
@@ -782,6 +895,29 @@ export default function AdminBannersPage() {
   const onSaved = (saved: Row, previousId: string) =>
     setRows((r) => r.map((x) => (x.id === previousId ? saved : x)))
 
+  // يطبّق الحركة + التوقيت على كل البانرات المحفوظة مرة واحدة ويحفظها فورًا
+  const applyTimingToAll = async (animation: BannerAnimation, slide: BannerSlideTiming) => {
+    const saved = rows.filter((r) => !r.isNew)
+    const results = await Promise.all(
+      saved.map((r) =>
+        supabase
+          .from('home_banners')
+          .update({
+            styles: pruneStyles({ ...(r.styles ?? {}), animation, slide }),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', r.id)
+          .select()
+          .single(),
+      ),
+    )
+    const failed = results.filter((x) => x.error || !x.data)
+    const updated = new Map(results.filter((x) => x.data).map((x) => [(x.data as Row).id, x.data as Row]))
+    setRows((cur) => cur.map((r) => updated.get(r.id) ?? r))
+    if (failed.length) toast.error(`فشل تطبيق الإعدادات على ${failed.length} بانر`)
+    else toast.success(`اتطبقت الحركة والتوقيت على ${saved.length} بانر`)
+  }
+
   const onDelete = async (row: Row) => {
     if (!row.isNew) {
       if (!window.confirm('متأكد إنك عاوز تحذف البانر ده؟')) return
@@ -864,6 +1000,7 @@ export default function AdminBannersPage() {
                 onSaved={onSaved}
                 onDelete={onDelete}
                 onMove={(dir) => onMove(i, dir)}
+                onApplyToAll={applyTimingToAll}
               />
             ))}
           </div>

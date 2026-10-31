@@ -63,6 +63,52 @@ export const BANNER_ANIM_DIRECTIONS: { value: BannerAnimDirection; label: string
   { value: 'zoom', label: 'تكبير' },
 ]
 
+/** توقيت التنقل بين البانرات: مدة بقاء الصورة + سرعة التلاشي بين صورة والتانية (مللي ثانية) */
+export type BannerSlideTiming = {
+  duration?: number // مدة بقاء هذا البانر ظاهر قبل الانتقال للي بعده
+  transition?: number // سرعة ظهور هذا البانر (التلاشي من اللي قبله)، 0 = فوري
+}
+export const SLIDE_DEFAULTS = { duration: 6000, transition: 700 } as const
+
+/** إعدادات جاهزة: بضغطة واحدة بتظبط اتجاه الكلام وسرعته وتوقيت الصور كلها مع بعض */
+export type BannerPreset = {
+  id: string
+  label: string
+  hint: string
+  animation: Required<BannerAnimation>
+  slide: Required<BannerSlideTiming>
+}
+export const BANNER_PRESETS: BannerPreset[] = [
+  {
+    id: 'calm',
+    label: 'هادئ وفخم',
+    hint: 'تلاشي بطيء — مناسب للوحات الفخمة',
+    animation: { direction: 'fade', duration: 1400, delay: 600, stagger: 300 },
+    slide: { duration: 8000, transition: 1400 },
+  },
+  {
+    id: 'cinema',
+    label: 'سينمائي',
+    hint: 'الكلام ينزلق من اليمين بعد ما الصورة تظهر',
+    animation: { direction: 'right', duration: 1100, delay: 600, stagger: 220 },
+    slide: { duration: 7000, transition: 1200 },
+  },
+  {
+    id: 'lively',
+    label: 'سريع وحيوي',
+    hint: 'حركة سريعة من تحت وانتقال لحظي',
+    animation: { direction: 'bottom', duration: 500, delay: 100, stagger: 80 },
+    slide: { duration: 4000, transition: 400 },
+  },
+  {
+    id: 'zoom',
+    label: 'تكبير بارز',
+    hint: 'الكلام يتكبّر في مكانه بعد الصورة',
+    animation: { direction: 'zoom', duration: 800, delay: 400, stagger: 150 },
+    slide: { duration: 6000, transition: 800 },
+  },
+]
+
 export const ANIM_DEFAULTS = { direction: 'none', duration: 900, delay: 300, stagger: 160 } as const
 
 export type BannerStyles = {
@@ -74,6 +120,7 @@ export type BannerStyles = {
   layout?: BannerLayout
   image?: BannerImageSettings
   animation?: BannerAnimation
+  slide?: BannerSlideTiming
 }
 
 export type HomeBanner = {
@@ -250,6 +297,13 @@ function cleanAnimation(raw: unknown): BannerAnimation {
   }
 }
 
+function cleanSlide(raw: unknown): BannerSlideTiming {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const duration = cleanNum(r.duration, 1500, 30000)
+  const transition = cleanNum(r.transition, 0, 3000)
+  return { ...(duration !== undefined && { duration }), ...(transition !== undefined && { transition }) }
+}
+
 /** بينضّف أي JSON جاي من الداتابيز قبل ما نستخدمه كـ CSS (ألوان hex وأرقام ومفاتيح خطوط معروفة بس) */
 export function normalizeBannerStyles(raw: unknown): BannerStyles {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -273,6 +327,7 @@ export function normalizeBannerStyles(raw: unknown): BannerStyles {
     layout: cleanLayout(r.layout),
     image: cleanImage(r.image),
     animation: cleanAnimation(r.animation),
+    slide: cleanSlide(r.slide),
   }
 }
 

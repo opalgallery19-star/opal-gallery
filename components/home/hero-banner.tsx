@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import {
   ANIM_DEFAULTS,
   BANNER_DEFAULTS,
+  SLIDE_DEFAULTS,
   buttonCss,
   elementCss,
   normalizeBannerStyles,
@@ -20,7 +21,10 @@ import {
   type HomeBanner,
 } from '@/lib/home-banners'
 
-const AUTOPLAY_MS = 6000
+/** توقيت بانر واحد: مدة بقائه وسرعة ظهوره (من إعدادات الأدمن، وإلا الافتراضي) */
+function slideTiming(b: HomeBanner | undefined) {
+  return { ...SLIDE_DEFAULTS, ...(b ? normalizeBannerStyles(b.styles).slide ?? {} : {}) }
+}
 
 /**
  * صورة البانر بتتبدل بين نسخة الكمبيوتر والموبايل (art direction) عن طريق <picture>،
@@ -349,11 +353,15 @@ export function HeroBanner({ banners }: { banners: HomeBanner[] }) {
   // تشغيل تلقائي — بيقف عند الـ hover / الـ focus ولو المستخدم مفعّل تقليل الحركة
   useEffect(() => {
     if (count <= 1 || paused || reducedMotion) return
-    const t = setTimeout(() => setActive((current + 1) % count), AUTOPLAY_MS)
+    // كل بانر ليه مدة بقاء خاصة بيه (من /admin/banners ← الحركة والتوقيت)
+    const t = setTimeout(() => setActive((current + 1) % count), slideTiming(banners[current]).duration)
     return () => clearTimeout(t)
-  }, [count, current, paused, reducedMotion])
+  }, [banners, count, current, paused, reducedMotion])
 
   if (count === 0) return null
+
+  // سرعة التلاشي بتتحدد من البانر اللي داخل (الظاهر دلوقتي) وبتتطبق على الدخول والخروج
+  const fadeMs = slideTiming(banners[current]).transition
 
   return (
     // البانر جوه نفس عرض محتوى الصفحة (max-w-7xl) وبارتفاع مايزيدش عن الشاشة،
@@ -379,9 +387,10 @@ export function HeroBanner({ banners }: { banners: HomeBanner[] }) {
               aria-label={`${i + 1} من ${count}`}
               aria-hidden={!isActive}
               className={cn(
-                'absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none',
+                'absolute inset-0 transition-opacity motion-reduce:transition-none',
                 isActive ? 'z-10 opacity-100' : 'pointer-events-none opacity-0',
               )}
+              style={{ transitionDuration: `${fadeMs}ms` }}
             >
               <BannerSlide banner={b} priority={i === 0} isActive={isActive} heading={i === 0 ? 'h1' : 'h2'} />
             </div>
