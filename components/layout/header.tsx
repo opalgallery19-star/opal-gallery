@@ -11,16 +11,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Menu, Heart, BookOpen, Palette, FileText, Truck, ChevronDown, Mail } from 'lucide-react'
+import { ShoppingCart, User, LogOut, LayoutDashboard, Package, Minus, Plus, X, Home, ShoppingBag, Info, Search, Menu, Heart, BookOpen, Palette, FileText, Truck, Mail } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSiteSettings } from '@/components/site-settings-provider'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { cn } from '@/lib/utils'
-
-type HeaderCategory = { id: string; nameAr: string }
-
-// كاش على مستوى الموديول: التصنيفات بتتجاب مرة واحدة بس مهما اتنقل المستخدم بين الصفحات
-let categoriesCache: HeaderCategory[] | null = null
 
 const iconBtn =
   'inline-flex h-10 w-10 items-center justify-center rounded-md text-foreground/85 transition-colors hover:text-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -32,7 +27,6 @@ export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [wishlistOpen, setWishlistOpen] = useState(false)
   const [removingId, setRemovingId] = useState<string | null>(null)
-  const [categories, setCategories] = useState<HeaderCategory[]>(categoriesCache ?? [])
   const pathname = usePathname()
   const router = useRouter()
   const { user, isAuthenticated, signOut, isAdmin } = useAuthStore()
@@ -42,30 +36,6 @@ export function Header() {
   const { items: wishlistItems, loading: wishlistLoading, refetch: refetchWishlist, removeFromWishlist } = useWishlistItems()
 
   useEffect(() => { setIsMounted(true) }, [])
-
-  // تصنيفات قائمة "اللوحات" — نفس منطق الصفحة الرئيسية (تصنيفات المنتجات الموجودة فعلاً)
-  useEffect(() => {
-    if (categoriesCache) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        const { data, error } = await supabase.from('products').select('category, category_ar')
-        if (error || !data) return
-        const seen = new Set<string>()
-        const cats: HeaderCategory[] = []
-        data.forEach((p: { category: string | null; category_ar: string | null }) => {
-          const id = (p.category || '').trim()
-          const name = (p.category_ar || p.category || '').trim()
-          if (id && !seen.has(id)) { seen.add(id); cats.push({ id, nameAr: name }) }
-        })
-        categoriesCache = cats
-        if (!cancelled) setCategories(cats)
-      } catch {
-        /* القائمة هتفضل بدون تصنيفات، مفيش تأثير على باقي الهيدر */
-      }
-    })()
-    return () => { cancelled = true }
-  }, [])
 
   useEffect(() => {
     if (wishlistOpen) refetchWishlist()
@@ -231,23 +201,9 @@ export function Header() {
             الرئيسية
           </Link>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger className={cn(linkClass(isShopActive), 'inline-flex items-center gap-1')}>
-              اللوحات
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="center" className="min-w-48">
-              <DropdownMenuItem asChild>
-                <Link href="/shop"><ShoppingBag className="ml-2 h-4 w-4" /> كل اللوحات</Link>
-              </DropdownMenuItem>
-              {categories.length > 0 && <DropdownMenuSeparator />}
-              {categories.map((c) => (
-                <DropdownMenuItem key={c.id} asChild>
-                  <Link href={`/shop?category=${encodeURIComponent(c.id)}`}>{c.nameAr}</Link>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Link href="/shop" className={linkClass(isShopActive)} aria-current={isShopActive ? 'page' : undefined}>
+            اللوحات
+          </Link>
 
           {desktopLinks.map(({ href, label }) => (
             <Link key={href} href={href} className={linkClass(pathname === href)} aria-current={pathname === href ? 'page' : undefined}>

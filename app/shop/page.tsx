@@ -207,37 +207,6 @@ function ShopContent() {
 
       <Separator />
 
-      {/* التصنيفات */}
-      <div>
-        <Label className="mb-3 block">التصنيفات</Label>
-        {dynamicCategories.length === 0 ? (
-          <p className="text-xs text-muted-foreground">لا توجد تصنيفات بعد</p>
-        ) : (
-          <div className="space-y-2">
-            {dynamicCategories.map((category) => (
-              <div key={category.id} className="flex items-center gap-2">
-                <Checkbox
-                  id={`cat-${category.id}`}
-                  checked={selectedCategories.includes(category.id)}
-                  onCheckedChange={(checked) => {
-                    if (checked) {
-                      setSelectedCategories([...selectedCategories, category.id])
-                    } else {
-                      setSelectedCategories(selectedCategories.filter(c => c !== category.id))
-                    }
-                  }}
-                />
-                <label htmlFor={`cat-${category.id}`} className="text-sm cursor-pointer">
-                  {category.nameAr}
-                </label>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <Separator />
-
       {/* البحث بالألوان */}
       <div>
         <Label className="mb-3 block">البحث بالألوان</Label>
@@ -453,6 +422,44 @@ function ShopContent() {
                   </SelectContent>
                 </Select>
               </div>
+
+              {/* ── الأصناف: اختيار صنف بيخلي باقي اللوحات تختفي ── */}
+              {dynamicCategories.length > 0 && (
+                <div className="mb-6 -mx-1 flex gap-2 overflow-x-auto px-1 pb-2" role="tablist" aria-label="الأصناف">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedCategories.length === 0}
+                    onClick={() => setSelectedCategories([])}
+                    className={`flex-shrink-0 border px-4 py-2 text-sm font-medium transition-colors ${
+                      selectedCategories.length === 0
+                        ? 'border-highlight bg-highlight text-background'
+                        : 'border-border bg-card text-foreground/85 hover:border-highlight hover:text-highlight'
+                    }`}
+                  >
+                    الكل
+                  </button>
+                  {dynamicCategories.map((category) => {
+                    const active = selectedCategories.length === 1 && selectedCategories[0] === category.id
+                    return (
+                      <button
+                        key={category.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setSelectedCategories(active ? [] : [category.id])}
+                        className={`flex-shrink-0 border px-4 py-2 text-sm font-medium transition-colors ${
+                          active
+                            ? 'border-highlight bg-highlight text-background'
+                            : 'border-border bg-card text-foreground/85 hover:border-highlight hover:text-highlight'
+                        }`}
+                      >
+                        {category.nameAr}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
 
               {/* products grid */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
