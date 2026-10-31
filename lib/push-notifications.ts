@@ -63,15 +63,13 @@ export async function subscribeToPushNotifications(userId?: string | null): Prom
     }
 
     const json = subscription.toJSON()
-    const { error } = await supabase.from('push_subscriptions').upsert(
-      {
-        user_id: userId || null,
-        endpoint: json.endpoint!,
-        p256dh: json.keys!.p256dh,
-        auth: json.keys!.auth,
-      },
-      { onConflict: 'endpoint' }
-    )
+    // ✅ الحفظ بيتم عن طريق دالة آمنة في الداتابيز (save_push_subscription)
+    // بتربط الاشتراك بالحساب المسجل دخول تلقائيًا
+    const { error } = await supabase.rpc('save_push_subscription', {
+      p_endpoint: json.endpoint!,
+      p_p256dh: json.keys!.p256dh,
+      p_auth: json.keys!.auth,
+    })
 
     if (error) return { error: error.message }
     return { error: null }
@@ -84,7 +82,7 @@ export async function unsubscribeFromPushNotifications(): Promise<void> {
   const subscription = await getExistingSubscription()
   if (!subscription) return
 
-  await supabase.from('push_subscriptions').delete().eq('endpoint', subscription.endpoint)
+  await supabase.rpc('delete_push_subscription', { p_endpoint: subscription.endpoint })
   await subscription.unsubscribe()
 }
 
