@@ -12,6 +12,7 @@ import { CategoriesSection, type HomeCategory } from '@/components/home/categori
 import { HomeProductCard } from '@/components/home/home-product-card'
 import { WhySection } from '@/components/home/why-section'
 import { CtaBanner } from '@/components/home/cta-banner'
+import { ShopCta } from '@/components/home/shop-cta'
 import { TrackOrderStrip } from '@/components/home/track-order-strip'
 import { useSiteSettings } from '@/components/site-settings-provider'
 import { DEFAULT_SIZES, DEFAULT_FRAMING } from '@/lib/types'
@@ -165,6 +166,9 @@ export default function HomePage() {
             onSlideChange={setActiveSlide}
           />
         )}
+
+        {/* زرار تسوق الآن اللافت */}
+        <ShopCta count={products.length} />
 
         {/* تسوق حسب القسم — مكان بانر العروض المتحرك القديم */}
         <CategoriesSection categories={dynamicCategories} />

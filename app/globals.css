@@ -273,6 +273,29 @@
   }
 }
 
+
+/* ── زرار "تسوق الآن" اللافت في الصفحة الرئيسية ── */
+@keyframes shopCtaPulse {
+  0%   { box-shadow: 0 0 0 0 hsl(var(--brand) / 0.55), 0 10px 30px -8px hsl(var(--brand) / 0.55); }
+  70%  { box-shadow: 0 0 0 18px hsl(var(--brand) / 0), 0 10px 30px -8px hsl(var(--brand) / 0.55); }
+  100% { box-shadow: 0 0 0 0 hsl(var(--brand) / 0), 0 10px 30px -8px hsl(var(--brand) / 0.55); }
+}
+@keyframes shopCtaSweep {
+  0%   { transform: translateX(120%) skewX(-20deg); }
+  60%, 100% { transform: translateX(-220%) skewX(-20deg); }
+}
+@keyframes shopCtaArrow {
+  0%, 100% { transform: translateX(0); }
+  50%      { transform: translateX(-6px); }
+}
+.shop-cta { animation: shopCtaPulse 2.2s ease-out infinite; }
+.shop-cta:hover { animation-play-state: paused; transform: translateY(-2px) scale(1.03); }
+.shop-cta-sweep { animation: shopCtaSweep 3.2s ease-in-out infinite; }
+.shop-cta-arrow { animation: shopCtaArrow 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .shop-cta, .shop-cta-sweep, .shop-cta-arrow { animation: none; }
+}
+
 .animate-fade-in-up {
   animation: fadeInUp 0.6s ease forwards;
 }
