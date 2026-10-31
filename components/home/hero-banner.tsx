@@ -6,6 +6,7 @@ import { getImageProps } from 'next/image'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
+  ANIM_DEFAULTS,
   BANNER_DEFAULTS,
   buttonCss,
   elementCss,
@@ -90,6 +91,7 @@ export function BannerSlide({
   banner: b,
   priority = false,
   isActive = true,
+  animate,
   heading: Title = 'h2',
   device,
   onBoxChange,
@@ -99,6 +101,8 @@ export function BannerSlide({
   banner: HomeBanner
   priority?: boolean
   isActive?: boolean
+  /** تشغيل حركة دخول الكلام (الافتراضي = الشريحة الظاهرة حاليًا). معاينة الأدمن بتتحكم فيها. */
+  animate?: boolean
   heading?: 'h1' | 'h2'
   device?: BannerDevice
   onBoxChange?: (patch: Pick<BannerBox, 'x' | 'y'>) => void
@@ -109,6 +113,26 @@ export function BannerSlide({
   const link = safeBannerLink(b.button_link)
   const isExternal = !!link && !link.startsWith('/')
   const st = normalizeBannerStyles(b.styles)
+
+  // ── حركة دخول الكلام: بتشتغل كل مرة الشريحة بتبقى هي الظاهرة (الكلاس بيتضاف فبتتعاد من الأول) ──
+  const anim = { ...ANIM_DEFAULTS, ...(st.animation ?? {}) }
+  const animOn = (animate ?? isActive) && anim.direction !== 'none'
+  let n = 0
+  const iEyebrow = b.eyebrow ? n++ : -1
+  const iTitle = b.title ? n++ : -1
+  const iSubtitle = b.subtitle ? n++ : -1
+  const iButton = b.button_text && link ? n++ : -1
+  const animFor = (i: number): { cls: string; style: CSSProperties } =>
+    animOn && i >= 0
+      ? {
+          cls: `banner-anim banner-anim-${anim.direction}`,
+          style: { animationDuration: `${anim.duration}ms`, animationDelay: `${anim.delay + i * anim.stagger}ms` },
+        }
+      : { cls: '', style: {} }
+  const aEyebrow = animFor(iEyebrow)
+  const aTitle = animFor(iTitle)
+  const aSubtitle = animFor(iSubtitle)
+  const aButton = animFor(iButton)
   const boxM = resolveBox(st.layout, b.text_position, device ?? 'mobile')
   const boxD = resolveBox(st.layout, b.text_position, device ?? 'desktop')
   const overlay = overlayBackgrounds(
@@ -257,24 +281,24 @@ export function BannerSlide({
         >
           {b.eyebrow && (
             <p
-              className="mb-3 text-sm font-medium text-banner-foreground/90 sm:text-base"
-              style={elementCss(st.eyebrow, device, 'eyebrow')}
+              className={cn('mb-3 text-sm font-medium text-banner-foreground/90 sm:text-base', aEyebrow.cls)}
+              style={{ ...elementCss(st.eyebrow, device, 'eyebrow'), ...aEyebrow.style }}
             >
               {b.eyebrow}
             </p>
           )}
           {b.title && (
             <Title
-              className="text-balance text-3xl font-extrabold leading-[1.25] sm:text-4xl lg:text-5xl"
-              style={elementCss(st.title, device, 'title')}
+              className={cn('text-balance text-3xl font-extrabold leading-[1.25] sm:text-4xl lg:text-5xl', aTitle.cls)}
+              style={{ ...elementCss(st.title, device, 'title'), ...aTitle.style }}
             >
               {b.title}
             </Title>
           )}
           {b.subtitle && (
             <p
-              className={cn('mt-4 text-base leading-[1.8] text-banner-foreground/90 sm:text-lg', clampSub)}
-              style={elementCss(st.subtitle, device, 'subtitle')}
+              className={cn('mt-4 text-base leading-[1.8] text-banner-foreground/90 sm:text-lg', clampSub, aSubtitle.cls)}
+              style={{ ...elementCss(st.subtitle, device, 'subtitle'), ...aSubtitle.style }}
             >
               {b.subtitle}
             </p>
@@ -287,14 +311,14 @@ export function BannerSlide({
                 target="_blank"
                 rel="noopener noreferrer"
                 tabIndex={isActive && !editable ? 0 : -1}
-                className={ctaClass}
-                style={buttonCss(st.button, device)}
+                className={cn(ctaClass, aButton.cls)}
+                style={{ ...buttonCss(st.button, device), ...aButton.style }}
               >
                 {b.button_text}
                 <ArrowLeft className="h-4 w-4" aria-hidden />
               </a>
             ) : (
-              <Link href={link} tabIndex={isActive && !editable ? 0 : -1} className={ctaClass} style={buttonCss(st.button, device)}>
+              <Link href={link} tabIndex={isActive && !editable ? 0 : -1} className={cn(ctaClass, aButton.cls)} style={{ ...buttonCss(st.button, device), ...aButton.style }}>
                 {b.button_text}
                 <ArrowLeft className="h-4 w-4" aria-hidden />
               </Link>

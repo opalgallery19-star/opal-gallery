@@ -296,6 +296,25 @@
   .shop-cta, .shop-cta-sweep, .shop-cta-arrow { animation: none; }
 }
 
+
+/* ── حركة دخول كلام البانر (الاتجاه بيتحدد من /admin/banners ← حركة النص) ── */
+@keyframes bannerAnimRight  { from { opacity: 0; transform: translateX(40cqw); }  to { opacity: 1; transform: none; } }
+@keyframes bannerAnimLeft   { from { opacity: 0; transform: translateX(-40cqw); } to { opacity: 1; transform: none; } }
+@keyframes bannerAnimTop    { from { opacity: 0; transform: translateY(-60px); }  to { opacity: 1; transform: none; } }
+@keyframes bannerAnimBottom { from { opacity: 0; transform: translateY(60px); }   to { opacity: 1; transform: none; } }
+@keyframes bannerAnimFade   { from { opacity: 0; }                                to { opacity: 1; } }
+@keyframes bannerAnimZoom   { from { opacity: 0; transform: scale(0.6); }         to { opacity: 1; transform: none; } }
+.banner-anim { animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); animation-fill-mode: backwards; }
+.banner-anim-right  { animation-name: bannerAnimRight; }
+.banner-anim-left   { animation-name: bannerAnimLeft; }
+.banner-anim-top    { animation-name: bannerAnimTop; }
+.banner-anim-bottom { animation-name: bannerAnimBottom; }
+.banner-anim-fade   { animation-name: bannerAnimFade; }
+.banner-anim-zoom   { animation-name: bannerAnimZoom; }
+@media (prefers-reduced-motion: reduce) {
+  .banner-anim { animation: none !important; }
+}
+
 .animate-fade-in-up {
   animation: fadeInUp 0.6s ease forwards;
 }

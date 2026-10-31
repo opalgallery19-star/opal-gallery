@@ -9,10 +9,13 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
-import { ArrowDown, ArrowUp, ExternalLink, ImageIcon, Loader2, Monitor, Pin, PinOff, Plus, Save, Smartphone, Trash2, Upload } from 'lucide-react'
+import { Slider } from '@/components/ui/slider'
+import { ArrowDown, ArrowUp, ExternalLink, ImageIcon, Loader2, Monitor, Pin, PinOff, Play, Plus, Save, Smartphone, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import {
+  ANIM_DEFAULTS,
+  BANNER_ANIM_DIRECTIONS,
   BANNER_DEFAULTS,
   MOBILE_DEFAULT_SIZE,
   normalizeBannerStyles,
@@ -41,12 +44,13 @@ const MAX_IMAGE_SIZE_MB = 10
 
 type Row = HomeBanner & { isNew?: boolean }
 
-type StyleTab = 'layout' | 'image' | 'eyebrow' | 'title' | 'subtitle' | 'button' | 'overlay'
+type StyleTab = 'layout' | 'image' | 'animation' | 'eyebrow' | 'title' | 'subtitle' | 'button' | 'overlay'
 type ElementTab = Exclude<StyleTab, 'layout' | 'image'>
 
 const styleTabs: { id: StyleTab; label: string }[] = [
   { id: 'layout', label: 'مكان النص' },
   { id: 'image', label: 'الصورة' },
+  { id: 'animation', label: 'حركة النص' },
   { id: 'eyebrow', label: 'السطر الصغير' },
   { id: 'title', label: 'العنوان' },
   { id: 'subtitle', label: 'النص التوضيحي' },
@@ -263,6 +267,9 @@ function BannerEditor({
   const ownImg: BannerImageBox = st.image?.[device] ?? {}
   const img = resolveImage(st.image, device)
   const isMobile = device === 'mobile'
+  const anim = { ...ANIM_DEFAULTS, ...(st.animation ?? {}) }
+  const [replayKey, setReplayKey] = useState(0)
+  const replay = () => setReplayKey((k) => k + 1)
 
   // الترتيب بيتحفظ لوحده من أزرار الأسهم، فمش بيتحسب ضمن "تعديلات غير محفوظة"
   const strip = (r: Row) =>
@@ -401,6 +408,7 @@ function BannerEditor({
               onBoxChange={(patch) => patchBox(device, patch)}
               editTarget={tab === 'image' ? 'image' : 'text'}
               onImageChange={(patch) => patchImg(device, patch)}
+              replayKey={replayKey}
             />
           ) : (
             <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
@@ -608,6 +616,73 @@ function BannerEditor({
               <Button type="button" variant="ghost" size="sm" onClick={() => resetStyle('button')}>
                 رجوع للشكل الافتراضي للزر
               </Button>
+            </div>
+          )}
+
+          {/* ── حركة دخول النص على الصورة ── */}
+          {tab === 'animation' && (
+            <div className="space-y-5" role="tabpanel">
+              <p className="text-sm text-muted-foreground">
+                أول ما الصورة تظهر، الكلام (السطر الصغير ← العنوان ← النص ← الزر) بيدخل عليها واحد ورا التاني من الاتجاه اللي تختاره. الحركة بتتعاد مع كل شريحة بتظهر، وبتتقفل تلقائيًا لو زائر مفعّل «تقليل الحركة» في جهازه.
+              </p>
+
+              <div className="space-y-2">
+                <p className="text-sm font-medium">اتجاه دخول الكلام</p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="اتجاه الحركة">
+                  {BANNER_ANIM_DIRECTIONS.map((d) => (
+                    <Button
+                      key={d.value}
+                      type="button"
+                      size="sm"
+                      role="radio"
+                      aria-checked={anim.direction === d.value}
+                      variant={anim.direction === d.value ? 'default' : 'outline'}
+                      onClick={() => {
+                        patchStyle('animation', { direction: d.value === 'none' ? undefined : d.value })
+                        replay()
+                      }}
+                    >
+                      {d.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-5 md:grid-cols-3">
+                {([
+                  { key: 'duration', label: 'سرعة الحركة (مدتها)', min: 200, max: 2500 },
+                  { key: 'delay', label: 'يبدأ الكلام بعد الصورة بـ', min: 0, max: 2500 },
+                  { key: 'stagger', label: 'الفاصل بين كل سطر والتاني', min: 0, max: 800 },
+                ] as const).map((f) => (
+                  <div key={f.key} className="space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-medium">{f.label}</span>
+                      <span dir="ltr" className="tabular-nums text-muted-foreground">{(anim[f.key] / 1000).toFixed(2)}s</span>
+                    </div>
+                    <Slider
+                      dir="ltr"
+                      min={f.min}
+                      max={f.max}
+                      step={50}
+                      value={[anim[f.key]]}
+                      onValueChange={([v]) => patchStyle('animation', { [f.key]: v === ANIM_DEFAULTS[f.key] ? undefined : v })}
+                      onValueCommit={replay}
+                      aria-label={f.label}
+                      className="touch-none"
+                      disabled={anim.direction === 'none'}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" onClick={replay} disabled={anim.direction === 'none'}>
+                  <Play className="ml-1.5 h-4 w-4" /> شغّل الحركة في المعاينة
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => { resetStyle('animation'); replay() }}>
+                  رجوع للافتراضي (بدون حركة)
+                </Button>
+              </div>
             </div>
           )}
 

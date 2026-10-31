@@ -20,12 +20,15 @@ export function BannerDevicePreview({
   onBoxChange,
   editTarget,
   onImageChange,
+  replayKey = 0,
 }: {
   banner: HomeBanner
   device: BannerDevice
   onBoxChange: (patch: Pick<BannerBox, 'x' | 'y'>) => void
   editTarget: 'text' | 'image'
   onImageChange: (patch: BannerImageBox) => void
+  /** بيتغيّر عشان نعيد تشغيل حركة دخول الكلام في المعاينة */
+  replayKey?: number
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [hostW, setHostW] = useState(0)
@@ -51,7 +54,7 @@ export function BannerDevicePreview({
           className="absolute left-0 top-0 overflow-hidden bg-banner-overlay [container-type:inline-size]"
           style={{ width: w, height: h, transform: `scale(${scale})`, transformOrigin: 'top left' }}
         >
-          <BannerSlide banner={banner} isActive={false} heading="h2" device={device} onBoxChange={onBoxChange} editTarget={editTarget} onImageChange={onImageChange} />
+          <BannerSlide key={replayKey} banner={banner} isActive={false} animate heading="h2" device={device} onBoxChange={onBoxChange} editTarget={editTarget} onImageChange={onImageChange} />
         </div>
       </div>
     </div>

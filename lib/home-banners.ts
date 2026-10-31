@@ -43,6 +43,28 @@ export type BannerLayout = { desktop?: BannerBox; mobile?: BannerBox }
 export type BannerImageBox = { zoom?: number; x?: number; y?: number }
 export type BannerImageSettings = { desktop?: BannerImageBox; mobile?: BannerImageBox }
 
+/** اتجاه دخول الكلام على الصورة (فيزيائي: من يمين/شمال/فوق/تحت الشاشة) */
+export type BannerAnimDirection = 'none' | 'right' | 'left' | 'top' | 'bottom' | 'fade' | 'zoom'
+
+export type BannerAnimation = {
+  direction?: BannerAnimDirection
+  duration?: number // مللي ثانية — مدة حركة كل عنصر
+  delay?: number // مللي ثانية — الانتظار بعد ظهور الصورة قبل ما الكلام يبدأ
+  stagger?: number // مللي ثانية — الفاصل بين دخول كل عنصر والتاني
+}
+
+export const BANNER_ANIM_DIRECTIONS: { value: BannerAnimDirection; label: string }[] = [
+  { value: 'none', label: 'بدون حركة' },
+  { value: 'right', label: 'من اليمين' },
+  { value: 'left', label: 'من اليسار' },
+  { value: 'top', label: 'من فوق' },
+  { value: 'bottom', label: 'من تحت' },
+  { value: 'fade', label: 'ظهور تدريجي' },
+  { value: 'zoom', label: 'تكبير' },
+]
+
+export const ANIM_DEFAULTS = { direction: 'none', duration: 900, delay: 300, stagger: 160 } as const
+
 export type BannerStyles = {
   eyebrow?: BannerElementStyle
   title?: BannerElementStyle
@@ -51,6 +73,7 @@ export type BannerStyles = {
   overlay?: BannerOverlayStyle
   layout?: BannerLayout
   image?: BannerImageSettings
+  animation?: BannerAnimation
 }
 
 export type HomeBanner = {
@@ -213,6 +236,20 @@ function cleanLayout(raw: unknown): BannerLayout {
   }
 }
 
+function cleanAnimation(raw: unknown): BannerAnimation {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const direction = BANNER_ANIM_DIRECTIONS.some((d) => d.value === r.direction) ? (r.direction as BannerAnimDirection) : undefined
+  const duration = cleanNum(r.duration, 200, 3000)
+  const delay = cleanNum(r.delay, 0, 3000)
+  const stagger = cleanNum(r.stagger, 0, 1000)
+  return {
+    ...(direction && { direction }),
+    ...(duration !== undefined && { duration }),
+    ...(delay !== undefined && { delay }),
+    ...(stagger !== undefined && { stagger }),
+  }
+}
+
 /** بينضّف أي JSON جاي من الداتابيز قبل ما نستخدمه كـ CSS (ألوان hex وأرقام ومفاتيح خطوط معروفة بس) */
 export function normalizeBannerStyles(raw: unknown): BannerStyles {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -235,6 +272,7 @@ export function normalizeBannerStyles(raw: unknown): BannerStyles {
     },
     layout: cleanLayout(r.layout),
     image: cleanImage(r.image),
+    animation: cleanAnimation(r.animation),
   }
 }
 
