@@ -350,7 +350,15 @@ export const useAuthStore = create<AuthStore>()(
       getUserById: (userId) => get().users.find(u => u.id === userId),
 
       syncWithSupabase: async () => {
-        const { data: { user } } = await supabase.auth.getUser()
+        // getSession بتقرا من localStorage (سريعة ومبتعملش طلب شبكة)
+        // بدل getUser اللي كانت بتستنى السيرفر وبتمسك قفل الـ auth
+        let user: any = null
+        try {
+          const { data: { session } } = await supabase.auth.getSession()
+          user = session?.user ?? null
+        } catch {
+          user = null
+        }
         if (user) {
           // ✅ نجيب is_admin الحقيقي من جدول profiles
           const isAdminFlag = await fetchIsAdminFromProfile(user.id)
@@ -412,7 +420,8 @@ export const useAuthStore = create<AuthStore>()(
 if (typeof window !== 'undefined') {
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_IN' && session?.user) {
-      useAuthStore.getState().hydrateFromSupabase()
+      // مؤجّل عشان ماننفذش طلبات Supabase جوه الكولباك (deadlock)
+      setTimeout(() => { useAuthStore.getState().hydrateFromSupabase() }, 0)
     }
     if (event === 'SIGNED_OUT') {
       useAuthStore.setState({ user: null, isAuthenticated: false })

@@ -4,8 +4,6 @@ import { useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/lib/store'
 
-const ADMIN_EMAIL = 'zeyadekramy4@gmail.com'
-
 export function AuthSync() {
   const { syncWithSupabase } = useAuthStore()
 
@@ -13,11 +11,14 @@ export function AuthSync() {
     // ✅ تحقق من session موجود عند أول تحميل (مهم بعد Google redirect)
     syncWithSupabase()
 
-    // ✅ استمع لأي تغيير في الـ session تلقائياً
+    // ✅ مهم جداً: الكولباك هنا لازم يكون مش async ومايعملش await لأي
+    // طلب Supabase جواه — ده بيعمل deadlock على قفل الـ auth وبيخلي كل
+    // الطلبات التانية (المنتجات/البانرات) تفضل معلّقة. بنأجّل الشغل
+    // بـ setTimeout(0) عشان يتنفذ بعد ما الكولباك يخلص.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.user) {
-          await syncWithSupabase()
+          setTimeout(() => { syncWithSupabase() }, 0)
         }
         if (event === 'SIGNED_OUT') {
           useAuthStore.setState({ user: null, isAuthenticated: false })

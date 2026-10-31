@@ -30,6 +30,16 @@ export default function HomePage() {
   const sliderRef = useRef<HTMLDivElement>(null)
   const { siteName } = useSiteSettings()
 
+  // ✅ شبكة أمان: مهما حصل (شبكة بطيئة / طلب معلّق) الصفحة تفتح بعد 8 ثواني
+  // بدل ما اللودينج يفضل للأبد
+  useEffect(() => {
+    const safety = setTimeout(() => {
+      setBannersReady(true)
+      setIsMounted(true)
+    }, 8000)
+    return () => clearTimeout(safety)
+  }, [])
+
   // بانرات الهيرو: لو الجلب فشل أو الجدول فاضي بنرجع للهيرو القديم (لوحة مميزة في إطار)
   useEffect(() => {
     ;(async () => {
@@ -52,11 +62,20 @@ export default function HomePage() {
   useEffect(() => {
     // ✅ مهم: الصفحة كانت بتفضل بيضا لو الطلب فشل بـ exception (مش error عادي)
     // أو لو أول محاولة فشلت — دلوقتي بنعيد المحاولة مرة وبنفتح الصفحة في كل الأحوال
-    const fetchProductsOnce = async () =>
-      supabase
-        .from('products')
-        .select('*')
-        .order('created_at', { ascending: false })
+    // كل محاولة ليها timeout 6 ثواني عشان مانستناش طلب معلّق
+    const fetchProductsOnce = async () => {
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), 6000)
+      try {
+        return await supabase
+          .from('products')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .abortSignal(ctrl.signal)
+      } finally {
+        clearTimeout(timer)
+      }
+    }
 
     const fetchProducts = async () => {
       let data: any[] | null = null

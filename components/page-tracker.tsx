@@ -26,7 +26,8 @@ export function PageTracker() {
 
       try {
         // ✅ استثناء الأدمن
-        const { data: { user } } = await supabase.auth.getUser()
+        const { data: { session } } = await supabase.auth.getSession()
+        const user = session?.user ?? null
         if (user?.email === 'zeyadekramy4@gmail.com') return
 
         // ✅ جيب الصفحات اللي اتزارت في الجلسة دي
