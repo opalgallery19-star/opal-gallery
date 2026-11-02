@@ -18,14 +18,14 @@ export function ShopCta({ count = 0 }: { count?: number }) {
 
         <p className="mb-2 inline-flex items-center gap-2 text-sm font-semibold text-highlight">
           <Sparkles className="h-4 w-4" aria-hidden />
-          {count > 0 ? `${count} لوحة فنية بانتظارك` : 'لوحات فنية بانتظارك'}
+          {count > 0 ? `${count} من اللوح الفنيه بانتظارك` : 'من اللوح الفنيه بانتظارك'}
         </p>
 
         <h2 id="shop-cta-title" className="text-2xl font-extrabold text-foreground sm:text-3xl">
-          اعثر على اللوحة اللي تشبه مساحتك
+          اعثر على اللوحة التي تشبه مساحتك
         </h2>
         <p className="mx-auto mt-3 max-w-md leading-8 text-muted-foreground">
-          تصفّح المجموعة كاملة، وفلتر بالقسم واللون والسعر، واطلب لوحتك لحد باب بيتك.
+          تصفّح المجموعة كاملة، واطلب لوحتك لحد باب بيتك.
         </p>
 
         <Link
