@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { trackProductClick, trackAddToCart } from '@/lib/analytics'
 import type { ProductCardOverrides, ResolvedCardSettings } from '@/lib/card-settings'
 import { useCardStyle } from '@/lib/use-card-settings'
+import { CardImageCarousel } from '@/components/shop/card-image-carousel'
 
 interface ProductCardProps {
   product: Product & {
@@ -88,20 +89,15 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
             pointerEvents: 'none',
           }} />
 
-          {/* الصورة */}
+          {/* الصورة — كاروسيل لو المنتج له أكتر من صورة بدون إطار */}
           <div
             className={cs.hoverZoom ? 'group-hover:scale-105' : undefined}
             style={{ position: 'absolute', inset: 0, transition: 'transform 0.5s' }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={product.image}
+            <CardImageCarousel
+              productId={product.id}
+              mainImage={product.image}
               alt={product.titleAr}
-              className="cc-img"
-              style={{
-                width: '100%', height: '100%',
-                display: 'block',
-              }}
             />
           </div>
 
@@ -135,13 +131,14 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
             opacity: 0, transition: 'opacity 0.3s',
             display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
             paddingBottom: 16,
+            pointerEvents: 'none',
           }}
             className="group-hover:opacity-100"
           >
             <button
               onClick={handleAddToCart}
               className={cn(
-                'flex items-center gap-2 px-6 py-2.5 text-[13px] font-bold tracking-wide',
+                'pointer-events-auto flex items-center gap-2 px-6 py-2.5 text-[13px] font-bold tracking-wide',
                 product.stock <= 0
                   ? 'cursor-not-allowed bg-muted-foreground text-background'
                   : 'cursor-pointer bg-brand text-brand-foreground hover:brightness-95',

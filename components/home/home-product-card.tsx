@@ -1,13 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import Image from 'next/image'
 import { Heart } from 'lucide-react'
 import { useWishlist } from '@/lib/wishlist'
 import { trackProductClick } from '@/lib/analytics'
 import { cn } from '@/lib/utils'
 import type { ProductCardOverrides, ResolvedCardSettings } from '@/lib/card-settings'
 import { useCardStyle } from '@/lib/use-card-settings'
+import { CardImageCarousel } from '@/components/shop/card-image-carousel'
 
 export type HomeProduct = {
   id: string
@@ -72,13 +72,12 @@ export function HomeProductCard({
               cs.hoverZoom && 'transition-transform duration-700 motion-reduce:transition-none group-hover:scale-105',
             )}
           >
-            <Image
-              src={product.image}
+            <CardImageCarousel
+              productId={product.id}
+              mainImage={product.image}
               alt={product.titleAr}
-              fill
-              loading="lazy"
+              useNextImage
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
-              className="cc-img"
             />
           </div>
         </div>

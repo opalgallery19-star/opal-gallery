@@ -27,7 +27,8 @@ import { trackAddToCart } from '@/lib/analytics'
 import {
   ShoppingCart, Share2, ArrowRight, Check, Palette,
   Ruler, Calendar, Paintbrush, User, Sun, Lightbulb,
-  Moon, Frame, Eye, Star, Bell, Quote, Sparkles, ImageIcon, Upload, X, ZoomIn, ZoomOut
+  Moon, Frame, Eye, Star, Bell, Quote, Sparkles, ImageIcon, Upload, X, ZoomIn, ZoomOut,
+  ChevronLeft, ChevronRight
 } from 'lucide-react'
 import { toast } from 'sonner'
 // ================================================================
@@ -97,7 +98,13 @@ export default function ProductDetailClient({ id }: { id: string }) {
   // ✅ الأحجام بقت جاية ديناميكياً من Supabase حسب المنتج، ومش لازم يكون فيه حجم مختار
   const [availableSizes, setAvailableSizes] = useState<ProductSize[]>([])
   const [selectedSize, setSelectedSize] = useState<ProductSize>(NO_SIZE)
-  const [selectedFrame, setSelectedFrame] = useState<FramingOption>(DEFAULT_FRAMING[0])
+  // ✅ مفيش إطار متعلّم عليه أول ما العميل يدخل — العميل هو اللي يختار
+  const [selectedFrame, setSelectedFrame] = useState<FramingOption | null>(null)
+  // ✅ الصورة المعروضة دلوقتي — مستقلة تمامًا عن اختيار الإطار
+  const [activeIndex, setActiveIndex] = useState(0)
+  // ✅ زوم الهوفر (زي أمازون): مكان الماوس بالنسبة المئوية جوه الصورة
+  const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null)
+  const swipeStart = useRef<{ x: number; moved: boolean } | null>(null)
   const [lightingMode, setLightingMode] = useState<LightingMode>('natural')
   const [wallColor, setWallColor] = useState<WallColor>('cream')
   const [wallVisualizerOpen, setWallVisualizerOpen] = useState(false)
@@ -180,6 +187,8 @@ export default function ProductDetailClient({ id }: { id: string }) {
             )
           : [{ url: data.image, frameId: 'none' }]
       setProductImages(dedupedImages)
+      setActiveIndex(0)
+      setSelectedFrame(null)
       const { data: frameData } = await supabase
         .from('framing_options')
         .select('*')
@@ -193,11 +202,6 @@ export default function ProductDetailClient({ id }: { id: string }) {
           priceModifier: f.price_modifier ?? 0,
         }))
         setFramingOptions(mappedFrames)
-        // ✅ الإطار المختار افتراضيًا لازم يطابق الصورة "الرئيسية" (أول صورة)
-        // اللي محددها الأدمن، مش أول إطار بالترتيب في framing_options
-        const primaryFrameId = dedupedImages[0]?.frameId
-        const primaryFrameMatch = mappedFrames.find(f => f.id === primaryFrameId)
-        setSelectedFrame(primaryFrameMatch || mappedFrames[0])
       }
 
       // ✅ جديد — جلب الأحجام المتاحة لهذا المنتج تحديداً من size_options
@@ -283,7 +287,7 @@ export default function ProductDetailClient({ id }: { id: string }) {
       }
     }
     img.src = imgUrl
-  }, [product, productImages, selectedFrame])
+  }, [product, productImages])
 
   // ================================================================
   // Loading / Not Found
@@ -310,11 +314,9 @@ export default function ProductDetailClient({ id }: { id: string }) {
     : 0
   const currentLighting = LIGHTING_MODES.find(l => l.id === lightingMode)
 
-  const getDisplayImage = () => {
-    const match = productImages.find(img => img.frameId === selectedFrame.id)
-    if (match) return match.url
-    return productImages[0]?.url || product.image
-  }
+  // ✅ الصورة المعروضة تتحدد بالـ activeIndex بس (قلب الصور مش مرتبط بالإطار)
+  const safeIndex = Math.min(activeIndex, Math.max(productImages.length - 1, 0))
+  const getDisplayImage = () => productImages[safeIndex]?.url || product.image
   const displayImage = getDisplayImage()
 
   // ✅ صورة معاينة الحائط: دايمًا صورة "بدون إطار" فقط، بغض النظر عن الإطار المختار
@@ -326,12 +328,12 @@ export default function ProductDetailClient({ id }: { id: string }) {
   const wallPreviewImage = getWallPreviewImage()
 
   const calculatePrice = () =>
-    product.price + (selectedSize?.priceModifier || 0) + selectedFrame.priceModifier
+    product.price + (selectedSize?.priceModifier || 0) + (selectedFrame?.priceModifier || 0)
   const formatPrice = (price: number) => `${price.toLocaleString('ar-EG')} ج.م`
 
   const handleAddToCart = () => {
     if (product.stock <= 0) { toast.error('عذراً، هذا المنتج غير متوفر حالياً'); return }
-    addItem(product, 1, selectedSize, selectedFrame)
+    addItem(product, 1, selectedSize, selectedFrame ?? undefined)
     trackAddToCart(product.id, product.titleAr)
     toast.success('تمت إضافة اللوحة إلى السلة بنجاح')
     openCart()
@@ -412,6 +414,45 @@ export default function ProductDetailClient({ id }: { id: string }) {
     }
     reader.readAsDataURL(file)
     e.target.value = ''
+  }
+
+  // ================================================================
+  // ✅ قلب الصور + اختيار الإطار + الزوم
+  // ================================================================
+  const goTo = (dir: 1 | -1) => {
+    if (productImages.length < 2) return
+    setActiveIndex(i => (i + dir + productImages.length) % productImages.length)
+  }
+
+  // اختيار إطار بيعرض أول صورة متعلّم عليها الإطار ده (لو موجودة)، من غير ما يمنع قلب باقي الصور
+  const handleSelectFrame = (frame: FramingOption) => {
+    setSelectedFrame(frame)
+    const idx = productImages.findIndex(img => img.frameId === frame.id)
+    if (idx >= 0) setActiveIndex(idx)
+  }
+
+  const handleZoomMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100))
+    const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100))
+    setZoom({ x, y })
+  }
+
+  const handleMainTouchStart = (e: React.TouchEvent) => {
+    swipeStart.current = { x: e.touches[0].clientX, moved: false }
+  }
+  const handleMainTouchMove = (e: React.TouchEvent) => {
+    if (swipeStart.current && Math.abs(e.touches[0].clientX - swipeStart.current.x) > 10) swipeStart.current.moved = true
+  }
+  const handleMainTouchEnd = (e: React.TouchEvent) => {
+    const t = swipeStart.current
+    swipeStart.current = null
+    if (!t || !t.moved) return
+    const dx = e.changedTouches[0].clientX - t.x
+    if (Math.abs(dx) < 40) return
+    e.preventDefault() // ما يفتحش اللايت بوكس بعد السحب
+    goTo(dx < 0 ? 1 : -1)
   }
 
   // ================================================================
@@ -558,35 +599,71 @@ export default function ProductDetailClient({ id }: { id: string }) {
                 </div>
               )}
 
-              {/* الصورة الرئيسية */}
+              {/* الصورة الرئيسية — زوم بالهوفر زي أمازون + أسهم + سحب بالإصبع */}
               <div
-                className="relative aspect-[4/5] max-h-[70vh] mx-auto rounded-2xl overflow-hidden bg-muted cursor-zoom-in group"
-                onClick={() => {
-                  const idx = productImages.findIndex(img => img.url === displayImage)
-                  setLightboxIndex(idx >= 0 ? idx : 0)
-                  setLightboxOpen(true)
-                }}
+                className="relative aspect-[4/5] max-h-[70vh] mx-auto rounded-2xl overflow-hidden bg-muted cursor-zoom-in group touch-pan-y"
+                onClick={() => { setLightboxIndex(safeIndex); setLightboxOpen(true) }}
+                onPointerEnter={handleZoomMove}
+                onPointerMove={handleZoomMove}
+                onPointerLeave={() => setZoom(null)}
+                onTouchStart={handleMainTouchStart}
+                onTouchMove={handleMainTouchMove}
+                onTouchEnd={handleMainTouchEnd}
               >
                 <img
+                  key={displayImage}
                   src={displayImage}
                   alt={product.titleAr}
-                  style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', filter: currentLighting?.filter, transition: 'transform 0.3s ease' }}
-                  className="group-hover:scale-105"
+                  draggable={false}
+                  style={{
+                    position: 'absolute', top: 0, left: 0, width: '100%', height: '100%',
+                    objectFit: 'cover',
+                    filter: currentLighting?.filter,
+                    transform: zoom ? 'scale(2.5)' : 'scale(1)',
+                    transformOrigin: zoom ? `${zoom.x}% ${zoom.y}%` : 'center',
+                    transition: zoom ? 'transform 0.12s ease-out' : 'transform 0.3s ease',
+                    willChange: 'transform',
+                  }}
                 />
-                <div className="absolute bottom-3 left-3 bg-black/50 text-white rounded-full p-1.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+
+                {productImages.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="الصورة السابقة"
+                      onClick={(e) => { e.stopPropagation(); goTo(-1) }}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-background/85 text-foreground shadow-md backdrop-blur transition hover:bg-background md:opacity-0 md:group-hover:opacity-100"
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="الصورة التالية"
+                      onClick={(e) => { e.stopPropagation(); goTo(1) }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-background/85 text-foreground shadow-md backdrop-blur transition hover:bg-background md:opacity-0 md:group-hover:opacity-100"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 rounded-full bg-black/50 px-2.5 py-0.5 text-xs text-white" dir="ltr">
+                      {safeIndex + 1} / {productImages.length}
+                    </div>
+                  </>
+                )}
+
+                <div className={`absolute bottom-3 left-3 bg-black/50 text-white rounded-full p-1.5 transition-opacity z-10 ${zoom ? 'opacity-0' : 'opacity-0 group-hover:opacity-100'}`}>
                   <Eye className="h-4 w-4" />
                 </div>
                 {product.featured && <Badge className="absolute top-4 right-4 bg-primary text-primary-foreground z-20">مميز</Badge>}
               </div>
 
-              {/* صور المعرض المصغّرة */}
+              {/* صور المعرض المصغّرة — الضغط عليها بيقلب الصورة بس، من غير ما يغيّر الإطار */}
               {productImages.length > 1 && (
                 <div className="flex gap-2 overflow-x-auto pb-1">
                   {productImages.map((img, idx) => (
                     <button key={idx} type="button"
-                      onClick={() => { const match = framingOptions.find(f => f.id === img.frameId); if (match) setSelectedFrame(match) }}
+                      onClick={() => setActiveIndex(idx)}
                       onDoubleClick={() => { setLightboxIndex(idx); setLightboxOpen(true) }}
-                      className={`relative flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all hover:opacity-100 ${displayImage === img.url ? 'border-primary opacity-100' : 'border-transparent opacity-60'}`}
+                      className={`relative flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-all hover:opacity-100 ${safeIndex === idx ? 'border-primary opacity-100' : 'border-transparent opacity-60'}`}
                     >
                       <img src={img.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     </button>
@@ -904,12 +981,12 @@ export default function ProductDetailClient({ id }: { id: string }) {
                   <Frame className="h-4 w-4 text-primary" />اختر الإطار
                 </Label>
                 <RadioGroup
-                  value={selectedFrame.id}
-                  onValueChange={(v) => { const f = framingOptions.find(f => f.id === v); if (f) setSelectedFrame(f) }}
+                  value={selectedFrame?.id ?? ''}
+                  onValueChange={(v) => { const f = framingOptions.find(f => f.id === v); if (f) handleSelectFrame(f) }}
                   className="grid grid-cols-2 gap-2"
                 >
                   {framingOptions.map((frame) => (
-                    <Label key={frame.id} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${selectedFrame.id === frame.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}>
+                    <Label key={frame.id} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all ${selectedFrame?.id === frame.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}>
                       <div className="flex items-center gap-2">
                         <RadioGroupItem value={frame.id} />
                         <span>{frame.nameAr}</span>
@@ -918,6 +995,15 @@ export default function ProductDetailClient({ id }: { id: string }) {
                     </Label>
                   ))}
                 </RadioGroup>
+                {selectedFrame && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFrame(null)}
+                    className="mt-2 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  >
+                    إلغاء اختيار الإطار
+                  </button>
+                )}
               </div>
               <Separator />
 
