@@ -25,6 +25,8 @@ import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Se
 import { toast } from 'sonner'
 import { DEFAULT_FRAMING, type FramingOption } from '@/lib/types'
 import { PAINTING_COLORS } from '@/lib/colors'
+import { StyledTextField } from '@/components/admin/styled-text-field'
+import type { SpanMap } from '@/lib/styled-text'
 
 // تاب في قسم "قصة اللوحة" — الاسم والمحتوى بيتحكم فيهم الأدمن
 type StoryTab = {
@@ -36,6 +38,8 @@ type StoryTab = {
   // تنسيق محتوى التاب (لو فاضي بياخد تنسيق الوصف الأساسي)
   size?: number; font?: string; color?: string; align?: 'right' | 'center' | 'justify'
   bold?: boolean; italic?: boolean; lineHeight?: number
+  // تنسيق كل كلمة لوحدها: النص فيه [[id|كلمة]] والتنسيق هنا بالـ id
+  spans?: SpanMap
 }
 const STORY_FONTS = [
   { id: '', label: 'الخط الافتراضي' },
@@ -1490,7 +1494,7 @@ const ProductForm = ({
         </Label>
         <p className="text-xs text-muted-foreground">
           قسّم الوصف لتابات (مثلاً: القصة، المواصفات، التغليف). حدد اسم كل تاب ومحتواه. لو سيبتها فاضية هيظهر "الوصف" بالأعلى زي الأول من غير تابات.
-          التنسيق (حجم الخط واللون والمحاذاة) هو نفس تنسيق الوصف بالأعلى.
+          التنسيق (حجم الخط واللون والمحاذاة) هو نفس تنسيق الوصف بالأعلى. ولو عاوز تنسّق كلمة معينة لوحدها: حددها من النص وغيّر نوع الخط أو الحجم أو اللون من الشريط اللي تحت الحقل.
         </p>
 
         {(formData.storyTabs || []).map((tab, idx, arr) => {
@@ -1597,14 +1601,20 @@ const ProductForm = ({
                 <div className="space-y-2">
                   {(tab.rows || []).map((row, ri) => (
                     <div key={ri} className="flex items-center gap-2">
-                      <Input
-                        value={row.label} placeholder="الاسم (مثلاً: الأبعاد)" className="w-2/5 font-semibold"
-                        onChange={(e) => update({ rows: (tab.rows || []).map((r, i) => (i === ri ? { ...r, label: e.target.value } : r)) })}
-                      />
-                      <Input
-                        value={row.value} placeholder="القيمة (مثلاً: ٤٠ × ٥٠ سم)" className="flex-1"
-                        onChange={(e) => update({ rows: (tab.rows || []).map((r, i) => (i === ri ? { ...r, value: e.target.value } : r)) })}
-                      />
+                      <div className="w-2/5">
+                        <StyledTextField
+                          multiline={false} fonts={STORY_FONTS} sizes={STORY_SIZES}
+                          value={row.label} spans={tab.spans} placeholder="الاسم (مثلاً: الأبعاد)" className="font-semibold"
+                          onChange={(v, sp) => update({ spans: sp, rows: (tab.rows || []).map((r, i) => (i === ri ? { ...r, label: v } : r)) })}
+                        />
+                      </div>
+                      <div className="flex-1">
+                        <StyledTextField
+                          multiline={false} fonts={STORY_FONTS} sizes={STORY_SIZES}
+                          value={row.value} spans={tab.spans} placeholder="القيمة (مثلاً: ٤٠ × ٥٠ سم)"
+                          onChange={(v, sp) => update({ spans: sp, rows: (tab.rows || []).map((r, i) => (i === ri ? { ...r, value: v } : r)) })}
+                        />
+                      </div>
                       <Button type="button" variant="outline" size="icon" className="text-destructive hover:text-destructive"
                         onClick={() => update({ rows: (tab.rows || []).filter((_, i) => i !== ri) })}>
                         <Trash2 className="h-4 w-4" />
@@ -1616,12 +1626,12 @@ const ProductForm = ({
                   </Button>
                 </div>
               ) : (
-                <Textarea
-                  value={tab.content}
-                  onChange={(e) => update({ content: e.target.value })}
-                  placeholder="محتوى التاب... (السطور الجديدة بتظهر زي ما كتبتها)"
+                <StyledTextField
+                  fonts={STORY_FONTS} sizes={STORY_SIZES}
+                  value={tab.content} spans={tab.spans}
+                  placeholder="محتوى التاب... حدد أي كلمة من النص وغيّر خطها أو حجمها أو لونها"
                   rows={5}
-                  style={{
+                  baseStyle={{
                     fontFamily: tab.font || undefined,
                     fontSize: tab.size ? `${tab.size}px` : undefined,
                     color: tab.color || undefined,
@@ -1629,6 +1639,7 @@ const ProductForm = ({
                     fontWeight: (tab.bold ?? formData.descriptionBold) ? 700 : 400,
                     fontStyle: tab.italic ? 'italic' : undefined,
                   }}
+                  onChange={(v, sp) => update({ content: v, spans: sp })}
                 />
               )}
             </div>
@@ -1650,7 +1661,7 @@ const ProductForm = ({
               const src = otherProducts.find(p => p.id === copyFromId)
               if (!src?.story_tabs?.length) return
               if ((formData.storyTabs || []).length > 0 && !window.confirm('هيتم استبدال التابات الحالية بالتابات المنسوخة. متأكد؟')) return
-              setFormData({ ...formData, storyTabs: src.story_tabs.map(t => ({ ...t, id: newStoryTabId(), rows: t.rows?.map(r => ({ ...r })) })) })
+              setFormData({ ...formData, storyTabs: src.story_tabs.map(t => ({ ...t, id: newStoryTabId(), rows: t.rows?.map(r => ({ ...r })), spans: t.spans ? JSON.parse(JSON.stringify(t.spans)) : undefined })) })
               setCopyFromId('')
               toast.success('تم نسخ التابات — عدّل اللي محتاجه واحفظ')
             }}
@@ -1938,7 +1949,14 @@ export default function AdminProductsPage() {
       painting_story: formData.paintingStory,
       painting_story_ar: formData.paintingStoryAr,
       story_tabs: (formData.storyTabs || [])
-        .map(t => ({ ...t, title: t.title.trim() }))
+        .map(t => {
+          // نحتفظ بس بتنسيقات الكلمات اللي لسه موجودة في النص
+          const used = new Set<string>()
+          const scan = (txt?: string) => { for (const m of (txt || '').matchAll(/\[\[([a-z0-9]+)\|/g)) used.add(m[1]) }
+          scan(t.content); t.rows?.forEach(r => { scan(r.label); scan(r.value) })
+          const spans = Object.fromEntries(Object.entries(t.spans || {}).filter(([k]) => used.has(k)))
+          return { ...t, title: t.title.trim(), spans: Object.keys(spans).length ? spans : undefined }
+        })
         .filter(t => t.title || t.content.trim() || (t.rows && t.rows.some(r => r.label.trim() || r.value.trim()))),
       size: formData.size || formData.sizeAr,
       size_ar: formData.sizeAr,

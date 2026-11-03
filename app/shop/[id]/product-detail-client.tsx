@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { renderStyledText, stripSpans } from '@/lib/styled-text'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
@@ -1084,7 +1085,7 @@ export default function ProductDetailClient({ id }: { id: string }) {
                       // ✅ التابات اللي الأدمن ضافها (الاسم والمحتوى من لوحة التحكم)
                       const storyTabs: any[] = (
                         Array.isArray(product.story_tabs) ? product.story_tabs : []
-                      ).filter((t: any) => t && (t.title?.trim() || t.content?.trim() || t.rows?.some((r: any) => r.label?.trim() || r.value?.trim())))
+                      ).filter((t: any) => t && (t.title?.trim() || stripSpans(t.content || '').trim() || t.rows?.some((r: any) => r.label?.trim() || r.value?.trim())))
                       if (storyTabs.length === 0) {
                         return (
                           <p className="pd-desc" style={descStyle}>
@@ -1132,8 +1133,8 @@ export default function ProductDetailClient({ id }: { id: string }) {
                                         <tbody>
                                           {rows.map((r: any, i: number) => (
                                             <tr key={i} className={i % 2 === 0 ? 'bg-primary/5' : ''}>
-                                              <th className="pd-desc w-2/5 border-l border-primary/10 px-4 py-3 text-right align-top" style={{ ...textStyle, textAlign: 'right', fontWeight: 700 }}>{r.label}</th>
-                                              <td className="pd-desc px-4 py-3 align-top" style={{ ...textStyle, textAlign: 'right' }}>{r.value}</td>
+                                              <th className="pd-desc w-2/5 border-l border-primary/10 px-4 py-3 text-right align-top" style={{ ...textStyle, textAlign: 'right', fontWeight: 700 }}>{renderStyledText(r.label, t.spans)}</th>
+                                              <td className="pd-desc px-4 py-3 align-top" style={{ ...textStyle, textAlign: 'right' }}>{renderStyledText(r.value, t.spans)}</td>
                                             </tr>
                                           ))}
                                         </tbody>
@@ -1141,7 +1142,7 @@ export default function ProductDetailClient({ id }: { id: string }) {
                                     </div>
                                   )
                                 }
-                                return <p className="pd-desc" style={textStyle}>{t.content}</p>
+                                return <p className="pd-desc" style={textStyle}>{renderStyledText(t.content, t.spans)}</p>
                               })()}
                             </TabsContent>
                           ))}
