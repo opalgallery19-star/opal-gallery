@@ -587,6 +587,7 @@ const ProductForm = ({
 }) => {
   // ✅ جديد — حالة رفع الصورة
   const [uploading, setUploading] = useState(false)
+  const [mainImageUrl, setMainImageUrl] = useState('') // ✅ جديد — رابط الصورة الرئيسية
 
   const toggleSize = (id: string) => {
     setFormData({
@@ -660,15 +661,26 @@ const ProductForm = ({
     })
   }
 
-  // ✅ معدّل — رفع أكتر من صورة من الجهاز مرة واحدة إلى Supabase Storage (مع ضغط تلقائي لكل صورة)
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files
-    if (!fileList || fileList.length === 0) return
+  // ✅ جديد — رفع ملف واحد (ضغط + رفع لـ Supabase) وبيرجّع الرابط أو null لو فشل
+  const uploadOne = async (file: File): Promise<string | null> => {
+    let uploadBlob: Blob = file
+    try {
+      uploadBlob = await compressImage(file)
+    } catch {
+      uploadBlob = file
+    }
+    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
+    const { error: uploadError } = await supabase.storage
+      .from(IMAGES_BUCKET)
+      .upload(fileName, uploadBlob, { cacheControl: '3600', upsert: false, contentType: 'image/jpeg' })
+    if (uploadError) return null
+    const { data: urlData } = supabase.storage.from(IMAGES_BUCKET).getPublicUrl(fileName)
+    return urlData.publicUrl
+  }
 
-    const files = Array.from(fileList)
-
-    // فلترة الملفات الصالحة (نوع صورة + حجم مقبول) مع إعلام المستخدم بأي ملف مرفوض
-    const validFiles: File[] = []
+  // ✅ جديد — فلترة الملفات (نوع صورة + حجم مقبول)
+  const filterValidFiles = (files: File[]): File[] => {
+    const valid: File[] = []
     for (const file of files) {
       if (!file.type.startsWith('image/')) {
         toast.error(`"${file.name}" مش ملف صورة — تم تجاهله`)
@@ -678,9 +690,51 @@ const ProductForm = ({
         toast.error(`"${file.name}" حجمه أكبر من ${MAX_IMAGE_SIZE_MB} ميجا — تم تجاهله`)
         continue
       }
-      validFiles.push(file)
+      valid.push(file)
     }
+    return valid
+  }
 
+  // ✅ جديد — تعيين/استبدال الصورة الرئيسية (دايماً أول عنصر في images)
+  const setMainImage = (url: string) => {
+    const existingFrame = formData.images[0]?.frameId || 'none'
+    const rest = formData.images.slice(1)
+    const newImages: ImageEntry[] = [{ url, frameId: existingFrame }, ...rest]
+    setFormData({ ...formData, images: newImages, image: url })
+  }
+
+  const handleMainFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const [valid] = filterValidFiles([file])
+    if (!valid) { e.target.value = ''; return }
+    setUploading(true)
+    try {
+      const url = await uploadOne(valid)
+      if (!url) { toast.error('فشل رفع الصورة الرئيسية'); return }
+      setMainImage(url)
+      toast.success('تم رفع الصورة الرئيسية بنجاح!')
+    } catch {
+      toast.error('فشل رفع الصورة الرئيسية')
+    } finally {
+      setUploading(false)
+      e.target.value = ''
+    }
+  }
+
+  const addMainImageByUrl = () => {
+    const url = mainImageUrl.trim()
+    if (!url) return
+    setMainImage(url)
+    setMainImageUrl('')
+  }
+
+  // ✅ معدّل — رفع أكتر من صورة (الصور الإضافية) من الجهاز مرة واحدة
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files
+    if (!fileList || fileList.length === 0) return
+
+    const validFiles = filterValidFiles(Array.from(fileList))
     if (validFiles.length === 0) {
       e.target.value = ''
       return
@@ -694,30 +748,9 @@ const ProductForm = ({
     try {
       for (const file of validFiles) {
         try {
-          // ضغط الصورة قبل الرفع (يقلل الحجم بشكل كبير خصوصاً للصور اللي منزلة من الموبايل)
-          let uploadBlob: Blob = file
-          try {
-            uploadBlob = await compressImage(file)
-          } catch {
-            // لو الضغط فشل لأي سبب، نرفع الملف الأصلي زي ما هو بدل ما نوقف العملية
-            uploadBlob = file
-          }
-
-          const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
-
-          const { error: uploadError } = await supabase.storage
-            .from(IMAGES_BUCKET)
-            .upload(fileName, uploadBlob, { cacheControl: '3600', upsert: false, contentType: 'image/jpeg' })
-
-          if (uploadError) {
-            failCount++
-            continue
-          }
-
-          const { data: urlData } = supabase.storage.from(IMAGES_BUCKET).getPublicUrl(fileName)
-          const publicUrl = urlData.publicUrl
-
-          newEntries.push({ url: publicUrl, frameId: formData.newImageFrameId || 'none' })
+          const url = await uploadOne(file)
+          if (!url) { failCount++; continue }
+          newEntries.push({ url, frameId: formData.newImageFrameId || 'none' })
           successCount++
         } catch {
           failCount++
@@ -909,35 +942,146 @@ const ProductForm = ({
         </div>
       </div>
 
-      {/* معرض الصور */}
-      <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
+      {/* ✅ جديد — الصورة الرئيسية (للأدمن بس — هي أول صورة بتظهر في المتجر) */}
+      <div className="space-y-3 border rounded-lg p-4" style={{ borderColor: '#C9A84C', background: 'rgba(201,168,76,0.05)' }}>
         <Label className="flex items-center gap-2 text-base font-semibold">
-          <ImageIcon className="h-4 w-4 text-primary" /> صور المنتج (Gallery)
+          <ImageIcon className="h-4 w-4 text-primary" /> الصورة الرئيسية
         </Label>
         <p className="text-xs text-muted-foreground">
-          كل صورة ليها إطار خاص بيها — لما العميل يختار الإطار هتظهر صورته المناسبة تلقائياً.
+          ارفع هنا الصورة اللي عايزها تظهر في المتجر الأول (في الكارت وأول صورة في صفحة المنتج). بعد الرفع اختار لها بدون برواز أو ببرواز، وبعدها ضيف باقي الصور تحت.
         </p>
 
-        {formData.images.length > 0 && (
-          <div className="flex flex-col gap-3 mb-2">
-            {formData.images.map((entry, index) => (
-              <div key={index} style={{
+        {formData.images.length === 0 ? (
+          <div style={{ background: '#fff', borderRadius: 8, padding: 10, border: '1.5px dashed #C9A84C' }}>
+            <div className="flex items-center gap-2 mb-3 flex-wrap">
+              <input
+                type="file"
+                id="product-main-image-upload"
+                accept="image/*"
+                onChange={handleMainFileUpload}
+                disabled={uploading}
+                style={{ display: 'none' }}
+              />
+              <label
+                htmlFor="product-main-image-upload"
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 6,
+                  padding: '8px 16px', borderRadius: 6,
+                  cursor: uploading ? 'not-allowed' : 'pointer',
+                  background: uploading ? '#e5e7eb' : '#0A1729',
+                  color: uploading ? '#9ca3af' : '#C9A84C',
+                  fontSize: 13, fontWeight: 600,
+                }}
+              >
+                {uploading ? (<><Loader2 size={14} className="animate-spin" /> جاري الرفع...</>) : (<><Upload size={14} /> رفع الصورة الرئيسية</>)}
+              </label>
+              <span style={{ fontSize: 11, color: '#9ca3af' }}>أو الصق رابط جاهز تحت</span>
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={mainImageUrl}
+                onChange={(e) => setMainImageUrl(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addMainImageByUrl() } }}
+                placeholder="https://... (رابط الصورة الرئيسية)"
+                dir="ltr"
+                className="text-left flex-1"
+              />
+              <Button type="button" variant="outline" onClick={addMainImageByUrl} disabled={!mainImageUrl.trim()}>
+                <Plus className="h-4 w-4 ml-1" /> إضافة
+              </Button>
+            </div>
+            <p className="text-xs text-destructive mt-2">لازم ترفع الصورة الرئيسية الأول *</p>
+          </div>
+        ) : (
+          (() => {
+            const entry = formData.images[0]
+            return (
+              <div style={{
                 display: 'flex', alignItems: 'center', gap: 12,
-                background: index === 0 ? 'rgba(201,168,76,0.07)' : 'rgba(0,0,0,0.02)',
-                border: index === 0 ? '1.5px solid #C9A84C' : '1.5px solid #e5e7eb',
+                background: 'rgba(201,168,76,0.07)', border: '1.5px solid #C9A84C',
                 borderRadius: 8, padding: '8px 10px',
               }}>
                 <div style={{ position: 'relative', flexShrink: 0 }}>
                   <img
                     src={entry.url}
-                    alt={`صورة ${index + 1}`}
-                    style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 5, border: '2px solid #ddd' }}
+                    alt="الصورة الرئيسية"
+                    style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 5, border: '2px solid #ddd' }}
                     onError={(e) => { (e.target as HTMLImageElement).style.background = '#f0f0f0' }}
                   />
-                  {index === 0 && (
-                    <span style={{ position: 'absolute', bottom: 3, right: 3, background: '#C9A84C', color: '#0A1729', fontSize: 8, fontWeight: 700, padding: '1px 4px', borderRadius: 3 }}>رئيسية</span>
-                  )}
+                  <span style={{ position: 'absolute', bottom: 3, right: 3, background: '#C9A84C', color: '#0A1729', fontSize: 8, fontWeight: 700, padding: '1px 4px', borderRadius: 3 }}>رئيسية</span>
                 </div>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Frame size={13} style={{ color: '#C9A84C', flexShrink: 0 }} />
+                    <span style={{ fontSize: 12, fontWeight: 600, color: '#555' }}>الصورة دي: بدون برواز ولا ببرواز؟</span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {availableFrames.map(frame => (
+                      <button
+                        key={frame.id}
+                        type="button"
+                        onClick={() => updateImageFrame(0, frame.id)}
+                        style={{
+                          padding: '3px 10px', borderRadius: 5, fontSize: 11, cursor: 'pointer',
+                          border: entry.frameId === frame.id ? '2px solid #C9A84C' : '1.5px solid #ddd',
+                          background: entry.frameId === frame.id ? 'rgba(201,168,76,0.13)' : '#fff',
+                          fontWeight: entry.frameId === frame.id ? 700 : 400,
+                          color: entry.frameId === frame.id ? '#0A1729' : '#555',
+                          transition: 'all 0.15s',
+                        }}
+                      >
+                        {frame.nameAr}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
+                  <input
+                    type="file"
+                    id="product-main-image-replace"
+                    accept="image/*"
+                    onChange={handleMainFileUpload}
+                    disabled={uploading}
+                    style={{ display: 'none' }}
+                  />
+                  <label
+                    htmlFor="product-main-image-replace"
+                    style={{ background: '#0A1729', color: '#C9A84C', borderRadius: 5, fontSize: 10, fontWeight: 700, padding: '3px 8px', cursor: uploading ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', textAlign: 'center' }}
+                  >
+                    {uploading ? 'جاري الرفع...' : 'تغيير الصورة'}
+                  </label>
+                  <button type="button" onClick={() => removeImage(0)} style={{ background: '#dc2626', color: '#fff', border: 'none', borderRadius: 5, fontSize: 10, fontWeight: 700, padding: '3px 8px', cursor: 'pointer' }}>حذف</button>
+                </div>
+              </div>
+            )
+          })()
+        )}
+      </div>
+
+      {/* معرض الصور — باقي الصور (بتظهر بعد رفع الصورة الرئيسية) */}
+      {formData.images.length > 0 && (
+      <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
+        <Label className="flex items-center gap-2 text-base font-semibold">
+          <ImageIcon className="h-4 w-4 text-primary" /> باقي الصور (Gallery)
+        </Label>
+        <p className="text-xs text-muted-foreground">
+          كل صورة ليها إطار خاص بيها — لما العميل يختار الإطار هتظهر صورته المناسبة تلقائياً.
+        </p>
+
+        {formData.images.length > 1 && (
+          <div className="flex flex-col gap-3 mb-2">
+            {formData.images.map((entry, index) => index === 0 ? null : (
+              <div key={index} style={{
+                display: 'flex', alignItems: 'center', gap: 12,
+                background: 'rgba(0,0,0,0.02)', border: '1.5px solid #e5e7eb',
+                borderRadius: 8, padding: '8px 10px',
+              }}>
+                <img
+                  src={entry.url}
+                  alt={`صورة ${index + 1}`}
+                  style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 5, border: '2px solid #ddd', flexShrink: 0 }}
+                  onError={(e) => { (e.target as HTMLImageElement).style.background = '#f0f0f0' }}
+                />
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Frame size={13} style={{ color: '#C9A84C', flexShrink: 0 }} />
@@ -967,9 +1111,7 @@ const ProductForm = ({
                   </span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
-                  {index !== 0 && (
-                    <button type="button" onClick={() => makePrimary(index)} style={{ background: '#0A1729', color: '#C9A84C', border: 'none', borderRadius: 5, fontSize: 10, fontWeight: 700, padding: '3px 8px', cursor: 'pointer', whiteSpace: 'nowrap' }}>↑ رئيسية</button>
-                  )}
+                  <button type="button" onClick={() => makePrimary(index)} style={{ background: '#0A1729', color: '#C9A84C', border: 'none', borderRadius: 5, fontSize: 10, fontWeight: 700, padding: '3px 8px', cursor: 'pointer', whiteSpace: 'nowrap' }}>↑ اجعلها رئيسية</button>
                   <button type="button" onClick={() => removeImage(index)} style={{ background: '#dc2626', color: '#fff', border: 'none', borderRadius: 5, fontSize: 10, fontWeight: 700, padding: '3px 8px', cursor: 'pointer' }}>حذف</button>
                 </div>
               </div>
@@ -978,7 +1120,7 @@ const ProductForm = ({
         )}
 
         <div style={{ background: '#f9f9f9', borderRadius: 8, padding: 10, border: '1.5px dashed #ddd' }}>
-          <p style={{ fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 }}>➕ أضف صورة جديدة</p>
+          <p style={{ fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 }}>➕ أضف صور إضافية (زوايا / إطارات تانية)</p>
 
           {/* ✅ رفع أكتر من صورة من الجهاز مرة واحدة */}
           <div className="flex items-center gap-2 mb-3 flex-wrap">
@@ -1051,8 +1193,8 @@ const ProductForm = ({
           </div>
         </div>
 
-        {formData.images.length === 0 && <p className="text-xs text-destructive">أضف صورة واحدة على الأقل *</p>}
       </div>
+      )}
 
       {/* خيارات الإطار للعميل */}
       <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
