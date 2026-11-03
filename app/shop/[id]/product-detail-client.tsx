@@ -1071,20 +1071,45 @@ export default function ProductDetailClient({ id }: { id: string }) {
                       <span className="text-sm font-medium">قصة اللوحة</span>
                     </div>
                     <h2 className="text-2xl md:text-3xl font-bold font-serif text-balance">{product.titleAr}</h2>
-<p
-  className="pd-desc"
-  style={{
-    whiteSpace: 'pre-wrap',
-    fontSize: `${product.description_font_size || 15}px`,
-    ...(product.description_color ? ({ '--pd-color': product.description_color } as CSSProperties) : {}),
-    textAlign: (product.description_align as any) || 'right',
-    fontWeight: product.description_bold ? 700 : 400,
-    lineHeight: 1.7,
-    margin: 0,
-  }}
->
-  {product.paintingStoryAr || product.descriptionAr}
-</p>                    <Separator />
+{(() => {
+                      const descStyle: CSSProperties = {
+                        whiteSpace: 'pre-wrap',
+                        fontSize: `${product.description_font_size || 15}px`,
+                        ...(product.description_color ? ({ '--pd-color': product.description_color } as CSSProperties) : {}),
+                        textAlign: (product.description_align as any) || 'right',
+                        fontWeight: product.description_bold ? 700 : 400,
+                        lineHeight: 1.7,
+                        margin: 0,
+                      }
+                      // ✅ التابات اللي الأدمن ضافها (الاسم والمحتوى من لوحة التحكم)
+                      const storyTabs: { id: string; title: string; content: string }[] = (
+                        Array.isArray(product.story_tabs) ? product.story_tabs : []
+                      ).filter((t: any) => t && (t.title?.trim() || t.content?.trim()))
+                      if (storyTabs.length === 0) {
+                        return (
+                          <p className="pd-desc" style={descStyle}>
+                            {product.paintingStoryAr || product.descriptionAr}
+                          </p>
+                        )
+                      }
+                      return (
+                        <Tabs defaultValue={storyTabs[0].id} dir="rtl" className="w-full gap-4">
+                          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 bg-primary/10">
+                            {storyTabs.map((t, i) => (
+                              <TabsTrigger key={t.id} value={t.id} className="flex-none px-4 py-2">
+                                {t.title?.trim() || `تاب ${i + 1}`}
+                              </TabsTrigger>
+                            ))}
+                          </TabsList>
+                          {storyTabs.map((t) => (
+                            <TabsContent key={t.id} value={t.id}>
+                              <p className="pd-desc" style={descStyle}>{t.content}</p>
+                            </TabsContent>
+                          ))}
+                        </Tabs>
+                      )
+                    })()}
+                    <Separator />
                     <div className="flex items-start gap-4">
                       <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
                         <Palette className="h-8 w-8 text-primary" />

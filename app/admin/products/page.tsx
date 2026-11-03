@@ -21,10 +21,14 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings, AlignRight, AlignCenter, AlignJustify, Bold, Upload, Loader2 } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings, AlignRight, AlignCenter, AlignJustify, Bold, Upload, Loader2, ArrowUp, ArrowDown, LayoutList } from 'lucide-react'
 import { toast } from 'sonner'
 import { DEFAULT_FRAMING, type FramingOption } from '@/lib/types'
 import { PAINTING_COLORS } from '@/lib/colors'
+
+// تاب في قسم "قصة اللوحة" — الاسم والمحتوى بيتحكم فيهم الأدمن
+type StoryTab = { id: string; title: string; content: string }
+const newStoryTabId = () => `tab-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 // ================================================================
 // ألوان البرواز
@@ -93,6 +97,7 @@ type SupabaseProduct = {
   artist_inspiration_ar: string
   painting_story: string
   painting_story_ar: string
+  story_tabs?: StoryTab[] | null
   size: string
   size_ar: string
   medium: string
@@ -144,6 +149,7 @@ type ProductFormData = {
   artistInspirationAr: string
   paintingStory: string
   paintingStoryAr: string
+  storyTabs: StoryTab[]
 }
 
 type SupabaseFrame = {
@@ -1454,6 +1460,83 @@ const ProductForm = ({
         </div>
       </div>
 
+      {/* ✅ تابات قصة اللوحة — الأدمن بيتحكم في أسماء التابات ومحتواها */}
+      <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
+        <Label className="flex items-center gap-2 text-base font-semibold">
+          <LayoutList className="h-4 w-4 text-primary" /> تابات قسم "قصة اللوحة"
+        </Label>
+        <p className="text-xs text-muted-foreground">
+          قسّم الوصف لتابات (مثلاً: القصة، المواصفات، التغليف). حدد اسم كل تاب ومحتواه. لو سيبتها فاضية هيظهر "الوصف" بالأعلى زي الأول من غير تابات.
+          التنسيق (حجم الخط واللون والمحاذاة) هو نفس تنسيق الوصف بالأعلى.
+        </p>
+
+        {(formData.storyTabs || []).map((tab, idx, arr) => {
+          const update = (patch: Partial<StoryTab>) =>
+            setFormData({ ...formData, storyTabs: arr.map(t => (t.id === tab.id ? { ...t, ...patch } : t)) })
+          const move = (dir: -1 | 1) => {
+            const next = [...arr]
+            const j = idx + dir
+            if (j < 0 || j >= next.length) return
+            ;[next[idx], next[j]] = [next[j], next[idx]]
+            setFormData({ ...formData, storyTabs: next })
+          }
+          return (
+            <div key={tab.id} className="space-y-2 rounded-md border bg-background p-3">
+              <div className="flex items-center gap-2">
+                <Input
+                  value={tab.title}
+                  onChange={(e) => update({ title: e.target.value })}
+                  placeholder={`اسم التاب ${idx + 1} (مثلاً: المواصفات)`}
+                  className="flex-1 font-semibold"
+                />
+                <Button type="button" variant="outline" size="icon" disabled={idx === 0} onClick={() => move(-1)} title="تحريك لأعلى (يمين)">
+                  <ArrowUp className="h-4 w-4" />
+                </Button>
+                <Button type="button" variant="outline" size="icon" disabled={idx === arr.length - 1} onClick={() => move(1)} title="تحريك لأسفل (يسار)">
+                  <ArrowDown className="h-4 w-4" />
+                </Button>
+                <Button
+                  type="button" variant="outline" size="icon" title="حذف التاب"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setFormData({ ...formData, storyTabs: arr.filter(t => t.id !== tab.id) })}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+              <Textarea
+                value={tab.content}
+                onChange={(e) => update({ content: e.target.value })}
+                placeholder="محتوى التاب... (السطور الجديدة بتظهر زي ما كتبتها)"
+                rows={5}
+              />
+            </div>
+          )
+        })}
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button" variant="outline" size="sm"
+            onClick={() => setFormData({ ...formData, storyTabs: [...(formData.storyTabs || []), { id: newStoryTabId(), title: '', content: '' }] })}
+          >
+            <Plus className="h-4 w-4 ml-1" /> إضافة تاب
+          </Button>
+          {(formData.storyTabs || []).length === 0 && (
+            <Button
+              type="button" variant="outline" size="sm"
+              onClick={() => setFormData({
+                ...formData,
+                storyTabs: [
+                  { id: newStoryTabId(), title: 'قصة اللوحة', content: formData.descriptionAr || '' },
+                  { id: newStoryTabId(), title: 'المواصفات', content: '' },
+                ],
+              })}
+            >
+              ابدأ بتابين جاهزين (القصة + المواصفات)
+            </Button>
+          )}
+        </div>
+      </div>
+
       {/* نبذة الفنان */}
       <div className="space-y-2">
         <Label>نبذة عن الفنان (عربي)</Label>
@@ -1594,6 +1677,7 @@ export default function AdminProductsPage() {
     selectedSizeIds: [], // ✅ فاضية افتراضياً — مش إجباري
     selectedColorIds: [],
     artistInspirationAr: '', paintingStory: '', paintingStoryAr: '',
+    storyTabs: [],
   })
 
   const [formData, setFormData] = useState<ProductFormData>(getInitialFormData())
@@ -1707,6 +1791,9 @@ export default function AdminProductsPage() {
       artist_inspiration_ar: formData.artistInspirationAr,
       painting_story: formData.paintingStory,
       painting_story_ar: formData.paintingStoryAr,
+      story_tabs: (formData.storyTabs || [])
+        .map(t => ({ id: t.id, title: t.title.trim(), content: t.content }))
+        .filter(t => t.title || t.content.trim()),
       size: formData.size || formData.sizeAr,
       size_ar: formData.sizeAr,
       medium: formData.medium || formData.mediumAr,
@@ -1860,6 +1947,7 @@ export default function AdminProductsPage() {
       artistInspirationAr: product.artist_inspiration_ar || '',
       paintingStory: product.painting_story || '',
       paintingStoryAr: product.painting_story_ar || '',
+      storyTabs: Array.isArray(product.story_tabs) ? product.story_tabs : [],
     })
     setIsEditDialogOpen(true)
   }
