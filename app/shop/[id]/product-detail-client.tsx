@@ -1082,9 +1082,9 @@ export default function ProductDetailClient({ id }: { id: string }) {
                         margin: 0,
                       }
                       // ✅ التابات اللي الأدمن ضافها (الاسم والمحتوى من لوحة التحكم)
-                      const storyTabs: { id: string; title: string; content: string }[] = (
+                      const storyTabs: any[] = (
                         Array.isArray(product.story_tabs) ? product.story_tabs : []
-                      ).filter((t: any) => t && (t.title?.trim() || t.content?.trim()))
+                      ).filter((t: any) => t && (t.title?.trim() || t.content?.trim() || t.rows?.some((r: any) => r.label?.trim() || r.value?.trim())))
                       if (storyTabs.length === 0) {
                         return (
                           <p className="pd-desc" style={descStyle}>
@@ -1096,14 +1096,53 @@ export default function ProductDetailClient({ id }: { id: string }) {
                         <Tabs defaultValue={storyTabs[0].id} dir="rtl" className="w-full gap-4">
                           <TabsList className="h-auto w-full flex-wrap justify-start gap-1 bg-primary/10">
                             {storyTabs.map((t, i) => (
-                              <TabsTrigger key={t.id} value={t.id} className="flex-none px-4 py-2">
+                              <TabsTrigger
+                                key={t.id}
+                                value={t.id}
+                                className="flex-none px-4 py-2"
+                                style={{
+                                  fontFamily: t.titleFont || undefined,
+                                  fontSize: t.titleSize ? `${t.titleSize}px` : undefined,
+                                  fontWeight: t.titleBold ? 700 : undefined,
+                                  color: t.titleColor || undefined,
+                                }}
+                              >
                                 {t.title?.trim() || `تاب ${i + 1}`}
                               </TabsTrigger>
                             ))}
                           </TabsList>
                           {storyTabs.map((t) => (
                             <TabsContent key={t.id} value={t.id}>
-                              <p className="pd-desc" style={descStyle}>{t.content}</p>
+                              {(() => {
+                                const textStyle: CSSProperties = {
+                                  ...descStyle,
+                                  ...(t.font ? { fontFamily: t.font } : {}),
+                                  ...(t.size ? { fontSize: `${t.size}px` } : {}),
+                                  ...(t.color ? ({ '--pd-color': t.color } as CSSProperties) : {}),
+                                  ...(t.align ? { textAlign: t.align } : {}),
+                                  ...(t.bold !== undefined ? { fontWeight: t.bold ? 700 : 400 } : {}),
+                                  ...(t.italic ? { fontStyle: 'italic' } : {}),
+                                  ...(t.lineHeight ? { lineHeight: t.lineHeight } : {}),
+                                }
+                                if (t.type === 'specs') {
+                                  const rows = (t.rows || []).filter((r: any) => r.label?.trim() || r.value?.trim())
+                                  return (
+                                    <div className="overflow-hidden rounded-xl border border-primary/20 bg-background/60">
+                                      <table className="w-full border-collapse">
+                                        <tbody>
+                                          {rows.map((r: any, i: number) => (
+                                            <tr key={i} className={i % 2 === 0 ? 'bg-primary/5' : ''}>
+                                              <th className="pd-desc w-2/5 border-l border-primary/10 px-4 py-3 text-right align-top" style={{ ...textStyle, textAlign: 'right', fontWeight: 700 }}>{r.label}</th>
+                                              <td className="pd-desc px-4 py-3 align-top" style={{ ...textStyle, textAlign: 'right' }}>{r.value}</td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )
+                                }
+                                return <p className="pd-desc" style={textStyle}>{t.content}</p>
+                              })()}
                             </TabsContent>
                           ))}
                         </Tabs>

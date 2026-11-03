@@ -27,7 +27,28 @@ import { DEFAULT_FRAMING, type FramingOption } from '@/lib/types'
 import { PAINTING_COLORS } from '@/lib/colors'
 
 // تاب في قسم "قصة اللوحة" — الاسم والمحتوى بيتحكم فيهم الأدمن
-type StoryTab = { id: string; title: string; content: string }
+type StoryTab = {
+  id: string; title: string; content: string
+  // نوع التاب: نص حر أو جدول مواصفات (صفوف: الاسم / القيمة)
+  type?: 'text' | 'specs'; rows?: { label: string; value: string }[]
+  // تنسيق اسم التاب
+  titleSize?: number; titleFont?: string; titleColor?: string; titleBold?: boolean
+  // تنسيق محتوى التاب (لو فاضي بياخد تنسيق الوصف الأساسي)
+  size?: number; font?: string; color?: string; align?: 'right' | 'center' | 'justify'
+  bold?: boolean; italic?: boolean; lineHeight?: number
+}
+const STORY_FONTS = [
+  { id: '', label: 'الخط الافتراضي' },
+  { id: 'var(--font-tajawal)', label: 'تجوال' },
+  { id: 'var(--font-cairo)', label: 'القاهرة' },
+  { id: 'var(--font-almarai)', label: 'المراعي' },
+  { id: 'var(--font-amiri)', label: 'أميري (نسخ)' },
+  { id: 'var(--font-elmessiri)', label: 'المسيري' },
+  { id: 'var(--font-reemkufi)', label: 'ريم كوفي' },
+  { id: 'var(--font-lalezar)', label: 'لالزار (عناوين)' },
+  { id: 'var(--font-arefruqaa)', label: 'عارف رقعة' },
+]
+const STORY_SIZES = [12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32]
 const newStoryTabId = () => `tab-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 // ================================================================
@@ -581,7 +602,7 @@ const SizesManager = ({
 // ProductForm
 // ================================================================
 const ProductForm = ({
-  formData, setFormData, onSubmit, submitLabel, availableFrames, availableSizes, suggestions,
+  formData, setFormData, onSubmit, submitLabel, availableFrames, availableSizes, suggestions, otherProducts,
 }: {
   formData: ProductFormData
   setFormData: (data: ProductFormData) => void
@@ -590,7 +611,9 @@ const ProductForm = ({
   availableFrames: FramingOption[]
   availableSizes: SupabaseSize[] // ✅ جديد
   suggestions: AutocompleteSuggestions
+  otherProducts: { id: string; title_ar: string; story_tabs?: StoryTab[] | null }[]
 }) => {
+  const [copyFromId, setCopyFromId] = useState('')
   // ✅ جديد — حالة رفع الصورة
   const [uploading, setUploading] = useState(false)
   const [mainImageUrl, setMainImageUrl] = useState('') // ✅ جديد — رابط الصورة الرئيسية
@@ -1503,15 +1526,138 @@ const ProductForm = ({
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
-              <Textarea
-                value={tab.content}
-                onChange={(e) => update({ content: e.target.value })}
-                placeholder="محتوى التاب... (السطور الجديدة بتظهر زي ما كتبتها)"
-                rows={5}
-              />
+              {/* تنسيق اسم التاب */}
+              <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/50 p-2 text-xs">
+                <span className="font-semibold">شكل الاسم:</span>
+                <select value={tab.titleFont || ''} onChange={(e) => update({ titleFont: e.target.value })} className="rounded border bg-background px-2 py-1">
+                  {STORY_FONTS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+                </select>
+                <select value={tab.titleSize || ''} onChange={(e) => update({ titleSize: e.target.value ? Number(e.target.value) : undefined })} className="rounded border bg-background px-2 py-1">
+                  <option value="">الحجم الافتراضي</option>
+                  {STORY_SIZES.map(n => <option key={n} value={n}>{n}px</option>)}
+                </select>
+                <input type="color" value={tab.titleColor || '#0A1729'} onChange={(e) => update({ titleColor: e.target.value })} className="h-6 w-7 cursor-pointer rounded border p-0" title="لون الاسم" />
+                <button type="button" onClick={() => update({ titleBold: !tab.titleBold })} className={`flex h-6 w-6 items-center justify-center rounded border ${tab.titleBold ? 'border-primary bg-primary/10' : 'bg-background'}`} title="عريض">
+                  <Bold className="h-3 w-3" />
+                </button>
+                {(tab.titleFont || tab.titleSize || tab.titleColor || tab.titleBold) && (
+                  <button type="button" className="text-muted-foreground underline" onClick={() => update({ titleFont: undefined, titleSize: undefined, titleColor: undefined, titleBold: undefined })}>إعادة ضبط</button>
+                )}
+              </div>
+
+              {/* تنسيق محتوى التاب */}
+              <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/50 p-2 text-xs">
+                <span className="font-semibold">شكل النص:</span>
+                <select value={tab.font || ''} onChange={(e) => update({ font: e.target.value })} className="rounded border bg-background px-2 py-1">
+                  {STORY_FONTS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+                </select>
+                <select value={tab.size || ''} onChange={(e) => update({ size: e.target.value ? Number(e.target.value) : undefined })} className="rounded border bg-background px-2 py-1">
+                  <option value="">الحجم الافتراضي</option>
+                  {STORY_SIZES.map(n => <option key={n} value={n}>{n}px</option>)}
+                </select>
+                <select value={tab.lineHeight || ''} onChange={(e) => update({ lineHeight: e.target.value ? Number(e.target.value) : undefined })} className="rounded border bg-background px-2 py-1" title="المسافة بين السطور">
+                  <option value="">تباعد السطور</option>
+                  {[1.3, 1.5, 1.7, 2, 2.3].map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+                <input type="color" value={tab.color || formData.descriptionColor || '#4b5563'} onChange={(e) => update({ color: e.target.value })} className="h-6 w-7 cursor-pointer rounded border p-0" title="لون النص" />
+                {([['right', AlignRight], ['center', AlignCenter], ['justify', AlignJustify]] as const).map(([id, Icon]) => (
+                  <button key={id} type="button" onClick={() => update({ align: id })} className={`flex h-6 w-6 items-center justify-center rounded border ${(tab.align || formData.descriptionAlign) === id ? 'border-primary bg-primary/10' : 'bg-background'}`}>
+                    <Icon className="h-3 w-3" />
+                  </button>
+                ))}
+                <button type="button" onClick={() => update({ bold: !(tab.bold ?? formData.descriptionBold) })} className={`flex h-6 w-6 items-center justify-center rounded border ${(tab.bold ?? formData.descriptionBold) ? 'border-primary bg-primary/10' : 'bg-background'}`} title="عريض">
+                  <Bold className="h-3 w-3" />
+                </button>
+                <button type="button" onClick={() => update({ italic: !tab.italic })} className={`flex h-6 w-6 items-center justify-center rounded border italic ${tab.italic ? 'border-primary bg-primary/10' : 'bg-background'}`} title="مائل">I</button>
+                {(tab.font || tab.size || tab.color || tab.align || tab.lineHeight || tab.bold !== undefined || tab.italic) && (
+                  <button type="button" className="text-muted-foreground underline" onClick={() => update({ font: undefined, size: undefined, color: undefined, align: undefined, lineHeight: undefined, bold: undefined, italic: undefined })}>إعادة ضبط</button>
+                )}
+              </div>
+
+              {/* نوع التاب */}
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-semibold">نوع المحتوى:</span>
+                {([['text', 'نص حر'], ['specs', 'جدول مواصفات']] as const).map(([id, label]) => (
+                  <button
+                    key={id} type="button"
+                    onClick={() => update({
+                      type: id,
+                      rows: id === 'specs' && !(tab.rows && tab.rows.length)
+                        ? [{ label: 'النوع', value: '' }, { label: 'الأبعاد', value: '' }, { label: 'الخامة', value: '' }]
+                        : tab.rows,
+                    })}
+                    className={`rounded-full border px-3 py-1 ${(tab.type || 'text') === id ? 'border-primary bg-primary/10 font-semibold' : 'bg-background'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {tab.type === 'specs' ? (
+                <div className="space-y-2">
+                  {(tab.rows || []).map((row, ri) => (
+                    <div key={ri} className="flex items-center gap-2">
+                      <Input
+                        value={row.label} placeholder="الاسم (مثلاً: الأبعاد)" className="w-2/5 font-semibold"
+                        onChange={(e) => update({ rows: (tab.rows || []).map((r, i) => (i === ri ? { ...r, label: e.target.value } : r)) })}
+                      />
+                      <Input
+                        value={row.value} placeholder="القيمة (مثلاً: ٤٠ × ٥٠ سم)" className="flex-1"
+                        onChange={(e) => update({ rows: (tab.rows || []).map((r, i) => (i === ri ? { ...r, value: e.target.value } : r)) })}
+                      />
+                      <Button type="button" variant="outline" size="icon" className="text-destructive hover:text-destructive"
+                        onClick={() => update({ rows: (tab.rows || []).filter((_, i) => i !== ri) })}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
+                  <Button type="button" variant="outline" size="sm" onClick={() => update({ rows: [...(tab.rows || []), { label: '', value: '' }] })}>
+                    <Plus className="h-4 w-4 ml-1" /> إضافة صف
+                  </Button>
+                </div>
+              ) : (
+                <Textarea
+                  value={tab.content}
+                  onChange={(e) => update({ content: e.target.value })}
+                  placeholder="محتوى التاب... (السطور الجديدة بتظهر زي ما كتبتها)"
+                  rows={5}
+                  style={{
+                    fontFamily: tab.font || undefined,
+                    fontSize: tab.size ? `${tab.size}px` : undefined,
+                    color: tab.color || undefined,
+                    textAlign: tab.align || undefined,
+                    fontWeight: (tab.bold ?? formData.descriptionBold) ? 700 : 400,
+                    fontStyle: tab.italic ? 'italic' : undefined,
+                  }}
+                />
+              )}
             </div>
           )
         })}
+
+        {/* نسخ التابات من لوحة تانية */}
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2 text-xs">
+          <span className="font-semibold">نسخ التابات من لوحة:</span>
+          <select value={copyFromId} onChange={(e) => setCopyFromId(e.target.value)} className="min-w-[160px] flex-1 rounded border bg-background px-2 py-1">
+            <option value="">اختر لوحة...</option>
+            {otherProducts
+              .filter(p => Array.isArray(p.story_tabs) && p.story_tabs.length > 0)
+              .map(p => <option key={p.id} value={p.id}>{p.title_ar} ({p.story_tabs!.length} تابات)</option>)}
+          </select>
+          <Button
+            type="button" size="sm" variant="outline" disabled={!copyFromId}
+            onClick={() => {
+              const src = otherProducts.find(p => p.id === copyFromId)
+              if (!src?.story_tabs?.length) return
+              if ((formData.storyTabs || []).length > 0 && !window.confirm('هيتم استبدال التابات الحالية بالتابات المنسوخة. متأكد؟')) return
+              setFormData({ ...formData, storyTabs: src.story_tabs.map(t => ({ ...t, id: newStoryTabId(), rows: t.rows?.map(r => ({ ...r })) })) })
+              setCopyFromId('')
+              toast.success('تم نسخ التابات — عدّل اللي محتاجه واحفظ')
+            }}
+          >
+            نسخ
+          </Button>
+        </div>
 
         <div className="flex flex-wrap gap-2">
           <Button
@@ -1792,8 +1938,8 @@ export default function AdminProductsPage() {
       painting_story: formData.paintingStory,
       painting_story_ar: formData.paintingStoryAr,
       story_tabs: (formData.storyTabs || [])
-        .map(t => ({ id: t.id, title: t.title.trim(), content: t.content }))
-        .filter(t => t.title || t.content.trim()),
+        .map(t => ({ ...t, title: t.title.trim() }))
+        .filter(t => t.title || t.content.trim() || (t.rows && t.rows.some(r => r.label.trim() || r.value.trim()))),
       size: formData.size || formData.sizeAr,
       size_ar: formData.sizeAr,
       medium: formData.medium || formData.mediumAr,
@@ -2029,6 +2175,7 @@ export default function AdminProductsPage() {
                 availableFrames={availableFrames}
                 availableSizes={availableSizes}
                 suggestions={suggestions}
+                otherProducts={products}
               />
             </DialogContent>
           </Dialog>
@@ -2171,6 +2318,7 @@ export default function AdminProductsPage() {
             availableFrames={availableFrames}
             availableSizes={availableSizes}
             suggestions={suggestions}
+                otherProducts={products}
           />
         </DialogContent>
       </Dialog>
