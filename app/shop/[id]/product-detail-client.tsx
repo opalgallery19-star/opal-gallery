@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { renderStyledText, stripSpans } from '@/lib/styled-text'
+import { OfferCountdown } from '@/components/shop/offer-countdown'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
@@ -943,12 +944,18 @@ export default function ProductDetailClient({ id }: { id: string }) {
                 <div className="mt-2">
                   {product.stock > 0 ? (
                     <Badge variant="outline" className="text-green-600 border-green-600 dark:text-green-400 dark:border-green-400">
-                      <Check className="ml-1 h-3 w-3" />متوفر ({product.stock} قطعة)
+                      <Check className="ml-1 h-3 w-3" />متوفر
                     </Badge>
                   ) : (
                     <Badge variant="destructive">نفذ المخزون</Badge>
                   )}
                 </div>
+                {/* ⏳ عداد انتهاء العرض — بيظهر بس لو في وقت انتهاء محدد ولسه ماخلصش */}
+                {product.stock > 0 && product.offer_ends_at && (
+                  <div className="mt-3">
+                    <OfferCountdown endsAt={product.offer_ends_at} />
+                  </div>
+                )}
               </div>
               <Separator />
 

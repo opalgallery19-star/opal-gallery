@@ -12,6 +12,7 @@ import { trackProductClick, trackAddToCart } from '@/lib/analytics'
 import type { ProductCardOverrides, ResolvedCardSettings } from '@/lib/card-settings'
 import { useCardStyle } from '@/lib/use-card-settings'
 import { CardImageCarousel } from '@/components/shop/card-image-carousel'
+import { OfferCountdown } from '@/components/shop/offer-countdown'
 
 interface ProductCardProps {
   product: Product & {
@@ -225,6 +226,11 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
               )}
             </div>
           )}
+          {product.stock > 0 && (product as any).offer_ends_at && (
+            <div style={{ marginBottom: 8 }}>
+              <OfferCountdown endsAt={(product as any).offer_ends_at} variant="compact" />
+            </div>
+          )}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {hasDiscount && (
@@ -241,7 +247,7 @@ export function ProductCard({ product, className, settings }: ProductCardProps) 
                 fontSize: 11,
                 padding: '2px 8px',
               }}>
-                متوفر ({product.stock})
+                متوفر
               </span>
             )}
           </div>

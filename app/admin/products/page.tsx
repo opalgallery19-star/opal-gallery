@@ -21,7 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings, AlignRight, AlignCenter, AlignJustify, Bold, Upload, Loader2, ArrowUp, ArrowDown, LayoutList } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, Package, Ruler, Frame, Tag, ImageIcon, Settings, AlignRight, AlignCenter, AlignJustify, Bold, Upload, Loader2, ArrowUp, ArrowDown, LayoutList, Timer } from 'lucide-react'
 import { toast } from 'sonner'
 import { DEFAULT_FRAMING, type FramingOption } from '@/lib/types'
 import { PAINTING_COLORS } from '@/lib/colors'
@@ -53,6 +53,14 @@ const STORY_FONTS = [
   { id: 'var(--font-arefruqaa)', label: 'عارف رقعة' },
 ]
 const STORY_SIZES = [12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32]
+// ISO من الداتابيز -> قيمة تقبلها input[type=datetime-local]
+const toLocalInput = (iso?: string | null) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const p2 = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`
+}
 const newStoryTabId = () => `tab-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 // ================================================================
@@ -131,6 +139,7 @@ type SupabaseProduct = {
   featured: boolean
   is_new: boolean
   is_offer: boolean // ✅ جديد — هل المنتج ده جزء من عرض؟
+  offer_ends_at?: string | null
   created_at: string
   dominant_colors: string[]
   frame_color: string
@@ -168,6 +177,7 @@ type ProductFormData = {
   featured: boolean
   isNew: boolean
   isOffer: boolean // ✅ جديد — هل المنتج ده جزء من عرض؟
+  offerEndsAt: string // وقت انتهاء العرض (datetime-local) — فاضي = من غير عداد
   frameColor: string
   selectedSizeIds: string[]
   selectedColorIds: string[]
@@ -883,7 +893,7 @@ const ProductForm = ({
       {/* الكمية */}
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>الكمية *</Label>
+          <Label>المخزون (داخلي — مش بيظهر للعملاء) *</Label>
           <Input type="number" value={formData.stock} onChange={(e) => setFormData({ ...formData, stock: e.target.value })} placeholder="5" dir="ltr" className="text-left" />
         </div>
       </div>
@@ -1788,6 +1798,39 @@ const ProductForm = ({
         )}
       </div>
 
+      {/* ⏳ عداد انتهاء العرض */}
+      <div className="space-y-2 border rounded-lg p-4 bg-muted/30">
+        <Label className="text-base font-semibold">⏳ عداد انتهاء العرض (اختياري)</Label>
+        <p className="text-xs text-muted-foreground">
+          لو حددت وقت، هيظهر عداد تنازلي على كارت اللوحة وفي صفحتها لكل العملاء، ويختفي لوحده لما الوقت يخلص.
+          سيبه فاضي لو مش عاوز عداد.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="datetime-local" dir="ltr" className="w-[210px]"
+            value={formData.offerEndsAt}
+            onChange={(e) => setFormData({ ...formData, offerEndsAt: e.target.value })}
+          />
+          {[24, 48, 72].map(h => (
+            <Button
+              key={h} type="button" variant="outline" size="sm"
+              onClick={() => setFormData({ ...formData, offerEndsAt: toLocalInput(new Date(Date.now() + h * 3600_000).toISOString()) })}
+            >
+              بعد {h} ساعة
+            </Button>
+          ))}
+          {formData.offerEndsAt && (
+            <Button type="button" variant="ghost" size="sm" className="text-destructive"
+              onClick={() => setFormData({ ...formData, offerEndsAt: '' })}>
+              مسح العداد
+            </Button>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          أزرار &quot;بعد 24 ساعة&quot; بتحسب الوقت من لحظة الضغط وتثبّته (مش بيتجدد لكل زائر).
+        </p>
+      </div>
+
       <DialogFooter>
         <Button onClick={onSubmit}>{submitLabel}</Button>
       </DialogFooter>
@@ -1803,6 +1846,11 @@ export default function AdminProductsPage() {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
+  // ⏳ عداد لكل اللوح مرة واحدة
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [bulkEndsAt, setBulkEndsAt] = useState('')
+  const [bulkScope, setBulkScope] = useState<'all' | 'in_stock' | 'offers'>('all')
+  const [bulkSaving, setBulkSaving] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<SupabaseProduct | null>(null)
 
@@ -1830,6 +1878,7 @@ export default function AdminProductsPage() {
     year: new Date().getFullYear().toString(), featured: false,
     isNew: false,
     isOffer: false,
+    offerEndsAt: '',
     frameColor: 'none',
     selectedSizeIds: [], // ✅ فاضية افتراضياً — مش إجباري
     selectedColorIds: [],
@@ -1906,6 +1955,34 @@ export default function AdminProductsPage() {
     fetchProducts()
   }, [])
 
+  // ⏳ تطبيق (أو مسح) العداد على مجموعة لوح مرة واحدة
+  const applyBulkCountdown = async (clear: boolean) => {
+    const targets = products.filter(p =>
+      bulkScope === 'in_stock' ? p.stock > 0 : bulkScope === 'offers' ? p.is_offer : true,
+    )
+    if (targets.length === 0) { toast.error('مفيش لوح مطابقة للاختيار ده'); return }
+    if (!clear) {
+      if (!bulkEndsAt) { toast.error('حدد وقت الانتهاء الأول'); return }
+      if (new Date(bulkEndsAt).getTime() <= Date.now()) { toast.error('وقت الانتهاء لازم يكون في المستقبل'); return }
+    }
+    const msg = clear
+      ? `هيتم مسح العداد من ${targets.length} لوحة. متأكد؟`
+      : `هيتم تطبيق العداد على ${targets.length} لوحة (هيستبدل أي عداد موجود). متأكد؟`
+    if (!window.confirm(msg)) return
+
+    setBulkSaving(true)
+    const iso = clear ? null : new Date(bulkEndsAt).toISOString()
+    const { error } = await supabase
+      .from('products')
+      .update({ offer_ends_at: iso })
+      .in('id', targets.map(p => p.id))
+    setBulkSaving(false)
+    if (error) { toast.error('فشل تطبيق العداد: ' + error.message); return }
+    toast.success(clear ? `تم مسح العداد من ${targets.length} لوحة` : `تم تطبيق العداد على ${targets.length} لوحة`)
+    await fetchProducts()
+    setBulkOpen(false)
+  }
+
   const filteredProducts = products.filter(p =>
     p.title_ar?.toLowerCase().includes(searchQuery.toLowerCase()) ||
     p.artist_ar?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1966,6 +2043,7 @@ export default function AdminProductsPage() {
       featured: formData.featured,
       is_new: formData.isNew,
       is_offer: formData.isOffer,
+      offer_ends_at: formData.offerEndsAt ? new Date(formData.offerEndsAt).toISOString() : null,
       frame_color: formData.frameColor,
       dominant_colors: formData.selectedColorIds,
       available_frame_ids: availableFrameIds,
@@ -2105,6 +2183,7 @@ export default function AdminProductsPage() {
       featured: product.featured || false,
       isNew: product.is_new || false,
       isOffer: product.is_offer || false,
+      offerEndsAt: toLocalInput(product.offer_ends_at),
       frameColor: product.frame_color || 'none',
       selectedSizeIds: product.available_size_ids || [], // ✅ جديد — بيجيب المحفوظ فعلياً بدل الكل
       selectedColorIds: product.dominant_colors || [],
@@ -2171,6 +2250,61 @@ export default function AdminProductsPage() {
                 sizes={availableSizes}
                 onSizesChange={async () => { await fetchSizes() }}
               />
+            </DialogContent>
+          </Dialog>
+
+          {/* ⏳ زر العداد لكل اللوح */}
+          <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Timer className="ml-2 h-4 w-4" /> عداد لكل اللوح
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-lg">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Timer className="h-5 w-5 text-primary" /> عداد تنازلي لكل اللوح
+                </DialogTitle>
+                <DialogDescription>
+                  حدد وقت انتهاء واحد وطبّقه على مجموعة لوح مرة واحدة. تقدر بعد كده تعدّل لوحة معينة من فورم تعديلها.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label>ينتهي في</Label>
+                  <Input type="datetime-local" dir="ltr" value={bulkEndsAt} onChange={(e) => setBulkEndsAt(e.target.value)} />
+                  <div className="flex flex-wrap gap-2">
+                    {[24, 48, 72].map(h => (
+                      <Button key={h} type="button" variant="outline" size="sm"
+                        onClick={() => setBulkEndsAt(toLocalInput(new Date(Date.now() + h * 3600_000).toISOString()))}>
+                        بعد {h} ساعة
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>يتطبق على</Label>
+                  <select
+                    value={bulkScope}
+                    onChange={(e) => setBulkScope(e.target.value as 'all' | 'in_stock' | 'offers')}
+                    className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="all">كل المنتجات ({products.length})</option>
+                    <option value="in_stock">المنتجات المتاحة فقط ({products.filter(p => p.stock > 0).length})</option>
+                    <option value="offers">منتجات العروض فقط ({products.filter(p => p.is_offer).length})</option>
+                  </select>
+                </div>
+              </div>
+              <DialogFooter className="gap-2 sm:justify-between">
+                <Button type="button" variant="ghost" className="text-destructive" disabled={bulkSaving}
+                  onClick={() => applyBulkCountdown(true)}>
+                  مسح العداد من اللوح المختارة
+                </Button>
+                <Button type="button" disabled={bulkSaving} onClick={() => applyBulkCountdown(false)}>
+                  {bulkSaving ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}
+                  تطبيق العداد
+                </Button>
+              </DialogFooter>
             </DialogContent>
           </Dialog>
 
@@ -2281,6 +2415,9 @@ export default function AdminProductsPage() {
                             <div className="flex flex-col gap-1">
                               {product.is_offer && (
                                 <Badge style={{ background: '#dc2626', color: '#fff' }} className="w-fit">🔥 عرض</Badge>
+                              )}
+                              {product.offer_ends_at && new Date(product.offer_ends_at).getTime() > Date.now() && (
+                                <Badge variant="outline" className="w-fit border-destructive text-destructive" title={new Date(product.offer_ends_at).toLocaleString('ar-EG')}>⏳ عداد شغال</Badge>
                               )}
                               {product.featured && <Badge className="bg-primary text-primary-foreground w-fit">مميز</Badge>}
                               {product.is_new && (
