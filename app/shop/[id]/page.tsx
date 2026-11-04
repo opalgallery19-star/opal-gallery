@@ -25,6 +25,10 @@ type ProductSeoRow = {
   image: string | null
   category_ar: string | null
   stock: number | null
+  seo_title: string | null
+  seo_description: string | null
+  seo_keywords: string | null
+  offer_ends_at: string | null
 }
 
 async function fetchProductForSeo(id: string): Promise<ProductSeoRow | null> {
@@ -33,7 +37,7 @@ async function fetchProductForSeo(id: string): Promise<ProductSeoRow | null> {
     const supabase = createClient(supabaseUrl, supabaseAnonKey)
     const { data } = await supabase
       .from('products')
-      .select('id, title_ar, description_ar, price, image, category_ar, stock')
+      .select('id, title_ar, description_ar, price, image, category_ar, stock, seo_title, seo_description, seo_keywords, offer_ends_at')
       .eq('id', id)
       .single()
     return data ?? null
@@ -57,8 +61,16 @@ export async function generateMetadata({
     }
   }
 
-  const title = `${product.title_ar || 'لوحة فنية'} | Opal Gallery`
+  // ✅ SEO: لو الأدمن كتب عنوان/وصف مخصوص بنستخدمه، غير كده بنرجع للاسم والوصف العاديين
+  const seoTitle = product.seo_title?.trim()
+  const title = seoTitle
+    ? (/opal/i.test(seoTitle) ? seoTitle : `${seoTitle} | Opal Gallery`)
+    : `${product.title_ar || 'لوحة فنية'} | Opal Gallery`
+  const keywords = product.seo_keywords
+    ? product.seo_keywords.split(/[,،\n]/).map(k => k.trim()).filter(Boolean)
+    : undefined
   const rawDescription =
+    product.seo_description?.trim() ||
     product.description_ar ||
     `تسوّق ${product.title_ar || 'هذه اللوحة'} من مجموعة Opal Gallery الفنية.`
   const description =
@@ -69,6 +81,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    keywords,
     alternates: { canonical: url },
     openGraph: {
       title,
@@ -101,7 +114,8 @@ export default async function ProductDetailPage({
         '@context': 'https://schema.org',
         '@type': 'Product',
         name: product.title_ar || undefined,
-        description: product.description_ar || undefined,
+        description: product.seo_description?.trim() || product.description_ar || undefined,
+        keywords: product.seo_keywords?.trim() || undefined,
         image: product.image ? [product.image] : undefined,
         category: product.category_ar || undefined,
         brand: {
@@ -113,6 +127,10 @@ export default async function ProductDetailPage({
           url: `${SITE_URL}/shop/${product.id}`,
           priceCurrency: 'EGP',
           price: product.price ?? undefined,
+          priceValidUntil:
+            product.offer_ends_at && new Date(product.offer_ends_at).getTime() > Date.now()
+              ? product.offer_ends_at
+              : undefined,
           availability:
             product.stock && product.stock > 0
               ? 'https://schema.org/InStock'

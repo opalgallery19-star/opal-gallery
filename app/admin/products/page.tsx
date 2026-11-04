@@ -140,6 +140,9 @@ type SupabaseProduct = {
   is_new: boolean
   is_offer: boolean // ✅ جديد — هل المنتج ده جزء من عرض؟
   offer_ends_at?: string | null
+  seo_title?: string | null
+  seo_description?: string | null
+  seo_keywords?: string | null
   created_at: string
   dominant_colors: string[]
   frame_color: string
@@ -178,6 +181,7 @@ type ProductFormData = {
   isNew: boolean
   isOffer: boolean // ✅ جديد — هل المنتج ده جزء من عرض؟
   offerEndsAt: string // وقت انتهاء العرض (datetime-local) — فاضي = من غير عداد
+  seoTitle: string; seoDescription: string; seoKeywords: string // SEO
   frameColor: string
   selectedSizeIds: string[]
   selectedColorIds: string[]
@@ -1831,6 +1835,74 @@ const ProductForm = ({
         </p>
       </div>
 
+      {/* 🔎 SEO — ظهور اللوحة في محركات البحث */}
+      <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
+        <Label className="flex items-center gap-2 text-base font-semibold">
+          <Search className="h-4 w-4 text-primary" /> SEO — ظهور اللوحة في جوجل (اختياري)
+        </Label>
+        <p className="text-xs text-muted-foreground">
+          لو سيبت أي حقل فاضي، الموقع بيستخدم اسم اللوحة ووصفها تلقائي.
+        </p>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-sm">عنوان البحث</Label>
+            <span className={`text-xs ${formData.seoTitle.length > 60 ? 'text-destructive' : 'text-muted-foreground'}`}>
+              {formData.seoTitle.length}/60
+            </span>
+          </div>
+          <Input
+            value={formData.seoTitle}
+            onChange={(e) => setFormData({ ...formData, seoTitle: e.target.value })}
+            placeholder="مثال: لوحة غروب الصحراء — لوحة كانفاس مرسومة يدوياً"
+          />
+          <p className="text-[11px] text-muted-foreground">
+            الأفضل لحد 60 حرف. بيتضاف &quot;| Opal Gallery&quot; في الآخر تلقائي.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-sm">وصف البحث</Label>
+            <span className={`text-xs ${formData.seoDescription.length > 160 ? 'text-destructive' : 'text-muted-foreground'}`}>
+              {formData.seoDescription.length}/160
+            </span>
+          </div>
+          <Textarea
+            rows={3}
+            value={formData.seoDescription}
+            onChange={(e) => setFormData({ ...formData, seoDescription: e.target.value })}
+            placeholder="جملتين تشرح فيهم اللوحة وليه العميل يشتريها (مقاسها، خامتها، الفنان...)"
+          />
+          <p className="text-[11px] text-muted-foreground">الأفضل بين 120 و160 حرف عشان ما يتقطعش في نتائج جوجل.</p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-sm">كلمات مفتاحية</Label>
+          <Input
+            value={formData.seoKeywords}
+            onChange={(e) => setFormData({ ...formData, seoKeywords: e.target.value })}
+            placeholder="لوحات كانفاس، ديكور مودرن، لوحة صحراء (افصل بفاصلة)"
+          />
+          <p className="text-[11px] text-muted-foreground">
+            جوجل مابيعتمدش عليها في الترتيب، لكن بتتحط في بيانات الصفحة لمحركات البحث التانية. الأهم هو العنوان والوصف.
+          </p>
+        </div>
+
+        {/* معاينة شكل النتيجة في جوجل */}
+        <div className="rounded-md border bg-background p-3" dir="rtl">
+          <span className="mb-1 block text-[11px] text-muted-foreground">معاينة شكل النتيجة في جوجل:</span>
+          <p className="text-[13px] text-muted-foreground" dir="ltr" style={{ textAlign: 'right' }}>موقعك › shop</p>
+          <p className="text-lg leading-snug" style={{ color: '#1a0dab' }}>
+            {(formData.seoTitle.trim() || formData.titleAr || 'اسم اللوحة').slice(0, 70)}
+            {formData.seoTitle.toLowerCase().includes('opal') ? '' : ' | Opal Gallery'}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {(formData.seoDescription.trim() || formData.descriptionAr || 'وصف اللوحة يظهر هنا...').slice(0, 160)}
+          </p>
+        </div>
+      </div>
+
       <DialogFooter>
         <Button onClick={onSubmit}>{submitLabel}</Button>
       </DialogFooter>
@@ -1879,6 +1951,7 @@ export default function AdminProductsPage() {
     isNew: false,
     isOffer: false,
     offerEndsAt: '',
+    seoTitle: '', seoDescription: '', seoKeywords: '',
     frameColor: 'none',
     selectedSizeIds: [], // ✅ فاضية افتراضياً — مش إجباري
     selectedColorIds: [],
@@ -2044,6 +2117,9 @@ export default function AdminProductsPage() {
       is_new: formData.isNew,
       is_offer: formData.isOffer,
       offer_ends_at: formData.offerEndsAt ? new Date(formData.offerEndsAt).toISOString() : null,
+      seo_title: formData.seoTitle.trim() || null,
+      seo_description: formData.seoDescription.trim() || null,
+      seo_keywords: formData.seoKeywords.trim() || null,
       frame_color: formData.frameColor,
       dominant_colors: formData.selectedColorIds,
       available_frame_ids: availableFrameIds,
@@ -2184,6 +2260,7 @@ export default function AdminProductsPage() {
       isNew: product.is_new || false,
       isOffer: product.is_offer || false,
       offerEndsAt: toLocalInput(product.offer_ends_at),
+      seoTitle: product.seo_title || '', seoDescription: product.seo_description || '', seoKeywords: product.seo_keywords || '',
       frameColor: product.frame_color || 'none',
       selectedSizeIds: product.available_size_ids || [], // ✅ جديد — بيجيب المحفوظ فعلياً بدل الكل
       selectedColorIds: product.dominant_colors || [],
