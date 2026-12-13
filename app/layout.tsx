@@ -19,6 +19,7 @@ import { InstallPrompt } from '@/components/install-prompt'
 import { OpenInBrowserPrompt } from '@/components/open-in-browser-prompt'
 import { NotificationPermissionPrompt } from '@/components/notification-permission-prompt'
 import { SiteSettingsProvider } from '@/components/site-settings-provider'
+import { PreviewModeNotice } from '@/components/preview-mode-notice'
 import { getSiteSettings, colorsToCssVarString } from '@/lib/site-settings'
 
 const tajawal = Tajawal({ 
@@ -149,6 +150,7 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <SiteSettingsProvider settings={settings}>
+            <PreviewModeNotice />
             <AuthSync />
             <PageTracker />
             {children}
